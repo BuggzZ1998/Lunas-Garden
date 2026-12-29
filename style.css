@@ -1882,3 +1882,41 @@ h3 {
 #card > p.wnote.on {
   opacity: 1;
 }
+
+/* Storybook Test: its message, and the warm and cool edges of the picture */
+#vis {
+  position: fixed;
+  right: calc(var(--r) + 14px);
+  bottom: calc(var(--b) + 14px);
+  z-index: 20;
+  padding: 5px 16px;
+  background: #2a2550f2;
+  border: 2px solid #e0b071;
+  border-radius: 16px;
+  font-weight: 700;
+  font-size: 14px;
+  color: #fff1d2;
+  opacity: 0;
+  transform: translateY(8px);
+  transition:
+    opacity 0.25s,
+    transform 0.25s;
+  pointer-events: none;
+}
+#vis.on {
+  opacity: 1;
+  transform: none;
+}
+#visv {
+  position: fixed;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.4s;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 75% 60% at 50% 112%, #ff9a4a2e, #ff9a4a00),
+    radial-gradient(ellipse at 50% 48%, #1b1a5200 52%, #1b1a5259 82%, #150f3d8c);
+}
+.storybook #visv {
+  opacity: 1;
+}

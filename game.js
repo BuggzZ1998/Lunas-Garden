@@ -7318,6 +7318,75 @@ const motes = Array.from({ length: 70 }, (_, i) => ({
   f: i % 3 === 0,
 }));
 
+/* ===== Storybook Test (V key). Only the look changes: nothing here is saved, and it starts on Original every time ===== */
+const visT = el('div'),
+  visV = el('div');
+
+visT.id = 'vis';
+visT.setAttribute('role', 'status');
+visV.id = 'visv';
+$('shade').after(visV);
+document.body.append(visT);
+
+let visTimer = 0;
+
+function toggleStory() {
+  const ok = setStory(!story);
+  // parts that never move keep a prepared copy, so those are made again
+  for (const n of world) n.cache = null;
+  document.body.classList.toggle('storybook', story);
+  visT.textContent = !ok
+    ? 'Storybook Test does not work on this device'
+    : 'Visual: ' + (story ? 'Storybook Test' : 'Original');
+  visT.classList.add('on');
+  clearTimeout(visTimer);
+  visTimer = setTimeout(() => visT.classList.remove('on'), 2200);
+}
+
+addEventListener('keydown', (e) => {
+  if (e.code !== 'KeyV' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (/INPUT|TEXTAREA/.test(e.target.tagName)) return;
+  toggleStory();
+});
+
+// extra fireflies: two gold ones for every blue one
+const dustMotes = Array.from({ length: 64 }, (_, i) => ({
+  x: hz(i, 3),
+  y: hz(i, 7),
+  h: 16 + hz(i, 11) * 120,
+  p: hz(i, 13) * TAU,
+  v: 0.5 + hz(i, 17) * 0.7,
+  blue: i % 3 === 0,
+}));
+
+// soft halos and drifting dust, drawn on top of the usual lights
+function storyGlow(cm, glow) {
+  const g = Math.max(0.35, set.glow),
+    seen = (x, y) => Math.hypot(x - cam.x, y - cam.y) < Math.max(cm.hx, cm.hy) * 2.2 && !fogged(x, y),
+    halo = (x, h, y, size, c, a) => {
+      if (!seen(x, y)) return;
+      const k = a * (0.93 + 0.07 * Math.sin(T * 1.7 + x));
+      spr(x, h, y, size, c[0], c[1] * 0.92, c[2] * 0.82, (k * glow) / g);
+      spr(x, h, y, size * 0.42, c[0], c[1], c[2], (k * 0.9 * glow) / g);
+    };
+  for (const l of lamps) halo(l[0], l[1], l[2], 230, l[4], 0.15);
+  const b = beaconAt(),
+    lit = S.beacon[2] || S.fest;
+  halo(b.x, lit ? 104 : 46, b.y + 8, lit ? 520 : 240, [1, 0.72, 0.36], lit ? 0.24 : 0.17);
+  halo(HOME.x, 52, HOME.y + 62, 300, [1, 0.62, 0.3], 0.13);
+  for (const p of S.plots)
+    if (ripe(p)) halo(p.x, 24, p.y, p.c ? 120 : 175, C(CROPS[p.c].col), p.c ? 0.16 : 0.24);
+  const side = Math.max(cm.hx * 2.6, cm.hy * 3.4) + 200,
+    wrap = (v, c) => ((((v - c) % side) + side) % side) - side / 2 + c;
+  for (const m of dustMotes) {
+    const x = wrap(m.x * side + T * 7 * m.v + Math.sin(T * 0.4 * m.v + m.p) * 46, cam.x),
+      z = wrap(m.y * side + Math.cos(T * 0.33 * m.v + m.p * 2) * 52, cam.y),
+      y = m.h + Math.sin(T * 0.6 * m.v + m.p) * 20,
+      a = Math.pow(0.5 + 0.5 * Math.sin(T * 0.9 * m.v + m.p), 1.6);
+    m.blue ? spr(x, y, z, 15, 0.45, 0.78, 1, 0.9 * a) : spr(x, y, z, 18, 1, 0.78, 0.32, a);
+  }
+}
+
 const TRAIL = Array.from({ length: 46 }, () => ({ l: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, s: 0, g: 0 }));
 
 let trI = 0,
@@ -7583,7 +7652,9 @@ function scene(dt) {
   }
   for (const p of parts)
     spr(p.x, p.y, p.z, p.s, p.c[0], p.c[1], p.c[2], (Math.min(1, p.l * 1.6) * 1.1) / Math.max(0.3, glow));
-  const f = tint.map((v, i) => v * [0.3, 0.33, 0.5][i]);
+  if (story) storyGlow(cm, 0.4 + 0.6 * glow);
+  const f = tint.map((v, i) => v * [0.3, 0.33, 0.5][i]),
+    great = beaconAt();
   render(
     {
       eye,
@@ -7603,6 +7674,7 @@ function scene(dt) {
       time: T,
       ink: clamp(1.9 * Math.pow(cm.far, 0.6), 1.1, 3),
       lights: L,
+      great: [great.x, 90, great.y, S.beacon[2] || S.fest ? 0.9 : 0.4], // only used by the Storybook look
       glow,
       ground: true,
       shadow: clamp(cm.hx * 1.25, 520, 1100),

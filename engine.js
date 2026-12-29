@@ -125,6 +125,9 @@ const cols = {},
   C = (h) =>
     cols[h] || (cols[h] = [1, 3, 5].map((i) => Math.pow(parseInt(h.slice(i, i + 2), 16) / 255, 2.2)));
 
+// true while the Storybook Test look is on (V key). Everything for it is in the section near the end of this file
+let story = false;
+
 // --- shapes. Each point is a "core" position plus a direction, so every edge is truly rounded ---
 const GEO = [];
 
@@ -458,7 +461,7 @@ function writeInst(n) {
   a[24] = q.sway;
   a[25] = q.o;
   a[26] = q.a;
-  a[27] = q.sp;
+  a[27] = q.sp + (story && q.wd ? 16 : 0); // 16 tells the Storybook look that this part is wood
   return a;
 }
 
@@ -725,8 +728,281 @@ function fillLights(L, f) {
   }
 } // the furthest one fades so lights never pop
 
+/* ===== Storybook Test: a hand-painted look that can be switched on and off =====
+   The original shaders above are never changed. This makes painted copies of them the first time they are needed. */
+const PLAIN = { main: pMain, out: pOut, gnd: pGnd, dep: pDep },
+  NOGREAT = [0, 0, 0, 0];
+
+let BOOK = null;
+
+// Two small paintings made with canvas brushes. Each colour channel is its own picture, and the edges join up when repeated
+function paintTexture(size, unit, layers) {
+  const out = new Uint8ClampedArray(size * size * 4).fill(255);
+  let seed = 7;
+  const rnd01 = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646,
+    between = (a, b) => a + (b - a) * rnd01();
+  layers.forEach((draw, k) => {
+    const c = document.createElement('canvas');
+    c.width = c.height = size;
+    const x = c.getContext('2d', { willReadFrequently: true });
+    x.fillStyle = '#808080';
+    x.fillRect(0, 0, size, size);
+    x.lineCap = 'round';
+    // v: 0 dark to 1 light. fn draws around 0, 0, and is repeated over the edges so the tile has no seams
+    const dab = (px, py, reach, v, alpha, fn) => {
+      x.globalAlpha = alpha;
+      x.fillStyle = x.strokeStyle = `rgb(${[v, v, v].map((n) => Math.round(n * 255))})`;
+      for (const ox of [-size, 0, size])
+        for (const oy of [-size, 0, size]) {
+          const X = px + ox,
+            Y = py + oy;
+          if (X < -reach || Y < -reach || X > size + reach || Y > size + reach) continue;
+          x.save();
+          x.translate(X, Y);
+          fn(x);
+          x.restore();
+        }
+    };
+    draw(dab, between, size);
+    const p = x.getImageData(0, 0, size, size).data;
+    // keep the average at one half, so the painting never makes the game darker or lighter,
+    // and give every picture the same strength
+    const n = size * size;
+    let sum = 0,
+      sq = 0;
+    for (let i = 0; i < p.length; i += 4) {
+      sum += p[i];
+      sq += p[i] * p[i];
+    }
+    const mid = sum / n,
+      pull = 46 / Math.max(1, Math.sqrt(sq / n - mid * mid));
+    for (let i = 0; i < p.length; i += 4) out[i + k] = 128 + (p[i] - mid) * pull;
+  });
+  const t = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE0 + unit);
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texImage2D(
+    gl.TEXTURE_2D,
+    0,
+    gl.RGBA,
+    size,
+    size,
+    0,
+    gl.RGBA,
+    gl.UNSIGNED_BYTE,
+    new Uint8Array(out.buffer),
+  );
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.activeTexture(gl.TEXTURE1);
+}
+
+// one soft bristly brushstroke
+const stroke = (len, wide, turn, bend) => (x) => {
+  x.rotate(turn);
+  for (let i = -2; i < 3; i++) {
+    x.lineWidth = wide / 3.2;
+    x.beginPath();
+    x.moveTo(-len / 2 + Math.abs(i) * 2, (i * wide) / 5);
+    x.quadraticCurveTo(0, (i * wide) / 5 + bend, len / 2 - Math.abs(i) * 3, (i * wide) / 5);
+    x.stroke();
+  }
+};
+
+function paintBook() {
+  // objects. red: brushstrokes, green: wood grain running upwards, blue: soft blooms of watercolour
+  paintTexture(512, 2, [
+    (dab, r, s) => {
+      for (let i = 0; i < 520; i++)
+        dab(
+          r(0, s),
+          r(0, s),
+          60,
+          r(0.1, 0.95),
+          r(0.08, 0.2),
+          stroke(r(28, 84), r(8, 20), r(-0.5, 0.5) + (i % 4 ? 0.5 : 2), r(-8, 8)),
+        );
+    },
+    (dab, r, s) => {
+      for (let i = 0; i < 240; i++) {
+        const w = r(1, 5.5),
+          b = r(-9, 9),
+          l = r(120, 420);
+        dab(r(0, s), r(0, s), 230, i % 3 ? r(0.05, 0.4) : r(0.7, 1), r(0.12, 0.4), (x) => {
+          x.lineWidth = w;
+          x.beginPath();
+          x.moveTo(0, -l / 2);
+          x.bezierCurveTo(b, -l / 6, -b, l / 6, 0, l / 2);
+          x.stroke();
+        });
+      }
+      // a few knots
+      for (let i = 0; i < 5; i++)
+        dab(r(0, s), r(0, s), 40, 0.1, 0.4, (x) => {
+          for (const k of [5, 10, 16]) {
+            x.lineWidth = 2;
+            x.beginPath();
+            x.ellipse(0, 0, k * 0.6, k * 1.5, 0, 0, 7);
+            x.stroke();
+          }
+        });
+    },
+    (dab, r, s) => {
+      for (let i = 0; i < 150; i++) {
+        const q = r(24, 80);
+        dab(r(0, s), r(0, s), q, r(0, 1), r(0.05, 0.14), (x) => {
+          x.beginPath();
+          x.ellipse(0, 0, q, q * 0.7, i, 0, 7);
+          x.fill();
+        });
+      }
+    },
+  ]);
+  // the ground. red: blades and leaf flecks, green: pebbles and brushed dirt, blue: wide washes of colour
+  paintTexture(1024, 3, [
+    (dab, r, s) => {
+      for (let i = 0; i < 900; i++)
+        dab(
+          r(0, s),
+          r(0, s),
+          70,
+          r(0.15, 0.9),
+          r(0.06, 0.15),
+          stroke(r(30, 90), r(10, 24), r(-0.7, 0.7), r(-10, 10)),
+        );
+      for (let i = 0; i < 5200; i++) {
+        const l = r(9, 26),
+          b = r(-7, 7);
+        dab(r(0, s), r(0, s), 30, i % 5 < 3 ? r(0.72, 1) : r(0.05, 0.25), r(0.16, 0.42), (x) => {
+          x.lineWidth = r(1.2, 3);
+          x.beginPath();
+          x.moveTo(0, 0);
+          x.quadraticCurveTo(b * 0.2, -l * 0.6, b, -l);
+          x.stroke();
+        });
+      }
+    },
+    (dab, r, s) => {
+      for (let i = 0; i < 700; i++)
+        dab(
+          r(0, s),
+          r(0, s),
+          80,
+          r(0.1, 0.9),
+          r(0.07, 0.17),
+          stroke(r(40, 110), r(10, 26), r(-0.35, 0.35), r(-9, 9)),
+        );
+      for (let i = 0; i < 620; i++) {
+        const q = r(3, 11),
+          t = r(0, 3);
+        dab(r(0, s), r(0, s), 16, 0.12, 0.35, (x) => {
+          x.beginPath();
+          x.ellipse(1.5, 2.5, q, q * 0.7, t, 0, 7);
+          x.fill();
+        });
+        dab(r(0, s), r(0, s), 16, r(0.6, 1), 0.5, (x) => {
+          x.beginPath();
+          x.ellipse(0, 0, q * 0.9, q * 0.62, t, 0, 7);
+          x.fill();
+        });
+      }
+    },
+    (dab, r, s) => {
+      for (let i = 0; i < 210; i++) {
+        const q = r(60, 190);
+        dab(r(0, s), r(0, s), q, r(0, 1), r(0.05, 0.15), (x) => {
+          x.beginPath();
+          x.ellipse(0, 0, q, q * 0.6, r(0, 3), 0, 7);
+          x.fill();
+        });
+      }
+    },
+  ]);
+  // change lines of the original shaders. If one of them is ever renamed this stops, and the game stays on Original
+  const edit = (src, list) =>
+    list.reduce((t, [a, b]) => {
+      if (!t.includes(a)) throw new Error('Storybook: shader line not found: ' + a.slice(0, 50));
+      return t.replace(a, () => b);
+    }, src);
+  // gusts travel over the meadow. The trees and grass already lean a little, so this only adds to that
+  const wind = [
+      'w.x+=(sin(time*1.5+w.x*.012+w.z*.017)+.4*sin(time*3.1+w.x*.03))*mi.x*max(w.y,0.);',
+      `float gust=.5+.5*sin(time*.55-w.x*.0042-w.z*.0026),sw=(sin(time*1.5+w.x*.012+w.z*.017)+.4*sin(time*3.1+w.x*.03))*(1.+gust)+gust*.8;
+w.xz+=vec2(sw,.32*sin(time*1.15+w.x*.02+w.z*.01)*(1.+gust))*mi.x*max(w.y,0.);`,
+    ],
+    vert = edit(VERT, [wind, ['nn*(sz.w+ow*mi.y)', 'nn*(sz.w+ow*mi.y*(.98+.3*sin(c.x*3.+c.y*4.+m[3].x)))']]),
+    KIT = `uniform sampler2D pt,gt;uniform vec4 gl;
+vec3 grade(vec3 c){float g=dot(c,vec3(.3,.55,.15));return mix(vec3(g),c,1.1)*vec3(1.03,1.,.985);}
+// two steps of light with a brushed edge, never quite flat
+float cel(float x,float b){x+=(b-.5)*.22;return mix(smoothstep(.24,.33,x)*.58+smoothstep(.62,.73,x)*.42,x,.22);}
+void main(){`,
+    COOL = 'vec3(.66,.70,1.12)';
+  const frag = edit(FRAG, [
+    ['void main(){', KIT],
+    [
+      'int M=int(Q.w);',
+      `int M=int(Q.w);bool wd=M>=16;if(wd)M-=16;vec3 ln=normalize(L/max(Z.xyz*Z.xyz,vec3(.01))+1e-4),tw=pow(abs(ln),vec3(3.));tw/=tw.x+tw.y+tw.z;
+vec3 lo=L*.014+Z.xyz*.13+K.rgb;vec3 bt=texture(pt,lo.zy).rgb*tw.x+texture(pt,lo.xz).rgb*tw.y+texture(pt,lo.xy).rgb*tw.z;`,
+    ],
+    [
+      'if(hg!=0.',
+      `if(wd){vec3 q=Z.y>=Z.x&&Z.y>=Z.z?L.xzy:(Z.x>=Z.z?L.yzx:L.xyz);float g=texture(pt,vec2((q.x+q.y*.7)*.03+O.x,q.z*.0065+O.y)).g;a*=mix(.62,1.38,g);a=mix(a,a*vec3(1.1,.96,.86),bt.b);}
+a*=mix(.8,1.2,bt.r);a*=mix(vec3(.93,.97,1.08),vec3(1.07,1.03,.92),smoothstep(.25,.75,bt.b));
+if(hg!=0.`,
+    ],
+    [
+      'vec3 lm=lamps(W,n,.42);vec3 c=a*(amb+moonC*lit*(1.+lit*(1.-lit)*vec3(.55,.12,-.05))+lm);',
+      `float ce=cel(lit,bt.r);vec3 lm=lamps(W,n,.42)*vec3(1.1,1.02,.92);
+vec3 c=a*(amb*mix(${COOL}*.9,vec3(1.08,1.05,1.),ce)+moonC*ce*vec3(1.12,1.06,.94)+lm);
+c*=1.-.16*smoothstep(.12,.0,abs(lit+(bt.r-.5)*.22-.28))*(1.-min(1.,dot(lm,vec3(.5))));lit=ce;`,
+    ],
+    [
+      'c+=pow(1.-nv,2.6)*rim*(skyA*.5+a*.14+lm*a*.25);',
+      `float rm=smoothstep(.45,.85,1.-nv);c+=pow(1.-nv,2.6)*rim*(skyA*.3+a*.14+lm*a*.25);
+c+=rm*smoothstep(.05,.6,dot(n,moonD))*vec3(1.,.76,.4)*(.16+.12*lit)*(a*.7+.3);
+if(gl.w>0.){vec3 g=gl.xyz-W;float d=length(g);c+=rm*max(dot(n,g/d),0.)*exp(-d/420.)*vec3(1.,.66,.28)*gl.w*(a*.7+.3);}`,
+    ],
+    ['o=vec4(tone(c)*Q.z,Q.z);', 'o=vec4(grade(tone(c))*Q.z,Q.z);'],
+  ]);
+  const ink = edit(OUTF, [
+    ['vec3(.155,.047,.028),K.rgb*.30,.34', 'vec3(.112,.026,.046),K.rgb*vec3(.32,.24,.3),.3'],
+    ['c=haze(c,W);', 'c=haze(c*vec3(1.05,.95,1.02),W);'],
+  ]);
+  const ground = edit(GF, [
+    ['void main(){', KIT],
+    [
+      'vec3 c=pow(t.rgb,vec3(2.2));',
+      `vec3 c=pow(t.rgb,vec3(2.2));vec3 g1=texture(gt,W.xz/330.).rgb,g2=texture(gt,vec2(W.x*.8+W.z*.6,W.z*.8-W.x*.6)/520.+.37).rgb,br=texture(gt,W.xz/1500.).rgb;
+float path=smoothstep(.02,.16,t.r-t.b),gr=mix(g1.r,g2.r,.4),pe=mix(g1.g,g2.g,.35);
+c*=mix(mix(.62,1.4,gr),mix(.68,1.34,pe),path);c*=mix(vec3(.84,.94,1.1),vec3(1.14,1.08,.88),smoothstep(.2,.8,br.b));
+c=mix(c,c*vec3(1.08,1.,.92),path);`,
+    ],
+    [
+      'float s=mix(.45,1.,shadow(W,1.));vec3 L=skyA*1.02*mix(.8,1.,s)+moonC*s*.8+lamps(W,vec3(0.,1.,0.),.5);',
+      `float s=smoothstep(.2,.8,shadow(W,1.)+(gr-.5)*.35);s=mix(.4,1.,s);
+vec3 L=skyA*1.02*mix(${COOL}*.85,vec3(1.03,1.02,1.),(s-.4)/.6)+moonC*s*.84*vec3(1.08,1.04,.95)+lamps(W,vec3(0.,1.,0.),.5)*vec3(1.42,1.26,1.06);`,
+    ],
+    ['o=vec4(tone(haze(c,W)),1.);', 'o=vec4(grade(tone(haze(c,W))),1.);'],
+  ]);
+  BOOK = { main: prog(vert, frag), out: prog(vert, ink), gnd: prog(GV, ground), dep: prog(vert, DEPF) };
+}
+
+// returns true if the look could be changed
+function setStory(on) {
+  if (on && !BOOK)
+    try {
+      paintBook();
+    } catch (e) {
+      console.warn(e);
+      return false;
+    }
+  story = on;
+  return true;
+}
+
 // draw everything collected so far. f: camera and light settings
 function render(f, w, h) {
+  const { main, out, gnd, dep } = story ? BOOK : PLAIN;
   const sd = f.sd || 1100,
     lv = look(
       [f.focus[0] + MOOND[0] * sd, f.focus[1] + MOOND[1] * sd, f.focus[2] + MOOND[2] * sd],
@@ -761,6 +1037,9 @@ function render(f, w, h) {
     if (u.lc) gl.uniform3fv(u.lc, lcA);
     if (u.sh) gl.uniform1i(u.sh, 0);
     if (u.tx) gl.uniform1i(u.tx, 1);
+    if (u.pt) gl.uniform1i(u.pt, 2);
+    if (u.gt) gl.uniform1i(u.gt, 3);
+    if (u.gl) gl.uniform4fv(u.gl, f.great || NOGREAT);
   };
   const load = (k) => {
       for (const g of GEO)
@@ -787,7 +1066,7 @@ function render(f, w, h) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, shF);
     gl.viewport(0, 0, 2048, 2048);
     gl.clear(gl.DEPTH_BUFFER_BIT);
-    use(pDep, lvp);
+    use(dep, lvp);
     gl.cullFace(gl.BACK);
     all('op');
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -799,19 +1078,19 @@ function render(f, w, h) {
   const b = f.back;
   gl.clearColor(...(b || [0, 0, 0, 0]));
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-  use(pMain, f.vp);
+  use(main, f.vp);
   gl.cullFace(gl.BACK);
   all('op');
-  use(pOut, f.vp, f.ink);
+  use(out, f.vp, f.ink);
   gl.cullFace(gl.FRONT);
   all('op');
   gl.cullFace(gl.BACK);
   load('det');
-  use(pMain, f.vp);
+  use(main, f.vp);
   all('det');
   if (f.ground) {
-    use(pGnd, f.vp);
-    gl.uniform4fv(pGnd.u.area, groundArea);
+    use(gnd, f.vp);
+    gl.uniform4fv(gnd.u.area, groundArea);
     gl.disable(gl.CULL_FACE);
     gl.bindVertexArray(gVao);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -820,7 +1099,7 @@ function render(f, w, h) {
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   gl.depthMask(false);
-  use(pMain, f.vp);
+  use(main, f.vp);
   load('al');
   all('al');
   if (sprN) {

@@ -489,6 +489,9 @@ const tn = (h, k) =>
 
 let lowPoly = false;
 
+// parts in these colours are wood. Only the Storybook Test look uses this, for its painted grain
+const WOODY = new Set([WOOD, DARKW, PALEW, '#9c6b4d', '#9a6950', '#84573f', '#8a6f72', '#75607c']);
+
 // add one part: shape, colour, position, half-size, options (m material, r rounding, e self-glow, o outline, a see-through, sway wind)
 function P(to, geo, c, x, y, z, sx, sy = sx, sz = sx, q = {}) {
   const n = new Node(x, y, z),
@@ -513,6 +516,7 @@ function P(to, geo, c, x, y, z, sx, sy = sx, sz = sx, q = {}) {
     a: q.a || 1,
     sway: q.sway || 0,
     sp: (q.m || 0) + Math.min(0.95, q.sp ?? 0.32),
+    wd: WOODY.has(c),
   };
   if (q.rot) n.r = q.rot;
   return to.add(n);
@@ -5305,7 +5309,11 @@ function snap(key, size = 160, yaw = -0.35, old) {
     glc.width = Math.max(W, s);
     glc.height = Math.max(H, s);
   }
+  // menu icons are kept for good, so they always use the original look
+  const was = story;
+  story = false;
   drawModel(key, s, s, 2, null, { yaw: -yaw, old });
+  story = was;
   const x = c.getContext('2d');
   x.imageSmoothingQuality = 'high';
   x.drawImage(glc, 0, glc.height - s, s, s, 0, 0, size, size);
