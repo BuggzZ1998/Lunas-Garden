@@ -118,17 +118,17 @@ const KIND = {
   home: { n: 'Cottage', f: [39, 16, 151, 74], s: [[0, 2, 88, 62]], h: 170, pr: 92, fix: 1 },
   stall: { n: 'Hoots’ stall', f: [-14, 20, 98, 48], s: [[-12, 16, 94, 42]], h: 150, pr: 74, fix: 1 },
   board: { n: 'Task board', f: [0, 4, 54, 18], s: [[0, 4, 44, 12]], h: 92, pr: 46, fix: 1 },
-  tree: { n: 'Meadow tree', f: [0, 0, 21, 17], s: 12, h: 92, pr: 34 },
-  willow: { n: 'Glow willow', f: [0, 0, 21, 17], s: 12, h: 98, pr: 40 },
-  pine: { n: 'Star pine', f: [0, 0, 22, 18], s: 12, h: 112, pr: 30 },
-  garland: { n: 'Star garland', f: [0, 0, 74, 8], h: 74, pr: 40 },
-  bench: { n: 'Cozy bench', f: [0, 0, 41, 17], s: [[0, -2, 36, 8]], h: 46, pr: 34 },
-  shroomring: { n: 'Mushroom ring', f: [0, 0, 55, 41], h: 20, pr: 48 },
-  arch: { n: 'Flower arch', f: [0, 0, 54, 11], h: 94, pr: 42 },
-  chimes: { n: 'Wind chimes', f: [14, 0, 28, 10], h: 84, pr: 28 },
-  crystallamp: { n: 'Crystal lamp', f: [0, 0, 17, 16], s: 12, h: 88, pr: 22 },
-  fountain: { n: 'Moon fountain', f: [0, 0, 48, 40], s: [[0, 0, 42, 34]], h: 90, pr: 44 },
-  frog: { n: 'Lucky frog', f: [0, 0, 29, 23], s: 22, h: 66, pr: 28 },
+  tree: { n: 'Meadow tree', f: [0, 0, 21, 17], s: 12, h: 92, pr: 34, cost: 12 },
+  willow: { n: 'Glow willow', f: [0, 0, 21, 17], s: 12, h: 98, pr: 40, cost: 18 },
+  pine: { n: 'Star pine', f: [0, 0, 22, 18], s: 12, h: 112, pr: 30, cost: 18 },
+  garland: { n: 'Star garland', f: [0, 0, 74, 8], h: 74, pr: 40, cost: 30 },
+  bench: { n: 'Cozy bench', f: [0, 0, 41, 17], s: [[0, -2, 36, 8]], h: 46, pr: 34, cost: 18 },
+  shroomring: { n: 'Mushroom ring', f: [0, 0, 55, 41], h: 20, pr: 48, cost: 25 },
+  arch: { n: 'Flower arch', f: [0, 0, 54, 11], h: 94, pr: 42, cost: 35 },
+  chimes: { n: 'Wind chimes', f: [14, 0, 28, 10], h: 84, pr: 28, cost: 20 },
+  crystallamp: { n: 'Crystal lamp', f: [0, 0, 17, 16], s: 12, h: 88, pr: 22, cost: 30 },
+  fountain: { n: 'Moon fountain', f: [0, 0, 48, 40], s: [[0, 0, 42, 34]], h: 90, pr: 44, cost: 80 },
+  frog: { n: 'Lucky frog', f: [0, 0, 29, 23], s: 22, h: 66, pr: 28, cost: 60 },
   post: { n: 'Lantern post', f: [8, 0, 20, 10], h: 72, pr: 22, cost: 12 },
   stone: { n: 'Stepping stone', f: [0, 0, 22, 15], h: 4, pr: 22, cost: 3 },
   fence: { n: 'Garden fence', f: [0, 0, 20.4, 5], h: 28, pr: 20, cost: 4 },
@@ -168,6 +168,17 @@ const KIND = {
     cost: 150,
     bp: 'cat',
   },
+  flowers: { n: 'Flower patch', f: [0, 0, 24, 16], h: 18, pr: 24, cost: 8 },
+  stool: { n: 'Mushroom stool', f: [0, 0, 16, 15], s: 11, h: 26, pr: 20, cost: 10 },
+  gazebo: { n: 'Garden gazebo', f: [0, 0, 60, 52], s: [[0, 0, 50, 42]], h: 125, pr: 62, cost: 160 },
+  glowstone: { n: 'Glowing path', f: [0, 0, 22, 15], h: 5, pr: 22, cost: 6 },
+  caplamp: { n: 'Glowcap lamp', f: [3, 0, 21, 18], s: 10, h: 66, pr: 26, cost: 25 },
+  lilypond: { n: 'Little lily pond', f: [0, 0, 50, 34], s: [[0, 0, 46, 30]], h: 14, pr: 48, cost: 70 },
+  bridge: { n: 'Wooden bridge', f: [0, 0, 74, 23], h: 40, pr: 50, cost: 90 },
+  gempath: { n: 'Gemstone path', f: [0, 0, 22, 15], h: 5, pr: 22, cost: 8 },
+  crystalarch: { n: 'Crystal arch', f: [0, 0, 60, 12], h: 108, pr: 46, cost: 110 },
+  starbowl: { n: 'Starfire bowl', f: [0, 0, 22, 20], s: 18, h: 64, pr: 28, cost: 75 },
+  moonharp: { n: 'Moon harp', f: [0, 0, 30, 16], s: [[0, 0, 24, 11]], h: 84, pr: 36, cost: 120 },
 };
 
 const GLOWS = {
@@ -180,6 +191,10 @@ const GLOWS = {
   board: [34, 38, 24, 120, [1, 0.61, 0.29]],
   stall: [66, 92, 62, 215, [1, 0.61, 0.29]],
   tower: [0, 124, 24, 200, [1, 0.72, 0.4]],
+  gazebo: [0, 60, 40, 200, [1, 0.72, 0.4]],
+  caplamp: [0, 44, 22, 200, [0.4, 1, 0.8]],
+  crystalarch: [0, 66, 18, 200, [0.75, 0.55, 1]],
+  starbowl: [0, 46, 22, 230, [1, 0.8, 0.42]],
   alchemy: [8, 60, 22, 170, [0.8, 0.85, 0.7]],
 };
 
@@ -224,6 +239,12 @@ const SKIES = [
     d: 'Ribbons of light fill the sky. The chance of growing a hybrid is doubled.',
     c: '#8ff0d2',
     i: '<path d="M3 17c3-9 5 3 9-6s5 2 9-6M3 21c3-6 6 1 9-5s6 1 9-5"/>',
+  },
+  {
+    n: 'Moonbow Night',
+    d: 'A rainbow made of moonlight! Every harvest gives 50% more Glow Dust.',
+    c: '#ffc3e6',
+    i: '<path d="M3 18a9 9 0 0 1 18 0M6.500 18a5.500 5.500 0 0 1 11 0M10 18a2 2 0 0 1 4 0"/>',
   },
 ];
 
@@ -468,7 +489,7 @@ const STAMPS = [
   ['fly', 'Quick Fingers', 'Harvest 10 plants in a row', () => [S.jr.combo, 10]],
   ['bench', 'Full Crop Log', 'Discover every crop and hybrid', () => [grown(), CROPS.length]],
   ['fragment', 'Star Catcher', 'Collect 5 Star Fragments', () => [S.jr.frag, 5]],
-  ['willow', 'Night Watcher', 'See every kind of sky event', () => [S.jr.sky.filter((n) => n).length, 3]],
+  ['willow', 'Night Watcher', 'See three kinds of sky event', () => [S.jr.sky.filter((n) => n).length, 3]],
 ];
 
 // --- styles ---
@@ -1054,3 +1075,196 @@ const QUESTS = {
     wear: 5,
   },
 };
+
+// --- the building catalogue and the Cozy Score ---
+const TABS = ['Meadow', 'Marsh', 'Cavern', 'Critters'];
+
+// Everything on the Build Mode bar. tab: which page (Marsh and Cavern pages open with their area).
+// cz: cozy points. lit: it gives light. need: act to reach, hearts [who, how many], task how many Nightly Tasks to finish
+const BUILD = {
+  bed: { tab: 0 },
+  fence: { tab: 0, cz: 1 },
+  stone: { tab: 0, cz: 1 },
+  post: { tab: 0, cz: 3, lit: 1 },
+  flowers: { tab: 0, cz: 3 },
+  stool: { tab: 0, cz: 3 },
+  tree: { tab: 0, cz: 2 },
+  garland: { tab: 0, cz: 6, lit: 1, need: { task: 1 } },
+  bench: { tab: 0, cz: 6, need: { task: 2 } },
+  arch: { tab: 0, cz: 7, lit: 1, need: { task: 4 } },
+  chimes: { tab: 0, cz: 6, need: { task: 5 } },
+  gazebo: { tab: 0, cz: 16, lit: 1, need: { act: 2, hearts: ['cat', 2] } },
+  telescope: { tab: 0, cz: 12 },
+  glowstone: { tab: 1, cz: 2 },
+  caplamp: { tab: 1, cz: 6, lit: 1 },
+  willow: { tab: 1, cz: 3 },
+  shroomring: { tab: 1, cz: 6, lit: 1, need: { task: 3 } },
+  lilypond: { tab: 1, cz: 10, need: { hearts: ['fly', 2] } },
+  bridge: { tab: 1, cz: 10, need: { hearts: ['owl', 2] } },
+  fountain: { tab: 1, cz: 12, lit: 1, need: { task: 7 } },
+  frog: { tab: 1, cz: 8, need: { task: 8 } },
+  gempath: { tab: 2, cz: 2 },
+  pine: { tab: 2, cz: 3 },
+  crystallamp: { tab: 2, cz: 6, lit: 1, need: { task: 6 } },
+  crystalarch: { tab: 2, cz: 14, lit: 1, need: { hearts: ['cat', 3] } },
+  starbowl: { tab: 2, cz: 11, lit: 1, need: { act: 4 } },
+  moonharp: { tab: 2, cz: 14, need: { act: 4, hearts: ['fly', 4] } },
+  tower: { tab: 2, cz: 16, lit: 1 },
+  frogHome: { tab: 3, cz: 8 },
+  beetleHome: { tab: 3, cz: 8 },
+  mothHome: { tab: 3, cz: 8 },
+};
+
+// Sanctuary Levels. at: the Cozy Score each one starts at
+const LEVELS = [
+  { n: 'Quiet Clearing', at: 0 },
+  { n: 'Cozy Corner', at: 180 },
+  { n: 'Glowing Garden', at: 310 },
+  { n: 'Moonlit Haven', at: 460 },
+  { n: 'Starlight Sanctuary', at: 640 },
+];
+
+const SELL_BONUS = 0.05, // each level above the first makes Glow Dust sell for this much more
+  SKY_BONUS = 0.08, // and makes sky events this much more likely each moon phase
+  BOW_LEVEL = 3; // the level that brings Moonbow Nights
+
+// what everyone says as the Sanctuary grows. The first line is for level 2, the last for level 5
+const COZY_TALK = {
+  owl: [
+    ['happy', 'Hoo, look at this place! Somebody has been busy. I may have to charge myself rent.'],
+    ['proud', 'Travellers have started asking about the glowing garden. I told them to bring coins.'],
+    ['wow', 'In all my years I have never seen a haven like this. Grandmother would have wept into her tea.'],
+    ['proud', 'A true Sanctuary. The stars lean closer now. I have measured it. Twice.'],
+  ],
+  cat: [
+    ['happy', 'The garden now has four good napping spots. I have tested them all.'],
+    ['proud', 'Symmetry. Lighting. Snacks nearby. You are learning, Luna.'],
+    ['wow', 'I walked the whole village tonight. I did not lie down once. That is how impressed I am.'],
+    ['proud', 'I have drawn up plans to improve it. The page is blank. There is nothing to improve.'],
+  ],
+  fly: [
+    ['happy', 'It’s so cozy here now! I keep bumping into things because I’m looking at everything!'],
+    ['wow', 'I heard that a rainbow can happen at night, if a place is bright enough. Keep going, Luna!'],
+    ['wow', 'You can see our garden from the clouds! I flew up to check!'],
+    ['happy', 'When I was lost, I dreamed about a place like this. I think I was dreaming about the future.'],
+  ],
+};
+
+/* ===== The Wardrobe: outfits, cottage themes and companions =====
+   To release something, change its locked: true to locked: false. That is all: the Coming Soon badge goes away and
+   the button starts working. To add something new, copy an entry and give it an id that nothing else uses.
+   swatch: the two colours on its button. The other colours are optional, and whatever is left out stays as it was. */
+
+// leaf: [sprout, stem], bag: satchel, cape: [cape, trim], lamp: the lantern (l: light it casts, g: halo, c: glass)
+const SKINS = [
+  {
+    id: 'classic',
+    name: 'Classic Meadow',
+    desc: 'Luna’s own leaf sprout and satchel.',
+    colors: { swatch: ['#93c47d', '#bd8260'] },
+    locked: false,
+  },
+  {
+    id: 'starlight-cloak',
+    name: 'Starlight Cloak',
+    desc: 'A midnight cape with a moonlit hem.',
+    colors: {
+      swatch: ['#cfd9ff', '#39407f'],
+      leaf: ['#cfd9ff', '#7f8fcf'],
+      bag: '#5a5f96',
+      cape: ['#39407f', '#f3e7b0'],
+    },
+    locked: true,
+  },
+  {
+    id: 'rose-gold-lantern',
+    name: 'Rose-Gold Lantern',
+    desc: 'A soft pink glow for late walks.',
+    colors: { swatch: ['#ffd0c4', '#ff8f9f'], lamp: { l: [1, 0.46, 0.46], g: '#ff8f8f', c: '#ffd6cc' } },
+    locked: true,
+  },
+  {
+    id: 'mossy-cape',
+    name: 'Mossy Cape',
+    desc: 'Woven from the softest forest moss.',
+    colors: {
+      swatch: ['#a9d68c', '#557f5e'],
+      leaf: ['#a9d68c', '#6fa572'],
+      bag: '#8d6a4c',
+      cape: ['#557f5e', '#d9e8a8'],
+    },
+    locked: true,
+  },
+];
+
+// roof: seven colours [roof, shade, light, trim, and three for the shed], glow: how much it shines,
+// extra: decorations on the cottage (1 autumn leaves and pumpkins, 2 moss and flowers, 3 crystals)
+const COTTAGE_THEMES = [
+  {
+    id: 'classic',
+    name: 'Classic Thatch',
+    desc: 'The cottage just as Luna found it.',
+    colors: { swatch: ['#ab6c5c', '#b5805a'] },
+    locked: false,
+  },
+  {
+    id: 'autumn-thatch',
+    name: 'Autumn Thatch',
+    desc: 'Golden straw, fallen leaves and pumpkins.',
+    colors: {
+      swatch: ['#e0934a', '#8a4b3c'],
+      roof: ['#d98242', '#bd6636', '#f0b45c', '#8a4b3c', '#c96a48', '#a9523c', '#e59a5c'],
+      extra: 1,
+    },
+    locked: true,
+  },
+  {
+    id: 'crystal-roof',
+    name: 'Crystal Roof',
+    desc: 'Violet tiles with glowing crystals.',
+    colors: {
+      swatch: ['#b79cf5', '#e6d6ff'],
+      roof: ['#a487e8', '#8a6fd0', '#d9c2ff', '#8f83b8', '#86a4ee', '#6f89d4', '#c2d4ff'],
+      glow: 0.2,
+      extra: 3,
+    },
+    locked: true,
+  },
+  {
+    id: 'mossy-cottage',
+    name: 'Mossy Cottage',
+    desc: 'Cushions of moss and tiny flowers.',
+    colors: {
+      swatch: ['#6fa572', '#8d6a4c'],
+      roof: ['#6b9a6e', '#557f5e', '#8cba80', '#8d6a4c', '#7da884', '#648f70', '#a2c792'],
+      extra: 2,
+    },
+    locked: true,
+  },
+];
+
+// modelKey: which model in models.js to use. flies: how high it floats. Without it, it hops along the ground
+const COMPANIONS = [
+  {
+    id: 'dew-frog',
+    name: 'Dew-Frog',
+    desc: 'Hops along behind Luna.',
+    modelKey: 'dewfrog',
+    locked: true,
+  },
+  {
+    id: 'pebble-beetle',
+    name: 'Pebble-Beetle',
+    desc: 'Small, steady and very loyal.',
+    modelKey: 'beetle',
+    locked: true,
+  },
+  {
+    id: 'moth-sprite',
+    name: 'Moth-Sprite',
+    desc: 'Drifts beside the lantern light.',
+    modelKey: 'moth',
+    flies: 46,
+    locked: true,
+  },
+];

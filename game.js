@@ -1,5 +1,5 @@
 /* Luna's Garden: game.js (load last, needs all the others)
-   Contents: world, journal, saving, farming, tasks, layout, sky events, styles, menus, critters, alchemy, friendship, story, Build Mode, camera and Luna arrow, input, main loop. */
+   Contents: world, journal, saving, farming, tasks, layout, sky events, styles, menus, critters, alchemy, friendship, Cozy Score, story, Build Mode, camera and Luna arrow, input, main loop. */
 
 /* ===== The world: a wide valley with soft forest edges, painted ground, ponds, outcrops and landmarks ===== */
 // the valley is a rounded, wobbly shape. edgeD is 0 at the middle, 1 at the tree line
@@ -35,25 +35,32 @@ const zoneAt = (x, y) => {
   return f < -9000 ? 2 : f < 0 ? 0 : 1;
 };
 
-const A8 = Math.PI / 8; // everything turns in steps of 22.5 degrees
+// Every placed object keeps its turn as rot, in degrees from 0 to 360. Missing means 0.
+// Gardens from before scroll-wheel turning used r, which counted steps of 22.5 degrees. They are converted when loaded
+const RAD = Math.PI / 180,
+  STEP22 = 22.5,
+  wrap360 = (a) => (((Math.round(a * 2) / 2) % 360) + 360) % 360,
+  ang = (o) => (o.rot || 0) * RAD,
+  rotOf = (o) =>
+    Number.isFinite(o.rot) ? wrap360(o.rot) : wrap360(clamp(Math.floor(Number(o.r)) || 0, 0, 15) * STEP22);
 
 const at = (o, lx, lz) => {
-  const c = Math.cos(o.r * A8),
-    s = Math.sin(o.r * A8);
+  const c = Math.cos(ang(o)),
+    s = Math.sin(ang(o));
   return { x: o.x + c * lx + s * lz, y: o.y - s * lx + c * lz };
 };
 
 // filled in from the saved layout, so they follow wherever you move them
-const HOME = { x: 160, y: 215, r: 0, door: { x: 160, y: 312 } },
-  OWL = { x: 470, y: 225, r: 0, door: { x: 470, y: 300 } },
-  BOARD = { x: 640, y: 262, r: 0, door: { x: 640, y: 308 } };
+const HOME = { x: 160, y: 215, rot: 0, door: { x: 160, y: 312 } },
+  OWL = { x: 470, y: 225, rot: 0, door: { x: 470, y: 300 } },
+  BOARD = { x: 640, y: 262, rot: 0, door: { x: 640, y: 308 } };
 
 const plotsFor = () =>
   ZONES.flatMap((z, i) =>
     Array.from({ length: 12 }, (_, k) => ({
       x: i * 560 + 85 + (k % 4) * 130,
       y: 510 + Math.floor(k / 4) * 118,
-      r: 0,
+      rot: 0,
       z: i,
       c: i,
       s: 0,
@@ -175,7 +182,7 @@ const foot = (o, k = o.k || (o.w ? 'pond' : 'bed')) => {
   const [cx, cz, w, d] = KIND[k].f,
     q = o.sc && !KIND[k].fix ? o.sc : 1,
     c = at(o, cx * q, cz * q);
-  return { x: c.x, y: c.y, a: o.r * A8, w: w * q, d: d * q, R: Math.hypot(w, d) * q };
+  return { x: c.x, y: c.y, a: ang(o), w: w * q, d: d * q, R: Math.hypot(w, d) * q };
 };
 
 const local = (b, x, y) => {
@@ -263,15 +270,17 @@ for (const l of LAND) nat(l.k, l.x, l.y, 0, 1, l.hw, l.hd, l.n);
 
 // --- the layout a new garden starts with. You can move all of it in Build Mode ---
 const LAYOUT = [
-  { k: 'home', x: 160, y: 215, r: 0 },
-  { k: 'stall', x: 470, y: 225, r: 0 },
-  { k: 'board', x: 640, y: 262, r: 0 },
+  { k: 'home', x: 160, y: 215, rot: 0 },
+  { k: 'stall', x: 470, y: 225, rot: 0 },
+  { k: 'board', x: 640, y: 262, rot: 0 },
 ];
 
 {
   const put = (k, x, y, r = 0, sc) =>
     LAYOUT.push(
-      sc ? { k, x: Math.round(x), y: Math.round(y), r, sc: Math.round(sc * 100) / 100 } : { k, x, y, r },
+      sc
+        ? { k, x: Math.round(x), y: Math.round(y), rot: r * STEP22, sc: Math.round(sc * 100) / 100 }
+        : { k, x, y, rot: r * STEP22 },
     );
   for (let i = 0; i < 11; i++) if (i !== 6 && i !== 7) put('fence', 62 + i * 41, 462);
   for (const [x, y] of [
@@ -302,7 +311,7 @@ const LAYOUT = [
   ])
     put('post', x, y);
   const beds = plotsFor().map((p) => foot(p)),
-    deco = DECOR.map(([k, , x, y, r]) => foot({ k, x, y, r })),
+    deco = DECOR.map(([k, , x, y, r]) => foot({ k, x, y, rot: r * STEP22 })),
     tree = (x, y, gap) => {
       const z = zoneAt(x, y),
         k = ['tree', 'willow', 'pine'][z],
@@ -310,7 +319,7 @@ const LAYOUT = [
           k,
           x: Math.round(x),
           y: Math.round(y),
-          r: sr(0, 16) | 0,
+          rot: (sr(0, 16) | 0) * STEP22,
           sc: Math.round(sr(0.9, 1.25) * 100) / 100,
         },
         b = foot(o);
@@ -384,7 +393,8 @@ for (let row = 0; row < 4; row++) {
 
 // grass, flowers, reeds and mushrooms. They tuck themselves away under anything you build
 const tufts = [],
-  tuft = (k, x, y, s, arg) => tufts.push({ n: still(k, x, y, 0, s, arg), x, y });
+  tuft = (k, x, y, s, arg) =>
+    tufts.push({ n: still(k, x, y, 0, s, arg), x, y, thin: k === 'grass' || k === 'reeds' });
 
 for (const [k, x, y] of [
   ['reeds', 648, 165],
@@ -483,7 +493,7 @@ const freshJr = () => ({
   full: 0,
   combo: 0,
   frag: 0,
-  sky: [0, 0, 0],
+  sky: [0, 0, 0, 0],
   mem: [],
   st: [],
   nw: [0, 0, 0],
@@ -518,7 +528,7 @@ function tidyJr(v, g) {
       (q) =>
         MOVED.includes(q.k) &&
         KIND[q.k].fix &&
-        !LAYOUT.some((l) => l.k === q.k && l.x === q.x && l.y === q.y && l.r === q.r),
+        !LAYOUT.some((l) => l.k === q.k && l.x === q.x && l.y === q.y && l.rot === q.rot),
     )
   )
     j.moved = 1;
@@ -731,7 +741,7 @@ const POND = [
   { x: x + dx, y: y + dy },
 ]);
 
-const pondBed = (i) => ({ x: POND[i].x, y: POND[i].y, r: 0, z: i % 2, c: i % 2, s: 0, t: 0, w: i + 1 });
+const pondBed = (i) => ({ x: POND[i].x, y: POND[i].y, rot: 0, z: i % 2, c: i % 2, s: 0, t: 0, w: i + 1 });
 
 // one Moonshard beside every outcrop in the Cavern
 const SHARDS = NATURE.filter((n) => n.k === 'crystals' && zoneAt(n.x, n.y) === 2).map((n) => ({
@@ -764,7 +774,7 @@ function freeSpot(g, k, cx, cy, ok = (o) => o.x < 480) {
   for (let i = 0; i < 900; i++) {
     const a = i * 2.399,
       r = 11 * Math.sqrt(i),
-      o = { k, x: Math.round(cx + Math.cos(a) * r), y: Math.round(cy + Math.sin(a) * r), r: 0 },
+      o = { k, x: Math.round(cx + Math.cos(a) * r), y: Math.round(cy + Math.sin(a) * r), rot: 0 },
       f = foot(o);
     f.w += 14;
     f.d += 14;
@@ -772,7 +782,7 @@ function freeSpot(g, k, cx, cy, ok = (o) => o.x < 480) {
     if (ok(o) && edgeD(o.x, o.y) < 0.85 && pathD(o.x, o.y) > f.d + 6 && !F.some((b) => overlap(f, b)))
       return o;
   }
-  return { k, x: cx, y: cy, r: 0 };
+  return { k, x: cx, y: cy, rot: 0 };
 }
 
 const beaconSpot = (g) => freeSpot(g, 'beacon', -75, 585);
@@ -827,6 +837,9 @@ const freshCraft = () => ({
   fx: { dewdrop: 0, glimmer: 0 }, // seconds left of each elixir
   chest: { dust: 0, coins: 0, n: 0 }, // what Pebble-Beetles have gathered
   // friendship, in the order of FRIENDS in data.js
+  cozyBest: 0, // the highest Sanctuary Level so far
+  cozyTold: FRIENDS.map(() => 1), // the last level each friend has talked about
+  sellR: 0, // parts of a coin left over from selling
   hv: 2, // which scale fr uses. Older gardens had 3 points to a heart, and are converted once
   fr: FRIENDS.map(() => 0), // points. 5 make a heart
   chatP: FRIENDS.map(() => -1), // the moon phase of the last chat that counted
@@ -841,6 +854,9 @@ function tidyCraft(v, g) {
     return x > 0 ? Math.min(x, hi) : 0;
   };
   g.basket = g.basket.map((_, i) => n(v.basket?.[i], 1e6));
+  g.cozyBest = n(v.cozyBest, LEVELS.length);
+  g.cozyTold = g.cozyTold.map((_, i) => Math.max(1, n(v.cozyTold?.[i], LEVELS.length)));
+  g.sellR = clamp(Number(v.sellR) || 0, 0, 0.999);
   const k5 = v.hv === 2 ? 1 : HEART / 3;
   g.fr = g.fr.map((_, i) => n(Math.round((Number(v.fr?.[i]) || 0) * k5), HEART * 5));
   g.quest = g.quest.map((_, i) => n(v.quest?.[i], 3));
@@ -868,6 +884,26 @@ function tidyCraft(v, g) {
 
 const copyLayout = () => LAYOUT.map((o) => ({ ...o }));
 
+// what the Wardrobe remembers. unlocked can hold the id of anything in SKINS, COTTAGE_THEMES or COMPANIONS
+const freshCosmetics = () => ({ skin: 'classic', theme: 'classic', pet: null, unlocked: ['classic'] });
+
+function tidyCosmetics(v) {
+  const g = freshCosmetics(),
+    known = (list, id) => list.some((o) => o.id === id);
+  if (!v || typeof v !== 'object') return g;
+  if (known(SKINS, v.skin)) g.skin = v.skin;
+  if (known(COTTAGE_THEMES, v.theme)) g.theme = v.theme;
+  if (known(COMPANIONS, v.pet)) g.pet = v.pet;
+  if (Array.isArray(v.unlocked))
+    g.unlocked = [
+      ...new Set([
+        'classic',
+        ...v.unlocked.filter((id) => typeof id === 'string' && /^[\w-]{1,40}$/.test(id)),
+      ]),
+    ].slice(0, 200);
+  return g;
+}
+
 const fresh = () => {
   const g = {
     v: 3,
@@ -889,6 +925,7 @@ const fresh = () => {
     sky: { k: 0, t: 0, next: 40, last: 0 },
     frags: [],
     look: { roof: 0, cloth: 0, lamp: 0 },
+    cosmetics: freshCosmetics(),
     moon: 0,
     stock: STOCK,
     q: [],
@@ -976,7 +1013,7 @@ function tidy(v) {
     pos = (o) => ({
       x: Math.round(n(o.x, WX - WRX * 1.1, WX + WRX * 1.1, WX)),
       y: Math.round(n(o.y, WY - WRY * 1.1, WY + WRY * 1.1, WY)),
-      r: w(o.r, 15),
+      rot: rotOf(o),
     });
   if (v.v === 3) {
     const wet = new Set();
@@ -995,7 +1032,7 @@ function tidy(v) {
       if (!o || !Object.hasOwn(KIND, o.k) || o.k === 'bed' || o.k === 'pond') continue;
       const d = DECOR.findIndex((q) => q[0] === o.k);
       if (KIND[o.k].fix || d >= 0 || o.k === 'alchemy') {
-        if (one.has(o.k) || d >= g.done) continue;
+        if (d >= g.done || (d < 0 && one.has(o.k))) continue;
         one.add(o.k);
       }
       const q = { k: o.k, ...pos(o) };
@@ -1009,8 +1046,8 @@ function tidy(v) {
         if (c) g.store[k] = c;
       }
     DECOR.forEach(([k], i) => {
-      delete g.store[k];
-      if (i < g.done && !one.has(k)) g.store[k] = 1;
+      if (i >= g.done) delete g.store[k];
+      else if (!one.has(k) && !g.store[k]) g.store[k] = 1;
     });
     delete g.store.pond;
     g.found = LAND.map((l) => l.k).filter((k) => A(v.found).includes(k));
@@ -1018,18 +1055,19 @@ function tidy(v) {
     g.objs = copyLayout();
     g.plots.forEach((p, i) => crop(p, A(v.plots)[i]));
     DECOR.forEach(([k, , x, y, r], i) => {
-      if (i < g.done) g.objs.push({ k, x, y, r });
+      if (i < g.done) g.objs.push({ k, x, y, rot: r * STEP22 });
     });
   }
   g.jr = tidyJr(v.jr, g);
   const k = v.sky || {};
-  g.sky = { k: w(k.k, 3), t: n(k.t, 0, EVENT_T), next: v.sky ? n(k.next, 0, 200) : 40, last: w(k.last, 3) };
+  g.sky = { k: w(k.k, 4), t: n(k.t, 0, EVENT_T), next: v.sky ? n(k.next, 0, 200) : 40, last: w(k.last, 4) };
   if (!g.sky.t) g.sky.k = 0;
   g.frags = A(v.frags)
     .slice(0, MAXFRAG)
     .filter((f) => f && Number.isFinite(f.x) && Number.isFinite(f.y))
     .map((f) => ({ x: f.x, y: f.y }));
   for (const q in g.look) g.look[q] = w(v.look?.[q], LOOKN[q]);
+  g.cosmetics = tidyCosmetics(v.cosmetics);
   tidyStory(v, g);
   tidyCraft(v, g);
   addPonds(g);
@@ -1078,8 +1116,8 @@ const sum = (t) => {
     return h.toString(36).padStart(4, '0');
   },
   KN = Object.keys(KIND),
-  STD = () => [...copyLayout(), ...DECOR.map(([k, , x, y, r]) => ({ k, x, y, r }))],
-  oKey = (o) => [o.k, o.x, o.y, o.r, o.sc || 1].join();
+  STD = () => [...copyLayout(), ...DECOR.map(([k, , x, y, r]) => ({ k, x, y, rot: r * STEP22 }))],
+  oKey = (o) => [o.k, o.x, o.y, o.rot || 0, o.sc || 1].join();
 
 // only the differences from the standard layout go in the code, which keeps it short
 function diffFrom(std, list, pack) {
@@ -1100,11 +1138,11 @@ function diffFrom(std, list, pack) {
 
 function exportCode() {
   const r = Math.round,
-    o = diffFrom(STD(), S.objs, (o) => [KN.indexOf(o.k), o.x, o.y, o.r, r((o.sc || 1) * 100)]),
+    o = diffFrom(STD(), S.objs, (o) => [KN.indexOf(o.k), o.x, o.y, o.rot || 0, r((o.sc || 1) * 100)]),
     b = diffFrom(
       plotsFor(),
       S.plots.filter((p) => !p.w),
-      (p) => [p.x, p.y, p.r],
+      (p) => [p.x, p.y, p.rot || 0],
     ),
     d = [
       3,
@@ -1154,6 +1192,9 @@ function exportCode() {
       [S.basket, RECIPES.map((q) => [S.inv[q.k] || 0, S.oil[q.k] || 0, r(S.fx[q.k] || 0)]), S.fr],
       [S.chest.dust, S.chest.coins, S.chest.n],
       [S.hv, S.quest, S.qseen, S.chatP, S.giftP],
+      [S.cozyBest, S.cozyTold],
+      1, // turns in this code are in degrees
+      [S.cosmetics.skin, S.cosmetics.theme, S.cosmetics.pet, S.cosmetics.unlocked],
     ];
   const t = btoa(JSON.stringify(d)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
   return 'LUNA-' + sum(t) + '-' + t;
@@ -1170,8 +1211,11 @@ function readCode(text) {
       const s = new Set(g);
       return l.filter((_, i) => !s.has(i));
     };
+    const deg = (r) => (d[32] ? r : r * STEP22); // older codes count steps
     const plots =
-      d[0] === 3 ? [...minus(plotsFor(), d[18]), ...d[19].map(([x, y, r]) => ({ x, y, r }))] : plotsFor();
+      d[0] === 3
+        ? [...minus(plotsFor(), d[18]), ...d[19].map(([x, y, r]) => ({ x, y, rot: deg(r) }))]
+        : plotsFor();
     for (const [i, c, t] of d[15]) if (plots[i]) Object.assign(plots[i], { s: 1, c, t });
     const y = d[27],
       z = d[28],
@@ -1194,6 +1238,7 @@ function readCode(text) {
         sc: { plant: y[13][0], build: y[13][1], pond: y[13][2] },
       }),
       ...(z && { basket: z[0], inv: part(0), oil: part(1), fx: part(2), fr: z[2] }),
+      ...(d[31] && { cozyBest: d[31][0], cozyTold: d[31][1] }),
       ...(d[30] && { hv: d[30][0], quest: d[30][1], qseen: d[30][2], chatP: d[30][3], giftP: d[30][4] }),
       ...(d[29] && { chest: { dust: d[29][0], coins: d[29][1], n: d[29][2] } }),
       v: d[0],
@@ -1218,7 +1263,7 @@ function readCode(text) {
           ? [
               ...minus(STD(), d[16]),
               ...d[17].map(([k, x, y, r, c]) =>
-                c === 100 ? { k: KN[k], x, y, r } : { k: KN[k], x, y, r, sc: c / 100 },
+                c === 100 ? { k: KN[k], x, y, rot: deg(r) } : { k: KN[k], x, y, rot: deg(r), sc: c / 100 },
               ),
             ]
           : [],
@@ -1242,6 +1287,7 @@ function readCode(text) {
       sky: d[24] && { k: d[24][0], t: d[24][1], next: d[24][2], last: d[24][3] },
       frags: (d[25] || []).map(([x, y]) => ({ x, y })),
       look: d[26] && { roof: d[26][0], cloth: d[26][1], lamp: d[26][2] },
+      cosmetics: d[33] && { skin: d[33][0], theme: d[33][1], pet: d[33][2], unlocked: d[33][3] },
     });
   } catch (e) {
     return null;
@@ -1350,7 +1396,7 @@ function tend(p, quiet, helper) {
     comboT = 3.5;
   }
   const full = c.moon !== undefined && phase() === 3,
-    n = (c.give + (S.up[1] ? 2 : 0) + (S.up[2] ? 6 : 0)) * (full ? 2 : 1);
+    n = Math.round((c.give + (S.up[1] ? 2 : 0) + (S.up[2] ? 6 : 0)) * (full ? 2 : 1) * (skyIs(4) ? 1.5 : 1));
   const mix = c.mix,
     coins = c.coins || 0,
     got = p.c;
@@ -1536,7 +1582,7 @@ function claim(i) {
   sfx.big();
   const d = DECOR[S.done - 1];
   if (d) {
-    const o = { k: d[0], x: d[2], y: d[3], r: d[4] },
+    const o = { k: d[0], x: d[2], y: d[3], rot: d[4] * STEP22 },
       fits = !whyNot(o);
     if (fits) {
       S.objs.push(o);
@@ -1562,9 +1608,9 @@ let solids = [],
 // place one object's model where its saved position says
 function settleNode(o) {
   const k = kindOf(o),
-    y = o.r * A8;
+    y = ang(o);
   if (k === 'home') {
-    Object.assign(HOME, { x: o.x, y: o.y, r: o.r, door: at(o, 0, 99) });
+    Object.assign(HOME, { x: o.x, y: o.y, rot: o.rot || 0, door: at(o, 0, 99) });
     house.p = [o.x, 0, o.y];
     house.r[1] = y;
     const c = at(o, -2, 40);
@@ -1573,7 +1619,7 @@ function settleNode(o) {
     return;
   }
   if (k === 'stall') {
-    Object.assign(OWL, { x: o.x, y: o.y, r: o.r, door: at(o, 0, 77) });
+    Object.assign(OWL, { x: o.x, y: o.y, rot: o.rot || 0, door: at(o, 0, 77) });
     stall.p = [o.x, 0, o.y];
     stall.r[1] = y;
     stall.cache = null;
@@ -1582,7 +1628,7 @@ function settleNode(o) {
     return;
   }
   if (k === 'board') {
-    Object.assign(BOARD, { x: o.x, y: o.y, r: o.r, door: at(o, 0, 48) });
+    Object.assign(BOARD, { x: o.x, y: o.y, rot: o.rot || 0, door: at(o, 0, 48) });
     board.p = [o.x, 0, o.y];
     board.r[1] = y;
     board.cache = null;
@@ -1647,17 +1693,26 @@ function refresh() {
   solids = [];
   const box = (o, [cx, cz, w, d]) => {
     const c = at(o, cx, cz);
-    solids.push({ x: c.x, y: c.y, a: o.r * A8, w, d, R: Math.hypot(w, d) });
+    solids.push({ x: c.x, y: c.y, a: ang(o), w, d, R: Math.hypot(w, d) });
   };
   for (const o of S.objs) {
     const s = KIND[o.k].s;
     if (typeof s === 'number') solids.push({ x: o.x, y: o.y, c: s * (o.sc || 1), R: s * (o.sc || 1) });
-    else if (s) for (const b of s) box(o, b);
+    else if (s)
+      for (const b of s) {
+        box(o, b);
+        solids[solids.length - 1].water = o.k === 'lilypond';
+      }
     if (o.k === 'home' && S.up[1]) box(o, [146, 8, 50, 42]);
   }
-  for (const n of NATURE) solids.push({ x: n.x, y: n.y, a: n.a, w: n.w * 0.9, d: n.d * 0.88, R: n.R });
+  for (const n of NATURE)
+    solids.push({ x: n.x, y: n.y, a: n.a, w: n.w * 0.9, d: n.d * 0.88, R: n.R, water: n.k === 'pool' });
+  bridges = S.objs
+    .filter((o) => o.k === 'bridge')
+    .map((o) => ({ x: o.x, y: o.y, a: ang(o), w: 74, d: 20, R: 77 }));
   nav = null;
   syncCritters();
+  updateCozy();
 }
 
 function syncLayout() {
@@ -1694,19 +1749,51 @@ function whyNot(o) {
     const [p, q] = local(b, f.x, f.y);
     if (Math.abs(p) < b.w + 12 && Math.abs(q) < b.d + 12) return 'A Star Fragment is here';
   }
-  for (const n of NATURE) if (overlap(b, n)) return 'Too close to ' + n.n;
-  for (const q of things()) if (q !== o && overlap(b, foot(q))) return 'Too close to ' + theName(kindOf(q));
+  const over = (a, c) => a === 'bridge' && c === 'lilypond';
+  for (const n of NATURE)
+    if (!(o.k === 'bridge' && n.k === 'pool') && overlap(b, n)) return 'Too close to ' + n.n;
+  for (const q of things())
+    if (q !== o && !over(o.k, q.k) && !over(q.k, o.k) && overlap(b, foot(q)))
+      return 'Too close to ' + theName(kindOf(q));
   return '';
 }
 
 // --- walking: slide around solid things, and find a way round when something is between Luna and her goal ---
 const PAD = 12;
 
+// bridges let Luna cross water
+let bridges = [];
+
+const bridgeAt = (x, y, pad = 0) =>
+    bridges.find((b) => {
+      const [u, v] = local(b, x, y);
+      return Math.abs(u) < b.w + pad && Math.abs(v) < b.d + pad;
+    }),
+  bridgeY = (x, y) => {
+    const b = bridgeAt(x, y);
+    return b ? 6 + 13 * Math.cos((local(b, x, y)[0] / 74) * 1.45) : 0;
+  };
+
 function pushOut(p) {
   for (const b of solids) {
     const dx = p.x - b.x,
       dy = p.y - b.y;
     if (Math.abs(dx) > b.R + PAD || Math.abs(dy) > b.R + PAD) continue;
+    if (b.water) {
+      const q = bridgeAt(p.x, p.y, 12);
+      if (q) {
+        // stay between the rails
+        const [u, v] = local(q, p.x, p.y),
+          m = clamp(v, 3 - q.d, q.d - 3),
+          c = Math.cos(q.a),
+          s = Math.sin(q.a);
+        if (m !== v && Math.abs(u) < q.w) {
+          p.x = q.x + c * u + s * m;
+          p.y = q.y - s * u + c * m;
+        }
+        continue;
+      }
+    }
     if (b.c) {
       const d = Math.hypot(dx, dy),
         r = b.c + PAD;
@@ -1776,6 +1863,7 @@ function buildNav() {
       for (let x = b.x - R; x <= b.x + R; x += CS) {
         const i = cellOf(x, y),
           m = midOf(i);
+        if (b.water && bridgeAt(m.x, m.y, -2)) continue;
         if (
           b.c
             ? Math.hypot(m.x - b.x, m.y - b.y) < b.c + PAD + 3
@@ -1900,7 +1988,7 @@ function route(a, b) {
 
 /* ===== Nightly weather and rare sky events ===== */
 
-const wx = [0, 0, 0, 0];
+const wx = [0, 0, 0, 0, 0];
 
 const skyIs = (k) => S.sky.k === k,
   growRate = () => (skyIs(2) ? 1.25 : 1);
@@ -1911,8 +1999,16 @@ let falls = [],
 
 const fragNodes = new Map();
 
+// Moonbow Nights come to well-loved gardens, and more often at the highest level
+const pickSky = (last) =>
+  pick(
+    [1, 2, 3, ...(cozy.level >= BOW_LEVEL ? [4] : []), ...(cozy.level > 4 ? [4] : [])].filter(
+      (k) => k !== last,
+    ),
+  );
+
 function skyPhase() {
-  if (!S.sky.k && Math.random() < 0.6) S.sky.next = rnd(5, 28);
+  if (!S.sky.k && Math.random() < 0.6 + SKY_BONUS * (cozy.level - 1)) S.sky.next = rnd(5, 28);
 } // each new moon phase may bring something
 
 function startSky(k) {
@@ -1936,7 +2032,7 @@ function skyTick(dt) {
       const p = S.frags.length + falls.length < MAXFRAG && landing();
       if (p) falls.push({ ...p, t: 1.25 });
     }
-  } else if (s.next > 0 && (s.next -= dt) <= 0) startSky(pick([1, 2, 3].filter((k) => k !== s.last)));
+  } else if (s.next > 0 && (s.next -= dt) <= 0) startSky(pickSky(s.last));
   for (const f of falls)
     if ((f.t -= dt) <= 0) {
       f.done = 1;
@@ -2021,15 +2117,16 @@ function skyColour(sky) {
 }
 
 function drawSky(cm, dt, title) {
-  for (let k = 1; k < 4; k++) wx[k] += ((!title && S.sky.k === k ? 1 : 0) - wx[k]) * Math.min(1, dt * 1.1);
+  for (let k = 1; k < 5; k++) wx[k] += ((!title && S.sky.k === k ? 1 : 0) - wx[k]) * Math.min(1, dt * 1.1);
   const g = Math.max(0.35, set.glow);
   syncFrags();
   drawFog(cm, dt);
   fogN = sprN;
   if (wx[2] > 0.02)
     for (let i = 0; i < 26; i++) {
-      const W2 = cm.hx * 3.2 + 300,
-        D2 = cm.hy * 4 + 300,
+      const wide = vw > vh ? Math.max(cm.hx * 3.2, cm.hy * 4) : 0, // square, so it fills the view at any angle
+        W2 = Math.max(wide, cm.hx * 3.2) + 300,
+        D2 = Math.max(wide, cm.hy * 4) + 300,
         x = ((((i * 0.618 * W2 + T * (7 + (i % 5) * 3) - cam.x) % W2) + W2) % W2) - W2 / 2 + cam.x,
         z = (((((i / 26) * D2 + Math.sin(T * 0.1 + i) * 50 - cam.y) % D2) + D2) % D2) - D2 / 2 + cam.y;
       spr(
@@ -2047,13 +2144,15 @@ function drawSky(cm, dt, title) {
     for (let r = 0; r < 3; r++)
       for (let i = 0; i < 24; i++) {
         const u = i / 23 - 0.5,
-          x = cam.x + u * cm.hx * 3.4,
-          z = cam.y - cm.hy * (1.5 - r * 1.0) + Math.sin(u * 7 + T * 0.32 + r * 2) * cm.hy * 0.34,
+          q = turned(
+            u * cm.hx * 3.4,
+            -cm.hy * (1.5 - r * 1.0) + Math.sin(u * 7 + T * 0.32 + r * 2) * cm.hy * 0.34,
+          ),
           v = 0.5 + 0.5 * Math.sin(u * 5 + T * 0.25 + r * 1.7);
         spr(
-          x,
+          cam.x + q.x,
           150 + 30 * Math.sin(u * 9 + T * 0.5 + r),
-          z,
+          cam.y + q.y,
           cm.hy * 0.62,
           0.1 + 0.62 * v,
           0.95 - 0.7 * v,
@@ -2061,6 +2160,35 @@ function drawSky(cm, dt, title) {
           (0.34 * wx[3] * (0.7 + 0.3 * Math.sin(T * 0.9 + i * 0.8 + r))) / g,
         );
       }
+  if (wx[4] > 0.02) {
+    // a wide, soft arch of moonlight
+    const B = [
+      [1, 0.5, 0.66],
+      [1, 0.78, 0.5],
+      [1, 0.96, 0.62],
+      [0.55, 1, 0.76],
+      [0.5, 0.8, 1],
+      [0.78, 0.6, 1],
+    ];
+    B.forEach((c, r) => {
+      const R = cm.hx * 0.95 - r * cm.hy * 0.085;
+      for (let i = 0; i <= 34; i++) {
+        const a = (i / 34) * Math.PI,
+          e = Math.min(1, Math.sin(a) * 2.6 + 0.12),
+          q = turned(Math.cos(a) * R, cm.hy * 0.25 - Math.sin(a) * (cm.hy * 1.55 - r * cm.hy * 0.12));
+        spr(
+          cam.x + q.x,
+          120,
+          cam.y + q.y,
+          cm.hy * 0.24,
+          c[0],
+          c[1],
+          c[2],
+          (0.19 * e * wx[4] * (0.85 + 0.15 * Math.sin(T * 0.7 + i * 0.5))) / g,
+        );
+      }
+    });
+  }
   veilN = sprN;
   drawCritters(cm);
   const tail = (x, y, z, dx, dy, dz, n, s, a) => {
@@ -2079,20 +2207,24 @@ function drawSky(cm, dt, title) {
     }
   };
   if (wx[1] > 0.05) {
-    if (dt && streaks.length < 5 && Math.random() < dt * 1.5)
+    if (dt && streaks.length < 5 && Math.random() < dt * 1.5) {
+      const q = turned(rnd(-0.4, 1.4) * cm.hx, rnd(-1.6, 0.5) * cm.hy);
       streaks.push({
-        x: cam.x + rnd(-0.4, 1.4) * cm.hx,
-        z: cam.y + rnd(-1.6, 0.5) * cm.hy,
+        x: cam.x + q.x,
+        z: cam.y + q.y,
         y: rnd(170, 300),
         l: 1,
+        v: turned(-560, 170), // always falls to the lower left of the screen
+        t: turned(13, -4),
       });
+    }
   }
   for (const q of streaks) {
     q.l -= dt * 1.05;
-    q.x -= dt * 560;
-    q.z += dt * 170;
+    q.x += dt * q.v.x;
+    q.z += dt * q.v.y;
     q.y -= dt * 60;
-    if (q.l > 0) tail(q.x, q.y, q.z, 13, 1.6, -4, 16, 30, 1.1 * Math.sin(Math.PI * q.l));
+    if (q.l > 0) tail(q.x, q.y, q.z, q.t.x, 1.6, q.t.y, 16, 30, 1.1 * Math.sin(Math.PI * q.l));
   }
   streaks = streaks.filter((q) => q.l > 0);
   for (const f of falls) tail(f.x + f.t * 330, 14 + f.t * 520, f.y - f.t * 90, 9, 14, -2.4, 20, 54, 1.3);
@@ -2219,10 +2351,18 @@ for (let i = 0; i < 14; i++) {
 
 let lampC = LOOKS.lamp.o[0].l;
 
+// --- the Wardrobe: something can be worn once locked is false, or its id is in S.cosmetics.unlocked ---
+const canWear = (o) => !o.locked || S.cosmetics.unlocked.includes(o.id),
+  worn = (list, id) => list.find((o) => o.id === id && canWear(o)) || list[0];
+
 function applyLook() {
-  const r = lookOf('roof'),
-    c = lookOf('cloth'),
-    l = lookOf('lamp');
+  // a Wardrobe choice goes over the styles earned from Nimbus. Classic lets those show
+  const sk = worn(SKINS, S.cosmetics.skin).colors,
+    th = worn(COTTAGE_THEMES, S.cosmetics.theme).colors,
+    r = th.roof ? { c: th.roof, e: th.glow } : lookOf('roof'),
+    c = sk.leaf ? sk : lookOf('cloth'),
+    l = sk.lamp || lookOf('lamp'),
+    extra = th.roof ? th.extra : LOOKS.roof.o.indexOf(r);
   RP.forEach((g, i) =>
     g.forEach((q) => {
       q.c = C(r.c[i]);
@@ -2230,7 +2370,7 @@ function applyLook() {
     }),
   );
   trimG.forEach((n, i) => {
-    if (n) n.on = LOOKS.roof.o[i] === r;
+    if (n) n.on = i === extra;
   });
   [...c.leaf, c.bag].forEach((h, i) => LP[i].forEach((q) => (q.c = C(h))));
   lunaWings.on = !!c.wings;
@@ -2242,6 +2382,46 @@ function applyLook() {
   LG.forEach((q) => (q.c = C(l.c)));
   LS.forEach((n) => (n.glow[1] = C(l.g)));
   lampC = l.l;
+  syncBuddy();
+}
+
+// --- the companion that follows Luna ---
+let buddy = null;
+
+function syncBuddy() {
+  const o = COMPANIONS.find((q) => q.id === S.cosmetics.pet && canWear(q) && mk[q.modelKey]);
+  if (buddy?.o === o) return;
+  if (buddy) world.splice(world.indexOf(buddy.n), 1);
+  buddy = o ? { o, n: mk[o.modelKey](), x: S.x - 46, y: S.y + 14, f: 0, w: 0 } : null;
+  if (!buddy) return;
+  if (buddy.n.load) buddy.n.load.on = false; // a beetle on a walk carries nothing
+  world.push(buddy.n);
+}
+
+function buddyTick(dt) {
+  if (!buddy) return;
+  const dx = S.x - buddy.x,
+    dy = S.y - buddy.y,
+    d = Math.hypot(dx, dy),
+    near = 52;
+  if (d > 600) Object.assign(buddy, { x: S.x - 46, y: S.y + 14 });
+  else if (d > near) {
+    const v = Math.min(d - near, Math.max(60, (d - near) * 4) * dt);
+    buddy.x += (dx / d) * v;
+    buddy.y += (dy / d) * v;
+    if (v > 0.2) buddy.w += dt;
+    turnTo(buddy, Math.atan2(dx, dy), dt * 7);
+  } else buddy.w = Math.ceil(buddy.w * 2.2) / 2.2; // finish the last hop
+  const still = d <= near + 1,
+    fl = buddy.o.flies;
+  idle[buddy.o.modelKey]?.(buddy.n, buddy.o.modelKey === 'beetle' && still ? 0 : T);
+  buddy.n.r[1] = buddy.f;
+  buddy.n.p = [
+    buddy.x,
+    bridgeY(buddy.x, buddy.y) +
+      (fl ? fl + Math.sin(T * 2.3) * 7 : still ? 0 : Math.abs(Math.sin(buddy.w * 2.2 * Math.PI)) * 8),
+    buddy.y,
+  ];
 }
 
 // the Style page, beside the real cottage and the real Luna
@@ -2303,6 +2483,10 @@ function stylePage(b, again) {
           return;
         }
         S.look[k] = i;
+        // the newest choice wins, so a Wardrobe piece in the same spot comes off
+        if (k === 'roof') S.cosmetics.theme = 'classic';
+        else if (worn(SKINS, S.cosmetics.skin).colors[k === 'lamp' ? 'lamp' : 'leaf'])
+          S.cosmetics.skin = 'classic';
         applyLook();
         sfx.chime();
         if (k === 'roof') sparkle(HOME.x, 120, HOME.y + 50, o.s[0], 40, 1.4);
@@ -2558,6 +2742,11 @@ function hello(who) {
       S.qseen[i] = S.quest[i] + 1;
       return [who === 'cat' ? 'proud' : 'wow', st.ask];
     }
+    // then, once, what they think of the growing Sanctuary
+    if (S.cozyTold[i] < S.cozyBest && (who !== 'owl' || S.stall)) {
+      S.cozyTold[i] = S.cozyBest;
+      return COZY_TALK[who][S.cozyBest - 2];
+    }
   }
   const ph = phase(),
     r = CROPS[rareNow()];
@@ -2662,7 +2851,7 @@ function talkBox(who) {
 }
 
 function chat(who) {
-  const L = CHAT[who];
+  const L = [...CHAT[who], ...COZY_TALK[who].slice(0, Math.max(0, S.cozyBest - 1))];
   talkS.i = (talkS.i ?? ((Math.random() * L.length) | 0) - 1) + 1;
   [talkS.mood, talkS.line] = L[talkS.i % L.length];
   talkS.n = 0;
@@ -2717,7 +2906,6 @@ function panel(kind) {
   goal = null;
   queue = [];
   follow = sweep = false;
-  look3.drag = null;
   look3.vx = look3.vy = 0;
   $('wrap').hidden = false;
   const b = $('shop');
@@ -2851,7 +3039,18 @@ function panel(kind) {
           ),
         );
     } else if (kind === 'owl') {
-      const money = el('p', 'sub', 'You have ' + S.dust + ' Glow Dust and ' + S.coins + ' Moon Coins.');
+      const money = el(
+        'p',
+        'sub',
+        'You have ' +
+          S.dust +
+          ' Glow Dust and ' +
+          S.coins +
+          ' Moon Coins.' +
+          (cozy.level > 1
+            ? ' Your Sanctuary makes 100 dust worth ' + Math.round(100 * dustPrice()) + ' coins.'
+            : ''),
+      );
       b.append(money);
       const buy = (i, n) => {
         S.coins -= CROPS[i].cost * n;
@@ -2894,7 +3093,7 @@ function panel(kind) {
           'Sell 5 dust',
           () => {
             S.dust -= 5;
-            S.coins += 5;
+            S.coins += sellFor(5);
             ev('sell', 0, 5);
             sfx.chime();
             save();
@@ -2906,7 +3105,7 @@ function panel(kind) {
           'Sell all ' + S.dust + ' dust',
           () => {
             const n = S.dust;
-            S.coins += n;
+            S.coins += sellFor(n);
             S.dust = 0;
             ev('sell', 0, n);
             sfx.chime();
@@ -3031,7 +3230,7 @@ const storyNow = () => STORY[S.act - 1].steps[S.storyStep],
     return s.t + (b > 1 ? ' ' + Math.min(a, b) + '/' + b : '');
   };
 
-const beaconAt = () => S.objs.find((o) => o.k === 'beacon') || { x: 0, y: 0, r: 0 },
+const beaconAt = () => S.objs.find((o) => o.k === 'beacon') || { x: 0, y: 0, rot: 0 },
   beaconDoor = () => at(beaconAt(), 0, 66),
   essDone = () => essShort() <= S.inv.moonessence;
 
@@ -3455,7 +3654,7 @@ function endFest() {
   keys = {};
   fingers.clear();
   for (const o of S.objs) if (o.k === 'home' || o.k === 'stall') settleNode(o);
-  cat.r[1] = HOME.r * A8;
+  cat.r[1] = ang(HOME);
   owl.r = [0, 0, 0];
   pushOut(S);
   if (first) {
@@ -3513,8 +3712,14 @@ function drawFog(cm, dt) {
   const g = Math.max(0.35, set.glow),
     C1 = [null, [0.4, 0.53, 0.66], [0.5, 0.45, 0.7]],
     hx = cm.hx * 1.7 + 260,
-    y0 = cam.y - cm.hy * 2.5 - 160,
-    y1 = cam.y + cm.hy * 1.7 + 160;
+    // the patch of ground in view, as a box around its four turned corners
+    far = cm.hy * 2.5 * clamp(Math.sin(PITCH0) / Math.sin(camPitch), 1, 1.6) + 160,
+    near = cm.hy * 1.7 + 160,
+    box = [turned(-hx, -far), turned(hx, -far), turned(-hx, near), turned(hx, near)],
+    x0 = cam.x + Math.min(...box.map((q) => q.x)),
+    x1 = cam.x + Math.max(...box.map((q) => q.x)),
+    y0 = cam.y + Math.min(...box.map((q) => q.y)),
+    y1 = cam.y + Math.max(...box.map((q) => q.y));
   for (const z of [1, 2]) fogA[z] += ((zoneOpen(z) ? 0 : 1) - fogA[z]) * Math.min(1, dt * 0.9);
   const S1 = 74 * Math.max(1, cm.far * 0.8);
   for (const z of [1, 2]) {
@@ -3527,7 +3732,7 @@ function drawFog(cm, dt) {
       for (let i = Math.floor(y0 / S1); i <= y1 / S1; i++) {
         const y = (i + r / 3) * S1,
           x = fogX(z, y) + 62 + r * 66 + away + Math.sin(T * 0.33 + i * 1.7 + r * 2) * 20;
-        if (Math.abs(x - cam.x) > hx) continue;
+        if (x < x0 || x > x1) continue;
         spr(
           x,
           30 + r * 16 + Math.sin(T * 0.5 + i * 2.1 + r) * 9,
@@ -3541,7 +3746,7 @@ function drawFog(cm, dt) {
       }
     // the hidden land behind it
     const D = 210 * Math.max(1, cm.far * 0.9);
-    for (let i = Math.floor((cam.x - hx) / D); i <= (cam.x + hx) / D; i++)
+    for (let i = Math.floor(x0 / D); i <= x1 / D; i++)
       for (let j = Math.floor(y0 / D); j <= y1 / D; j++) {
         const x = (i + hz(i + 90, j + 90) * 0.7) * D + Math.sin(T * 0.17 + j) * 30,
           y = (j + hz(j + 70, i + 50) * 0.7) * D;
@@ -3794,7 +3999,7 @@ function drawCritters(cm) {
   }
   // misted beds shimmer very softly
   for (const p of misted) {
-    if (!p.s || ripe(p) || Math.abs(p.x - cam.x) > cm.hx * 1.8) continue;
+    if (!p.s || ripe(p) || Math.hypot(p.x - cam.x, p.y - cam.y) > Math.max(cm.hx, cm.hy) * 2.4) continue;
     for (let i = 0; i < 2; i++) {
       const a = (T * 0.32 + i / 2 + p.x * 0.013) % 1;
       spr(
@@ -3916,6 +4121,142 @@ function reachRing(o, strong) {
   g.strokeStyle = c + (strong ? 'cc' : '66');
   g.stroke();
   g.restore();
+}
+
+/* ===== Blueprints and the Cozy Score ===== */
+// '' when something can be built now, otherwise what it still needs
+function lockText(k) {
+  const b = BUILD[k];
+  if (!b) return '';
+  if (b.tab === 1 && !zoneOpen(1)) return 'Clear the mist to the Marsh to unlock';
+  if (b.tab === 2 && !zoneOpen(2)) return 'Clear the mist to the Cavern to unlock';
+  if (bpLocked(k)) return 'Finish ' + QUESTS[KIND[k].bp].n + ' to unlock';
+  const { act = 0, hearts: h, task = 0 } = b.need || {},
+    want = [];
+  if (S.act < act) want.push('reach Act ' + act);
+  if (h && hearts(FRIENDS.indexOf(h[0])) < h[1]) want.push('reach ' + h[1] + ' hearts with ' + CAST[h[0]].n);
+  if (S.done < task) want.push('finish ' + task + (task > 1 ? ' Nightly Tasks' : ' Nightly Task'));
+  if (!want.length) return '';
+  const t = want.join(' and ') + ' to unlock';
+  return t[0].toUpperCase() + t.slice(1);
+}
+
+let cozy = { score: 0, level: 1, parts: [] };
+
+// Variety: 8 for every different kind. Decorations: their own points, with less for each extra copy.
+// Placement: more when different kinds stand close together. Light: more when a lamp is near.
+function cozyScore() {
+  const L = S.objs.filter((o) => BUILD[o.k]?.cz && !fogged(o.x, o.y)),
+    seen = {},
+    lamps3 = L.filter((o) => BUILD[o.k].lit);
+  let own = 0,
+    place = 0,
+    light = 0,
+    home = 0;
+  // the best-placed copies count first, so an old fence far away never costs you anything
+  const rated = L.map((o) => {
+    const near = new Set();
+    for (const q of L)
+      if (q !== o && q.k !== o.k && Math.abs(q.x - o.x) < 135 && Math.hypot(q.x - o.x, q.y - o.y) < 135)
+        near.add(q.k);
+    return {
+      o,
+      p: Math.min(4, near.size),
+      l: !BUILD[o.k].lit && lamps3.some((q) => Math.hypot(q.x - o.x, q.y - o.y) < 160) ? 2 : 0,
+    };
+  }).sort((a, b) => b.p + b.l - a.p - a.l);
+  for (const { o, p, l } of rated) {
+    const n = (seen[o.k] = (seen[o.k] || 0) + 1),
+      w = 1 / (1 + 0.45 * (n - 1));
+    if (CRITTERS[o.k]) home += BUILD[o.k].cz * w;
+    else own += BUILD[o.k].cz * w;
+    place += p * w;
+    light += l * w;
+  }
+  const parts = [
+      ['Variety', 8 * Object.keys(seen).length],
+      ['Decorations', own],
+      ['Placement', place],
+      ['Lighting', light],
+      ['Critter homes', home],
+    ].map(([n, v]) => [n, Math.round(v)]),
+    score = parts.reduce((a, [, v]) => a + v, 0);
+  return { score, parts, level: LEVELS.filter((l) => score >= l.at).length };
+}
+
+function updateCozy() {
+  cozy = cozyScore();
+  if (cozy.level <= S.cozyBest) return;
+  const up = S.cozyBest > 0 && (mode === 'play' || mode === 'build');
+  S.cozyBest = cozy.level;
+  if (!up) return;
+  const l = LEVELS[cozy.level - 1];
+  say('Sanctuary Level ' + cozy.level + ': ' + l.n + '! ' + levelPerk(cozy.level));
+  msgT = 6;
+  sfx.hybrid();
+  sparkle(cam.x, 60, cam.y, '#ffe08a', 90, 2.2);
+  sparkle(cam.x, 60, cam.y, '#ffb7cf', 50, 1.8);
+  pop(cam.x, 70, cam.y, 'Level up!', '#ffe7a8', 1.4);
+}
+
+const levelPerk = (n) =>
+    n === BOW_LEVEL
+      ? 'Moonbow Nights can now appear, and your friends have new things to say.'
+      : 'Glow Dust is worth more, and your friends have new things to say.',
+  dustPrice = () => 1 + SELL_BONUS * (cozy.level - 1);
+
+// coins for selling n Glow Dust. Parts of a coin are kept for next time
+function sellFor(n) {
+  const v = n * dustPrice() + S.sellR,
+    c = Math.floor(v + 1e-6);
+  S.sellR = clamp(v - c, 0, 0.999);
+  return c;
+}
+
+// the top of the Build Mode bar. Press it to see where the points come from
+function cozyBar(b, small) {
+  const l = LEVELS[cozy.level - 1],
+    nx = LEVELS[cozy.level],
+    r = el('button', 'rate'),
+    bar = el('div', 'bar'),
+    f = el('i');
+  r.type = 'button';
+  r.title = 'What makes a garden cozy?';
+  r.setAttribute('aria-expanded', !!bld.info);
+  f.style.width = (nx ? clamp((cozy.score - l.at) / (nx.at - l.at), 0, 1) : 1) * 100 + '%';
+  bar.append(f);
+  r.append(
+    el('b', '', 'Level ' + cozy.level + ': ' + l.n),
+    bar,
+    el('small', '', 'Cozy Score ' + cozy.score + (nx ? ' of ' + nx.at : '')),
+  );
+  r.onclick = () => {
+    r.blur();
+    bld.info = !bld.info;
+    sfx.tap();
+    palette();
+  };
+  b.append(r);
+  if (!bld.info || small) return;
+  const d = el('div', 'rinfo');
+  for (const [n, v] of cozy.parts) d.append(el('span', '', n + ' ' + v));
+  const [low] = cozy.parts.filter(([n]) => n !== 'Decorations').sort((a, c) => a[1] - c[1]);
+  d.append(
+    el(
+      'p',
+      '',
+      {
+        Variety: 'Try a kind of decoration you have not used yet.',
+        Placement: 'Put different kinds of decoration close together.',
+        Lighting: 'Place lanterns and lamps near your decorations.',
+        'Critter homes': 'Give a Spirit Critter a home.',
+      }[low[0]] +
+        (cozy.level > 1
+          ? ' Now: Glow Dust sells for ' + Math.round((dustPrice() - 1) * 100) + '% more.'
+          : ' Level 2 makes Glow Dust sell for 5% more.'),
+    ),
+  );
+  b.append(d);
 }
 
 const tableAt = () => S.objs.find((o) => o.k === 'alchemy'),
@@ -4272,6 +4613,7 @@ function questAdvance(i) {
   if (q.gift) S.store[q.gift] = (S.store[q.gift] || 0) + 1;
   if (q.wear) {
     S.look.cloth = q.wear;
+    S.cosmetics.skin = 'classic';
     applyLook();
   }
   save();
@@ -4479,6 +4821,122 @@ function drawQuests() {
 }
 
 // --- main menu, pause, settings, gallery ---
+// --- the Wardrobe page ---
+const SOON = 'Coming soon in a future update!';
+let soonT = 0;
+
+function wardrobe(card, back) {
+  const at0 = card.scrollTop,
+    C1 = S.cosmetics,
+    note = el('p', 'wnote'),
+    plain = (k) => lookOf(k) === LOOKS[k].o[0];
+  note.setAttribute('role', 'status');
+  card.append(
+    el('h2', '', 'Wardrobe'),
+    el('p', 'sub', 'Styles you have already earned are with Nimbus, under Style.'),
+  );
+  const tell = (t) => {
+    note.textContent = t;
+    note.classList.add('on');
+    clearTimeout(soonT);
+    soonT = setTimeout(() => note.classList.remove('on'), 2400);
+  };
+  const again = (id, t) => {
+    const y = card.scrollTop;
+    card.innerHTML = '';
+    wardrobe(card, back);
+    card.scrollTop = y;
+    card.querySelector('#' + id)?.focus({ preventScroll: true });
+    const n = card.querySelector('.wnote');
+    n.textContent = t;
+    n.classList.add('on');
+    clearTimeout(soonT);
+    soonT = setTimeout(() => n.classList.remove('on'), 2400);
+  };
+  // on: is it being worn. wear: put it on. Everything else is the same for all three lists
+  const group = (title, list, kind, on, wear) => {
+    const row = el('div', 'wrow');
+    for (const o of list) {
+      const ok = canWear(o),
+        me = ok && on(o),
+        id = 'wd-' + kind + '-' + o.id,
+        b = el('button', 'wcard' + (me ? ' on' : '') + (ok ? '' : ' soon')),
+        pic = el('span', 'wpic');
+      b.type = 'button';
+      b.id = id;
+      if (o.modelKey) pic.append(icon(o.modelKey));
+      else {
+        const i = el('i');
+        i.style.background = `linear-gradient(135deg,${o.colors.swatch[0]} 50%,${o.colors.swatch[1]} 50%)`;
+        pic.append(i);
+      }
+      b.append(pic, el('b', '', o.name), el('small', '', o.desc));
+      if (ok) b.setAttribute('aria-pressed', me);
+      else {
+        // it stays clickable for the little message, but does nothing else
+        b.setAttribute('aria-disabled', 'true');
+        const tag = el('span', 'wsoon');
+        tag.innerHTML =
+          '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V8a5 5 0 0 1 10 0v3" fill="none" stroke="currentColor" stroke-width="2.800" stroke-linecap="round"/><rect x="4.500" y="10.500" width="15" height="10.500" rx="3.200" fill="currentColor"/></svg>';
+        tag.append('Coming Soon');
+        b.append(tag);
+      }
+      b.onclick = () => {
+        wake();
+        if (!canWear(o)) {
+          sfx.no();
+          tell(SOON);
+          return;
+        }
+        const off = kind === 'pet' && on(o);
+        wear(off ? null : o);
+        applyLook();
+        save();
+        sfx.chime();
+        again(
+          id,
+          off
+            ? o.name + ' is having a rest.'
+            : kind === 'pet'
+              ? o.name + ' is coming with you!'
+              : o.name + ' it is!',
+        );
+      };
+      row.append(b);
+    }
+    card.append(el('h3', 'lkh', title), row);
+  };
+  group(
+    'Luna',
+    SKINS,
+    'skin',
+    (o) => worn(SKINS, C1.skin) === o && (o !== SKINS[0] || (plain('cloth') && plain('lamp'))),
+    (o) => {
+      C1.skin = o.id;
+      if (o === SKINS[0]) S.look.cloth = S.look.lamp = 0;
+    },
+  );
+  group(
+    'Cottage',
+    COTTAGE_THEMES,
+    'theme',
+    (o) => worn(COTTAGE_THEMES, C1.theme) === o && (o !== COTTAGE_THEMES[0] || plain('roof')),
+    (o) => {
+      C1.theme = o.id;
+      if (o === COTTAGE_THEMES[0]) S.look.roof = 0;
+    },
+  );
+  group(
+    'Companions',
+    COMPANIONS,
+    'pet',
+    (o) => C1.pet === o.id,
+    (o) => (C1.pet = o ? o.id : null),
+  );
+  card.append(note, pill('Back', back, 'gold'));
+  card.scrollTop = at0;
+}
+
 function show(name) {
   const m = $('menu'),
     c = $('card');
@@ -4529,6 +4987,7 @@ function show(name) {
       pill('Controls and Nightcrew Tips', () => show('how')),
       pill('Settings', settings),
       pill('Photo Mode', () => photo(true)),
+      pill('Wardrobe', () => show('wardrobe')),
       pill('Style', () => {
         play();
         catTab = 1;
@@ -4542,17 +5001,19 @@ function show(name) {
         show('title');
       }),
     );
+  if (name === 'wardrobe') wardrobe(c, back);
   if (name === 'how') {
     add(el('h2', '', 'How to play'));
     const d = el('dl');
     for (const [k, v] of [
       ['Move Luna', 'WASD, or click the ground'],
+      ['Look around', 'Arrow keys, or drag with the right mouse button. On a phone, drag with two fingers'],
       [
-        'Look around',
-        'Arrow keys, or drag with the right or middle mouse button. On a phone, drag with two fingers',
+        'Rotate camera',
+        'Hold Q or E, or press the mouse wheel in and drag. Drag up or down to tilt. On a phone, twist two fingers',
       ],
-      ['Back to Luna', 'L, or the Luna arrow at the edge of the screen'],
-      ['Tend a plant', 'E, Space, or click it. Hold to tend every bed you pass'],
+      ['Back to Luna', 'L, or the Luna arrow at the edge of the screen. L twice also straightens the camera'],
+      ['Tend a plant', 'Tap E, press Space, or click it. Hold Space to tend every bed you pass'],
       ['Plant All', 'F, fills the garden you are standing in'],
       ['Seeds', 'Click a seed at the bottom, or press 1 to 7'],
       ['Zoom', 'Mouse wheel, + and -, or pinch'],
@@ -4569,11 +5030,19 @@ function show(name) {
         'Buy their homes in Build Mode or craft them. The ring shows how far each one reaches',
       ],
       [
+        'Cozy Score',
+        'Shown in Build Mode. Mix different decorations, keep them close together and light them well',
+      ],
+      [
         'Friendship',
         'Chat, give gifts and finish Nightly Tasks to earn hearts. Each friend has a story to share',
       ],
       ['Hybrids', 'Grow different crops in neighbouring beds. The task board has clues'],
-      ['Build Mode', 'B. Click to pick up and place, R to turn, X to put away'],
+      [
+        'Build Mode',
+        'B. Click to pick up and place. While you hold something, scroll, R or Q and E turn it, with Shift for small steps. X puts it away',
+      ],
+      ['Wardrobe', 'In the pause menu. More outfits, themes and companions are on their way'],
       ['Photo Mode', 'C, or the camera button'],
       ['Sound', 'M, or the speaker button'],
       ['Pause', 'Esc or P'],
@@ -4652,6 +5121,15 @@ function show(name) {
       q.append(b, t);
       add(q);
     }
+    add(
+      el(
+        'p',
+        'camhint',
+        matchMedia('(hover: hover)').matches
+          ? 'Q / E or middle-drag to rotate camera'
+          : 'Twist two fingers to rotate camera',
+      ),
+    );
     const two = el('div', 'two'),
       ex = pill('Export Save', () => show('export'));
     ex.disabled = !hasSave && !S.started;
@@ -5153,6 +5631,9 @@ function build(on) {
     bld.zoom = set.zoom;
     set.zoom = clamp(set.zoom * 0.72, 0.45, 2.2);
     bld.hover = bld.ptr = bld.pan = null;
+    bld.tab ??= 0;
+    moveCam(0, 60); // the bar hides the bottom of the screen, so look a little further down
+    bld.info = false;
     $('hud').classList.add('building');
     $('bdock').hidden = false;
     sfx.tap();
@@ -5174,7 +5655,8 @@ function build(on) {
 function pickUp(o) {
   bld.held = o;
   bld.isNew = false;
-  bld.old = { x: o.x, y: o.y, r: o.r };
+  bld.old = { x: o.x, y: o.y, rot: o.rot || 0 };
+  bld.spin = 0;
   bld.why = '';
   sfx.tap();
   palette();
@@ -5182,7 +5664,14 @@ function pickUp(o) {
 
 function newItem(k, quiet) {
   const inStore = S.store[k] > 0;
-  if (!inStore && (!KIND[k].cost || bpLocked(k))) return false;
+  if (!inStore && !KIND[k].cost) return false;
+  if (!inStore && lockText(k)) {
+    if (!quiet) {
+      say(KIND[k].n + ': ' + lockText(k) + '.');
+      sfx.no();
+    }
+    return false;
+  }
   if (!inStore && !canPay(k)) {
     if (!quiet) {
       say(
@@ -5208,8 +5697,9 @@ function newItem(k, quiet) {
   }
   if (bld.held) cancelHeld();
   const p = (bld.ptr && !bld.touch && ground(bld.ptr.x, bld.ptr.y)) || cam,
-    o = k === 'bed' ? { x: p.x, y: p.y, r: 0, z: 0, c: 0, s: 0, t: 0 } : { k, x: p.x, y: p.y, r: 0 };
-  o.r = bld.turn[k] || 0;
+    o = k === 'bed' ? { x: p.x, y: p.y, rot: 0, z: 0, c: 0, s: 0, t: 0 } : { k, x: p.x, y: p.y, rot: 0 };
+  o.rot = bld.turn[k] || 0;
+  bld.spin = 0;
   bld.held = o;
   bld.isNew = true;
   bld.off = { x: 0, y: 0 };
@@ -5228,26 +5718,81 @@ function moveHeld(x, y) {
   }
   o.x = Math.round(x / 10) * 10;
   o.y = Math.round(y / 10) * 10;
-  settleNode(o);
+  settleHeld();
   relight();
   bld.why = whyNot(o);
 }
 
-function turnHeld(d = 1) {
+// Turns the held object to the next multiple of step degrees. d is 1 for clockwise, -1 for back.
+// The object has its new turn at once. bld.spin is only how far the picture still has to travel
+function turnHeld(d = 1, step = 45) {
   if (!bld.held && bld.hover) pickUp(bld.hover);
   const o = bld.held;
   if (!o) return;
-  o.r = (o.r + d + 16) % 16;
-  bld.turn[kindOf(o)] = o.r;
-  settleNode(o);
+  const was = o.rot || 0,
+    to = d > 0 ? (Math.floor(was / step + 1e-6) + 1) * step : (Math.ceil(was / step - 1e-6) - 1) * step;
+  o.rot = wrap360(to);
+  bld.spin = clamp((bld.spin || 0) + to - was, -180, 180);
+  bld.turn[kindOf(o)] = o.rot;
+  settleHeld();
   relight();
   bld.why = whyNot(o);
+  showTurn();
   sfx.tap();
+}
+
+const showTurn = () => {
+  const q = $('turnA');
+  if (q && bld.held) q.textContent = (bld.held.rot || 0) + '°';
+};
+
+// the held object as it looks right now, part way through a turn
+const heldLook = () => ({ ...bld.held, rot: (bld.held.rot || 0) - (bld.spin || 0) });
+
+// puts the model where that look says
+function settleHeld() {
+  const o = bld.held,
+    rot = o.rot || 0;
+  o.rot = rot - (bld.spin || 0);
+  settleNode(o);
+  o.rot = rot;
+}
+
+function spinTick(dt) {
+  if (!bld.held || !bld.spin) return;
+  bld.spin *= Math.pow(0.00002, dt);
+  if (Math.abs(bld.spin) < 0.4) bld.spin = 0;
+  settleHeld();
+  if (!bld.spin) relight();
+}
+
+// One click of a mouse wheel is one turn. A trackpad sends many tiny moves instead, so those are added up
+let wheelSum = 0,
+  wheelAt = -1e3, // the last wheel movement of any size
+  wheelLast = -1e3; // the last one that turned something
+
+function wheelTurn(e) {
+  const now = performance.now(),
+    v = (e.deltaY || e.deltaX) * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1),
+    first = now - wheelAt > 260;
+  wheelAt = now;
+  if (first || v * wheelSum < 0) wheelSum = 0;
+  wheelSum = clamp(wheelSum + v, -120, 120);
+  // a short pause after each turn, so one long swipe does not send it spinning
+  if (now - wheelLast < 85) return;
+  if (Math.abs(v) < 50 && Math.abs(wheelSum) < 90 && !(first && Math.abs(v) >= 3)) return;
+  wheelLast = now;
+  wheelSum = 0;
+  turnHeld(v > 0 ? 1 : -1, e.shiftKey ? 15 : 45);
 }
 
 function dropHeld() {
   const o = bld.held;
   if (!o) return;
+  if (bld.spin) {
+    bld.spin = 0;
+    settleNode(o);
+  }
   const k = kindOf(o),
     was = bld.isNew;
   bld.why = whyNot(o);
@@ -5274,21 +5819,23 @@ function dropHeld() {
     o.z = openZone(o.x, o.y);
     if (!o.s) o.c = o.z;
   }
-  if (was || o.x !== bld.old.x || o.y !== bld.old.y || o.r !== bld.old.r) S.sc.build++;
-  if (MOVED.includes(k) && (o.x !== bld.old.x || o.y !== bld.old.y || o.r !== bld.old.r)) S.jr.moved++;
+  if (was || o.x !== bld.old.x || o.y !== bld.old.y || (o.rot || 0) !== bld.old.rot) S.sc.build++;
+  if (MOVED.includes(k) && (o.x !== bld.old.x || o.y !== bld.old.y || (o.rot || 0) !== bld.old.rot))
+    S.jr.moved++;
   bld.held = null;
   refresh();
   syncStory();
   save();
-  sfx.plant(o.r + 2);
+  sfx.plant((Math.round((o.rot || 0) / STEP22) % 16) + 2);
   sparkle(o.x, 14, o.y, '#ffe08a', 16, 0.8);
-  if (was && !bld.touch && KIND[k].cost && !CRITTERS[k]) newItem(k, true);
+  if (was && !bld.touch && KIND[k].cost && KIND[k].cost <= 20) newItem(k, true);
   palette();
 }
 
 function cancelHeld() {
   const o = bld.held;
   bld.held = null;
+  bld.spin = 0;
   if (!o) return;
   if (bld.isNew) dropNode(o);
   else {
@@ -5377,11 +5924,11 @@ const buildPtr = {
       bld.pan = bld.downAt = null;
       return;
     }
-    if (e.button === 2) {
-      bld.held ? cancelHeld() : build(false);
+    // right or middle button: move the view. A plain right click is handled in lift()
+    if (e.button || e.ctrlKey) {
+      startOrbit(e);
       return;
     }
-    if (e.button) return;
     try {
       cv.setPointerCapture(e.pointerId);
     } catch (_) {}
@@ -5401,14 +5948,14 @@ const buildPtr = {
     if (fingers.size === 2 && pinch) {
       const [a, b] = [...fingers.values()];
       set.zoom = clamp(Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) / pinch, 0.45, 2.2);
+      twist(a, b);
       return;
     }
-    if (bld.held) {
-      if (!bld.touch || fingers.size) follow3();
-    } else if (bld.pan && fingers.size) {
-      cam.x -= (e.clientX - bld.pan.x) / scaleAt;
-      cam.y -= (e.clientY - bld.pan.y) / scaleAt / 0.7;
+    if (bld.pan && fingers.size) {
+      slideCam(e.clientX - bld.pan.x, e.clientY - bld.pan.y);
       bld.pan = { x: e.clientX, y: e.clientY };
+    } else if (bld.held) {
+      if (!bld.touch || fingers.size) follow3();
     } else if (!bld.touch) bld.hover = pickAt(e.clientX, e.clientY);
   },
   up(e) {
@@ -5424,9 +5971,11 @@ function buildKey(e) {
   if (e.ctrlKey || e.metaKey) return;
   if (c === 'Escape') bld.held ? cancelHeld() : build(false);
   else if (c === 'KeyB' && !e.repeat) build(false);
-  else if (c === 'KeyR') turnHeld(e.shiftKey ? -1 : 1);
+  else if (c === 'KeyR' || (c === 'KeyE' && bld.held)) turnHeld(1, e.shiftKey ? 15 : 45);
+  else if (c === 'KeyQ' && bld.held) turnHeld(-1, e.shiftKey ? 15 : 45);
   else if (c === 'Delete' || c === 'Backspace' || c === 'KeyX') stash();
   else if (c === 'Enter') dropHeld();
+  else if (c === 'KeyL' || c === 'Home') e.repeat || resetAngle();
   else if (c === 'Equal' || c === 'NumpadAdd') set.zoom = clamp(set.zoom * 1.12, 0.45, 2.2);
   else if (c === 'Minus' || c === 'NumpadSubtract') set.zoom = clamp(set.zoom / 1.12, 0.45, 2.2);
   else keys[c] = true;
@@ -5434,20 +5983,20 @@ function buildKey(e) {
 }
 
 function buildTick(dt) {
+  spinTick(dt);
   if (msgT > 0 && (msgT -= dt) <= 0) $('msg').classList.remove('on');
   if (savedT > 0) savedT -= dt;
   let dx = !!(keys.KeyD || keys.ArrowRight) - !!(keys.KeyA || keys.ArrowLeft),
     dy = !!(keys.KeyS || keys.ArrowDown) - !!(keys.KeyW || keys.ArrowUp);
   const p = bld.ptr;
-  if (bld.held && p && !bld.touch) {
+  if (bld.held && p && !bld.touch && !orb) {
     if (p.x < 44) dx -= 1;
     if (p.x > vw - 44) dx += 1;
     if (p.y < 44) dy -= 1;
   }
   if (dx || dy) {
     const v = (620 / Math.sqrt(set.zoom)) * dt;
-    cam.x += dx * v;
-    cam.y += dy * v;
+    moveCam(dx * v, dy * v);
     if (bld.held && p && !bld.touch) follow3();
   }
   hud();
@@ -5513,9 +6062,10 @@ function buildOverlay() {
   if (h) {
     const p = 0.75 + 0.25 * Math.sin(T * 5);
     g.globalAlpha = p;
-    shapeOf(h, bld.why ? '#ff7f7f66' : '#8ff0b066', bld.why ? '#ff9c9c' : '#ffe08a', 4, 3);
+    shapeOf(heldLook(), bld.why ? '#ff7f7f66' : '#8ff0b066', bld.why ? '#ff9c9c' : '#ffe08a', 4, 3);
     g.globalAlpha = 1;
-    const q = scr(h.x, 0, h.y + foot(h).d + 20);
+    const low = turned(0, foot(h).d + 20),
+      q = scr(h.x + low.x, 0, h.y + low.y);
     const near =
       h.k || bld.why
         ? 0
@@ -5526,7 +6076,7 @@ function buildOverlay() {
           ? 'Fits here, reaches ' + ((n) => n + (n === 1 ? ' bed' : ' beds'))(bedsNear(h).length)
           : 'Fits here') + (near ? ', next to ' + near + (near > 1 ? ' beds' : ' bed') : ''),
       q.x,
-      Math.min(vh - 190, q.y),
+      Math.min(vh - $('bdock').offsetHeight - 34, q.y),
       !bld.why,
     );
   }
@@ -5534,36 +6084,62 @@ function buildOverlay() {
 
 function palette() {
   const b = $('bdock');
+  // keep the row where it was, unless the page has changed
+  const old = b.querySelector('.brow'),
+    left = old && bld.shown === bld.tab ? old.scrollLeft : 0;
+  bld.shown = bld.tab;
   b.innerHTML = '';
   const h = bld.held,
     k = h && kindOf(h);
-  b.append(
-    el(
-      'p',
-      'bhint',
-      h
-        ? KIND[k].n +
-            (bld.touch ? ': drag it, then tap Place.' : ': click to place, R to turn, Esc to cancel.')
-        : bld.touch
-          ? 'Tap something to pick it up, or choose something new.'
-          : 'Build Mode: click anything to pick it up, or choose something new.',
-    ),
-  );
+  // on a phone, make room while something is being placed
+  const small = !!h && vw <= 760;
+  cozyBar(b, small);
+  const tabs = el('div', 'btabs');
+  tabs.hidden = small;
+  tabs.setAttribute('role', 'tablist');
+  TABS.forEach((t, i) => {
+    const q = el('button', 'btab' + (bld.tab === i ? ' on' : ''), t);
+    q.type = 'button';
+    q.setAttribute('role', 'tab');
+    q.setAttribute('aria-selected', bld.tab === i);
+    q.onclick = () => {
+      q.blur();
+      bld.tab = i;
+      sfx.tap();
+      palette();
+    };
+    tabs.append(q);
+  });
+  b.append(tabs);
   const row = el('div', 'brow');
-  for (const q in KIND) {
-    const n = S.store[q] || 0;
-    if ((!KIND[q].cost || bpLocked(q)) && !n) continue;
-    const c = el('button', 'chip bchip' + (h && bld.isNew && k === q ? ' sel' : ''));
+  // anything put away that is not on a page, such as the alchemy table, shows on the first one
+  const kinds = [
+    ...Object.keys(BUILD).filter((q) => BUILD[q].tab === bld.tab),
+    ...(bld.tab ? [] : Object.keys(S.store).filter((q) => S.store[q] > 0 && !BUILD[q])),
+  ];
+  for (const q of kinds) {
+    const n = S.store[q] || 0,
+      lock = n ? '' : lockText(q);
+    const c = el('button', 'chip bchip' + (h && bld.isNew && k === q ? ' sel' : '') + (lock ? ' shut' : ''));
     c.type = 'button';
-    c.append(icon(q), el('span', '', n ? 'x' + n : KIND[q].cost));
+    const tag = el('span', '', lock ? '' : n ? 'x' + n : KIND[q].cost);
+    if (lock)
+      tag.innerHTML =
+        '<svg viewBox="0 0 24 24" fill="none" stroke="#ffe7a8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 11h14v9H5zM8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+    c.append(icon(q), tag);
     const t =
       KIND[q].n +
-      (n
-        ? ', ' + n + ' ready to place'
-        : ', ' + KIND[q].cost + (bld.pay === 'dust' ? ' Glow Dust' : ' Moon Coins'));
+      (lock
+        ? '. ' + lock
+        : n
+          ? ', ' + n + ' ready to place'
+          : ', ' +
+            KIND[q].cost +
+            (bld.pay === 'dust' ? ' Glow Dust' : ' Moon Coins') +
+            (BUILD[q]?.cz ? ', ' + BUILD[q].cz + ' cozy points' : ''));
     c.title = t;
     c.setAttribute('aria-label', t);
-    if (!n && !canPay(q)) c.classList.add('dear');
+    if (!n && !lock && !canPay(q)) c.classList.add('dear');
     c.onclick = () => {
       c.blur();
       newItem(q);
@@ -5571,6 +6147,37 @@ function palette() {
     row.append(c);
   }
   b.append(row);
+  row.scrollLeft = left;
+  {
+    // bring the chosen one into view, and let the mouse wheel move the row
+    const c = row.querySelector('.sel');
+    if (c && (c.offsetLeft < row.scrollLeft || c.offsetLeft + 64 > row.scrollLeft + row.clientWidth))
+      row.scrollLeft = c.offsetLeft - row.clientWidth / 2 + 30;
+    row.onwheel = (e) => {
+      if (row.scrollWidth <= row.clientWidth) return;
+      e.preventDefault();
+      row.scrollLeft += e.deltaY || e.deltaX;
+    };
+  }
+  b.append(
+    el(
+      'p',
+      'bhint',
+      h
+        ? KIND[k].n + (bld.touch ? ': drag it, then tap Place.' : ': click to place, Esc to cancel.')
+        : bld.touch
+          ? 'Tap something to pick it up, or choose something new.'
+          : 'Click anything to pick it up, or choose something new.',
+    ),
+  );
+  if (h && !bld.touch) {
+    const t = el('span', 'turnhint', 'Scroll / R to rotate'),
+      q = el('b', '', (h.rot || 0) + '°');
+    q.id = 'turnA';
+    t.title = 'Scroll, or press R or E to turn right and Q to turn left. Hold Shift for small 15° steps';
+    t.append(q);
+    b.querySelector('.bhint').append(t);
+  }
   const a = el('div', 'bbtns'),
     B = (t, f, cls = '') => {
       const x = pill(t, f, 'small ' + cls);
@@ -5590,6 +6197,7 @@ function palette() {
     });
   B('Done', () => build(false), h ? '' : 'gold');
   b.append(a);
+  $('hud').style.setProperty('--bh', b.offsetHeight + 'px');
 }
 
 /* ===== Controls, camera and the main loop ===== */
@@ -5624,16 +6232,135 @@ const FOV = 0.7,
   prA = M4(),
   viA = M4();
 
+/* ===== Turning the camera ===== */
+// camYaw is the angle around the spot being looked at, camPitch the tilt. Both glide towards the aim values
+const PITCH0 = Math.atan2(510, 608), // the usual tilt, about 40 degrees
+  PITCH_LO = 25 * RAD,
+  PITCH_HI = 75 * RAD;
+
+let camYaw = 0,
+  camPitch = PITCH0,
+  aimYaw = 0,
+  aimPitch = PITCH0,
+  orb = null, // a right or middle button drag that is moving the camera
+  eHold = null, // E is down beside something. A tap uses it, holding on turns the camera
+  lastL = -1e4;
+
+// from screen directions (right, towards you) to the ground, and back again
+const turned = (r, b) => {
+    const c = Math.cos(camYaw),
+      n = Math.sin(camYaw);
+    return { x: r * c + b * n, y: b * c - r * n };
+  },
+  unturned = (x, y) => {
+    const c = Math.cos(camYaw),
+      n = Math.sin(camYaw);
+    return { x: x * c - y * n, y: x * n + y * c };
+  },
+  moveCam = (r, b) => {
+    const q = turned(r, b);
+    cam.x += q.x;
+    cam.y += q.y;
+  },
+  // slides the view by an amount in screen pixels
+  slideCam = (dx, dy) => moveCam(-dx / scaleAt, -dy / scaleAt / (Math.sin(camPitch) + 0.057)),
+  halfTurn = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+
+function turnCam(dyaw, dpitch) {
+  aimYaw += dyaw;
+  aimPitch = clamp(aimPitch + dpitch, PITCH_LO, PITCH_HI);
+}
+
+function resetAngle() {
+  camYaw = halfTurn(camYaw); // the short way round
+  aimYaw = 0;
+  aimPitch = PITCH0;
+  sfx.tap();
+}
+
+// right button slides the view, middle button turns it. Shift swaps them, for mice and trackpads without a middle button
+function startOrbit(e) {
+  const pan = (e.button !== 1) !== e.shiftKey;
+  orb = { id: e.pointerId, b: e.button, x: e.clientX, y: e.clientY, far: false, pan };
+  try {
+    cv.setPointerCapture(e.pointerId);
+  } catch (_) {}
+}
+
+function dragOrbit(e) {
+  const dx = e.clientX - orb.x,
+    dy = e.clientY - orb.y;
+  if (!orb.far && Math.hypot(dx, dy) < 5) return; // still just a click
+  orb.far = true;
+  orb.x = e.clientX;
+  orb.y = e.clientY;
+  if (!orb.pan) turnCam(-dx * 0.006, dy * 0.005);
+  else if (mode === 'play') dragView(dx, dy);
+  else slideCam(dx, dy);
+}
+
+// Two fingers on a phone: twisting them turns the camera. A small twist is ignored, so zooming stays steady
+function twist(a, b) {
+  const now = Math.atan2(b.clientY - a.clientY, b.clientX - a.clientX),
+    q = (look3.tw ??= { a: now, sum: 0, on: false }),
+    d = halfTurn(now - q.a);
+  q.a = now;
+  q.sum += d;
+  if (q.on) turnCam(d, 0);
+  else if (Math.abs(q.sum) > 0.16) q.on = true;
+}
+
+// letting go almost straight sets the camera exactly straight
+function endTwist() {
+  if (look3.tw?.on && Math.abs(halfTurn(aimYaw)) < 0.14) aimYaw -= halfTurn(aimYaw);
+  look3.tw = null;
+}
+
+// Q and E, then the gentle glide. straight: scenes that are always seen from the front
+function orbitTick(dt, straight) {
+  if ((mode === 'play' && !open) || mode === 'build' || mode === 'photo') {
+    if (keys.KeyE && eHold && (eHold.t += dt) > 0.22) eHold.on = true;
+    const d = !!(keys.KeyE && (!eHold || eHold.on)) - !!keys.KeyQ;
+    if (d) aimYaw += d * 1.7 * dt;
+  }
+  if (straight) {
+    camYaw = halfTurn(camYaw);
+    aimYaw = halfTurn(aimYaw);
+  }
+  const k = 1 - Math.exp(-dt * (straight ? 4 : 13));
+  camYaw += ((straight ? 0 : aimYaw) - camYaw) * k;
+  camPitch += ((straight ? PITCH0 : aimPitch) - camPitch) * k;
+}
+
+// grass is thin from the side, so it turns to face the camera
+let grassYaw = 0;
+
+function faceGrass() {
+  if (Math.abs(camYaw - grassYaw) < 0.05) return;
+  grassYaw = camYaw;
+  for (const t of tufts)
+    if (t.thin) {
+      t.n.r[1] = camYaw;
+      t.n.cache = null;
+    }
+}
+
 /* ===== Looking around: the camera can leave Luna, and an arrow points back to her ===== */
 // free: the camera is on its own. glide: it is on its way back to Luna. soft: seconds of gentle catching up
-const look3 = { free: false, glide: false, soft: 0, vx: 0, vy: 0, drag: null, edge: 0, out: false };
+const look3 = { free: false, glide: false, soft: 0, vx: 0, vy: 0, tw: null, edge: 0, out: false };
 
-const attach = () => Object.assign(look3, { free: false, glide: false, vx: 0, vy: 0, drag: null });
+const attach = () => Object.assign(look3, { free: false, glide: false, vx: 0, vy: 0 });
+
+// once: back to Luna. Twice in a row: the camera angle goes back to normal too
+function pressL(now) {
+  if (now - lastL < 700) resetAngle();
+  else snapToLuna();
+  lastL = now;
+}
 
 function snapToLuna() {
   look3.free = look3.glide = true;
   look3.vx = look3.vy = 0;
-  look3.drag = null;
   sfx.tap();
 }
 
@@ -5641,7 +6368,7 @@ function snapToLuna() {
 function panTick(dt) {
   let dx = !!keys.ArrowRight - !!keys.ArrowLeft,
     dy = !!keys.ArrowDown - !!keys.ArrowUp;
-  if (set.edge && mouse && !look3.drag && !follow && !sweep && !dx && !dy) {
+  if (set.edge && mouse && !orb && !follow && !sweep && !dx && !dy) {
     const m = 18,
       ex = (mouse.x > vw - m) - (mouse.x < m),
       ey = (mouse.y > vh - m) - (mouse.y < m);
@@ -5663,16 +6390,14 @@ function panTick(dt) {
   look3.vy += (dy * v - look3.vy) * k;
   if (Math.hypot(look3.vx, look3.vy) < 4 && !n) look3.vx = look3.vy = 0;
   if (look3.free && !look3.glide) {
-    cam.x += look3.vx * dt;
-    cam.y += look3.vy * dt;
+    moveCam(look3.vx * dt, look3.vy * dt);
   }
 }
 
 const dragView = (dx, dy) => {
   look3.free = true;
   look3.glide = false;
-  cam.x -= dx / scaleAt;
-  cam.y -= dy / scaleAt / 0.7;
+  slideCam(dx, dy);
 };
 
 // where the camera goes while you play. lx, up and dn say how far Luna may stray from the middle
@@ -5680,15 +6405,20 @@ function playCam(dt, lx, up, dn) {
   look3.soft = Math.max(0, look3.soft - dt);
   if (look3.glide) {
     const k = 1 - Math.pow(0.02, dt),
-      tx = S.x,
-      ty = S.y - 40;
+      h = turned(0, -40),
+      tx = S.x + h.x,
+      ty = S.y + h.y;
     cam.x += (tx - cam.x) * k;
     cam.y += (ty - cam.y) * k;
     if (Math.hypot(tx - cam.x, ty - cam.y) < 10) attach();
     return;
   }
-  const tx = clamp(cam.x, S.x - lx, S.x + lx),
-    ty = clamp(cam.y, S.y - dn, S.y + up);
+  // how far she is from the middle, measured along the screen
+  const v = unturned(cam.x - S.x, cam.y - S.y),
+    inside = Math.abs(v.x) <= lx && v.y >= -dn && v.y <= up,
+    w = turned(clamp(v.x, -lx, lx), clamp(v.y, -dn, up)),
+    tx = inside ? cam.x : S.x + w.x,
+    ty = inside ? cam.y : S.y + w.y;
   if (look3.free) {
     const a = edgeD(cam.x, cam.y);
     if (a > 0.98) {
@@ -5696,7 +6426,7 @@ function playCam(dt, lx, up, dn) {
       cam.y = WY + ((cam.y - WY) / a) * 0.98;
     }
     // back to normal once Luna is comfortably in view and nobody is moving the camera
-    if (tx === cam.x && ty === cam.y && !look3.drag && !look3.vx && !look3.vy) attach();
+    if (inside && !orb && !look3.vx && !look3.vy) attach();
     return;
   }
   const k = Math.min(1, dt * (7 - 5 * Math.min(1, look3.soft)));
@@ -5735,7 +6465,8 @@ function lunaArrow(dt) {
   }
   if (!on) return;
   // straight towards her on the screen, or over the ground if she is behind the camera
-  const a = q.s > 0 ? Math.atan2(q.y - vh / 2, q.x - vw / 2) : Math.atan2((S.y - cam.y) * 0.7, S.x - cam.x),
+  const d = unturned(S.x - cam.x, S.y - cam.y),
+    a = q.s > 0 ? Math.atan2(q.y - vh / 2, q.x - vw / 2) : Math.atan2(d.y * 0.7, d.x),
     c = Math.cos(a),
     s = Math.sin(a),
     r = 54,
@@ -5768,10 +6499,12 @@ function setCam(dt) {
   const title = mode === 'title',
     photo = mode === 'photo',
     far = Math.max(1, (0.8 * vh) / vw) / (title ? 1.02 : zoom),
-    dist = 794 * far,
+    dist = Math.hypot(510, 608) * far,
     hy = dist * Math.tan(FOV / 2),
     hx = (hy * vw) / vh;
   if (fest || styling() || (mode !== 'play' && mode !== 'pause')) attach();
+  orbitTick(dt, title || !!fest || !!styling());
+  faceGrass();
   zoom +=
     ((fest
       ? vw > 760
@@ -5813,7 +6546,10 @@ function setCam(dt) {
     playCam(dt, lx, up, dn);
   }
   const t = [cam.x, 12, cam.y];
-  eye = [cam.x, 12 + 510 * far, cam.y + 608 * far];
+  // close up, the tilt stops a little earlier so the camera stays above the rooftops
+  const tilt = Math.max(camPitch, Math.asin(clamp(195 / dist, 0, 0.9))),
+    back = turned(0, dist * Math.cos(tilt));
+  eye = [cam.x + back.x, 12 + dist * Math.sin(tilt), cam.y + back.y];
   view = look(eye, t, viA);
   vpm = mul(vpA, persp(FOV, vw / vh, 40, 6000, prA), view);
   scaleAt = vh / 2 / hy;
@@ -5823,6 +6559,7 @@ function setCam(dt) {
 function scr(x, y, z) {
   const m = vpm,
     w = m[3] * x + m[7] * y + m[11] * z + m[15];
+  if (w < 1) return { x: -1e5, y: -1e5, s: -1 }; // behind the camera
   return {
     x: (((m[0] * x + m[4] * y + m[8] * z + m[12]) / w + 1) * vw) / 2,
     y: ((1 - (m[1] * x + m[5] * y + m[9] * z + m[13]) / w) * vh) / 2,
@@ -5853,10 +6590,20 @@ function hit(mx, my) {
   };
   if (near(fly3.p[0], fly3.p[1], fly3.p[1], fly3.p[2], 20)) return { k: 'fly' };
   for (const f of S.frags) if (near(f.x, 4, 34, f.y, 24)) return { k: 'frag', f };
-  if (near(OWL.x, 20, 140, OWL.y + (OWL.r ? 0 : 18), 66)) return { k: 'owl' };
+  // the big things can stand in front of each other, so the one nearest the camera wins
+  let top = null,
+    ts = 0;
+  const big = (x, y0, y1, z, r, o) => {
+    const q = near(x, y0, y1, z, r) ? scr(x, 0, z).s : 0;
+    if (q > ts) {
+      ts = q;
+      top = o;
+    }
+  };
+  big(OWL.x, 20, 140, OWL.y + (OWL.rot ? 0 : 18), 66, { k: 'owl' });
   {
     const b = beaconAt();
-    if (near(b.x, 10, 110, b.y, 42)) return { k: 'beacon' };
+    big(b.x, 10, 110, b.y, 42, { k: 'beacon' });
     for (let i = 0; i < FRIENDS.length; i++) {
       const q = questSpot(i);
       if (q && near(q.x, 6, 34, q.y, 26)) return { k: 'quest', i };
@@ -5864,7 +6611,7 @@ function hit(mx, my) {
     const h = chestAt();
     if (h && near(h.x, 8, 28, h.y, 26)) return { k: 'chest' };
     const t = tableAt();
-    if (t && near(t.x, 14, 62, t.y, 38)) return { k: 'alchemy' };
+    if (t) big(t.x, 14, 62, t.y, 38, { k: 'alchemy' });
     for (const [k, , z] of storySites())
       if (k === 'gate' ? near(WAY[z].x, 6, 70, WAY[z].y, 24) : k === 'pondsite' && near(1015, 6, 6, 358, 50))
         return { k, z };
@@ -5873,8 +6620,10 @@ function hit(mx, my) {
   }
   const ct = at(HOME, -2, 40),
     dr = at(HOME, 0, 55);
-  if (near(ct.x, 170, 205, ct.y, 42) || near(dr.x, 18, 56, dr.y, 28)) return { k: 'cat' };
-  if (near(BOARD.x, 20, 95, BOARD.y, 46)) return { k: 'tasks' };
+  big(ct.x, 170, 205, ct.y, 42, { k: 'cat' });
+  big(dr.x, 18, 56, dr.y, 28, { k: 'cat' });
+  big(BOARD.x, 20, 95, BOARD.y, 46, { k: 'tasks' });
+  if (top) return top;
   let best = null,
     bd = 1e9;
   for (const p of S.plots) {
@@ -6001,6 +6750,8 @@ addEventListener('keydown', (e) => {
     if (c === 'Escape' || c === 'KeyP' || c === 'KeyC') photo(false);
     else if (c === 'Equal' || c === 'NumpadAdd') set.zoom = clamp(set.zoom * 1.12, 0.6, 2.2);
     else if (c === 'Minus' || c === 'NumpadSubtract') set.zoom = clamp(set.zoom / 1.12, 0.6, 2.2);
+    else if (c === 'KeyL' || c === 'Home') e.repeat || resetAngle();
+    else if (c === 'KeyQ' || c === 'KeyE') keys[c] = !e.ctrlKey && !e.metaKey;
     return;
   }
   if (mode === 'gallery') {
@@ -6043,7 +6794,7 @@ addEventListener('keydown', (e) => {
   }
   if ((c === 'KeyL' || c === 'Home') && !e.repeat && !e.ctrlKey && !e.metaKey) {
     e.preventDefault();
-    snapToLuna();
+    pressL(e.timeStamp);
     return;
   }
   if (c === 'KeyM' && !e.repeat) {
@@ -6078,17 +6829,25 @@ addEventListener('keydown', (e) => {
         look3.soft = 1.2;
       }
     }
-    if (c === 'KeyE' || c === 'Space') {
+    if (c === 'KeyE') eHold = target() ? { t: 0, on: false } : null;
+    if (c === 'Space') {
       holdT = 0;
       act();
     }
   }
 });
 
-addEventListener('keyup', (e) => (keys[e.code] = false));
+addEventListener('keyup', (e) => {
+  keys[e.code] = false;
+  if (e.code !== 'KeyE') return;
+  const tap = eHold && !eHold.on;
+  eHold = null;
+  if (tap && mode === 'play' && !open) act();
+});
 
 addEventListener('blur', () => {
   keys = {};
+  orb = eHold = null;
   follow = sweep = false;
 });
 
@@ -6105,6 +6864,10 @@ cv.addEventListener('pointerdown', (e) => {
   }
   if (mode === 'photo') {
     photoHint();
+    if (e.button || e.ctrlKey) {
+      startOrbit(e);
+      return;
+    }
     shot.drag = { x: e.clientX, y: e.clientY };
     if (fingers.size === 2) {
       const [a, b] = [...fingers.values()];
@@ -6130,11 +6893,7 @@ cv.addEventListener('pointerdown', (e) => {
     return;
   }
   if (e.button || e.ctrlKey) {
-    // middle or right button: drag the view
-    look3.drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
-    try {
-      cv.setPointerCapture(e.pointerId);
-    } catch (_) {}
+    startOrbit(e);
     return;
   }
   const h = hit(e.clientX, e.clientY);
@@ -6183,6 +6942,10 @@ cv.addEventListener('pointerdown', (e) => {
 cv.addEventListener('pointermove', (e) => {
   mouse = e.pointerType === 'mouse' ? { x: e.clientX, y: e.clientY } : null;
   if (fingers.has(e.pointerId)) fingers.set(e.pointerId, e);
+  if (orb) {
+    if (orb.id === e.pointerId) dragOrbit(e);
+    return;
+  }
   if (mode === 'build') {
     buildPtr.move(e);
     return;
@@ -6191,9 +6954,9 @@ cv.addEventListener('pointermove', (e) => {
     if (fingers.size === 2 && pinch) {
       const [a, b] = [...fingers.values()];
       set.zoom = clamp(Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) / pinch, 0.6, 2.2);
+      twist(a, b);
     } else if (shot.drag && fingers.size) {
-      cam.x -= (e.clientX - shot.drag.x) / scaleAt;
-      cam.y -= (e.clientY - shot.drag.y) / scaleAt / 0.7;
+      slideCam(e.clientX - shot.drag.x, e.clientY - shot.drag.y);
       shot.drag = { x: e.clientX, y: e.clientY };
     }
     return;
@@ -6216,16 +6979,10 @@ cv.addEventListener('pointermove', (e) => {
       x = (a.clientX + b.clientX) / 2,
       y = (a.clientY + b.clientY) / 2;
     setZoom(Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) / pinch);
+    twist(a, b);
     // two fingers also move the view
     if (look3.two) dragView(x - look3.two.x, y - look3.two.y);
     look3.two = { x, y };
-    return;
-  }
-  if (look3.drag) {
-    if (look3.drag.id !== e.pointerId) return;
-    dragView(e.clientX - look3.drag.x, e.clientY - look3.drag.y);
-    look3.drag.x = e.clientX;
-    look3.drag.y = e.clientY;
     return;
   }
   if (sweep) {
@@ -6239,6 +6996,13 @@ cv.addEventListener('pointermove', (e) => {
 
 cv.addEventListener('contextmenu', (e) => e.preventDefault());
 
+// letting go of a turn over a button must not open the browser's menu either
+let turnEnd = -1e4;
+
+addEventListener('contextmenu', (e) => {
+  if (orb || performance.now() - turnEnd < 300) e.preventDefault();
+});
+
 // stops the browser's own middle-button scrolling
 cv.addEventListener('mousedown', (e) => {
   if (e.button === 1) e.preventDefault();
@@ -6246,11 +7010,22 @@ cv.addEventListener('mousedown', (e) => {
 
 const lift = (e) => {
   const mine = fingers.has(e.pointerId);
+  if (orb && orb.id === e.pointerId) {
+    const q = orb;
+    orb = null;
+    turnEnd = performance.now();
+    fingers.delete(e.pointerId);
+    // in Build Mode a right click that never moved still puts things back, or leaves
+    if (mode === 'build' && q.b === 2 && !q.far && e.type === 'pointerup')
+      bld.held ? cancelHeld() : build(false);
+    return;
+  }
   if (mode === 'build' && mine && fingers.size === 1)
     e.type === 'pointerup' ? buildPtr.up(e) : (bld.pan = bld.downAt = null);
   fingers.delete(e.pointerId);
   if (fingers.size < 2) pinch = 0;
-  gal.drag = shot.drag = look3.drag = look3.two = null;
+  gal.drag = shot.drag = look3.two = null;
+  endTwist();
   follow = sweep = false;
 };
 
@@ -6270,6 +7045,11 @@ cv.addEventListener(
   'wheel',
   (e) => {
     e.preventDefault();
+    // while something is held, the wheel turns it and the view stays put. A trackpad pinch still zooms
+    if (mode === 'build' && bld.held && !e.ctrlKey) {
+      wheelTurn(e);
+      return;
+    }
     if (mode === 'build') {
       set.zoom = clamp(set.zoom * Math.exp(-clamp(e.deltaY, -120, 120) * 0.0013), 0.45, 2.2);
       return;
@@ -6363,10 +7143,12 @@ function update(dt) {
   let dx = 0,
     dy = 0;
   if (!open) {
-    dx = !!keys.KeyD - !!keys.KeyA;
-    dy = !!keys.KeyS - !!keys.KeyW;
+    // W always walks away from you, whichever way the camera faces
+    const w = turned(!!keys.KeyD - !!keys.KeyA, !!keys.KeyS - !!keys.KeyW);
+    dx = w.x;
+    dy = w.y;
     panTick(dt);
-    if (keys.KeyE || keys.Space) {
+    if (keys.Space) {
       holdT += dt;
       if (holdT > 0.32) {
         holdT -= 0.15;
@@ -6415,7 +7197,7 @@ function update(dt) {
     }
   }
   const m = Math.hypot(dx, dy);
-  if (m) {
+  if (m > 1e-6) {
     const st = (Math.min(1, m) * (goal && goal.p ? 275 : 245) * dt) / m,
       ox = S.x,
       oy = S.y;
@@ -6497,6 +7279,7 @@ function update(dt) {
       'Follow the paths. There are landmarks to find.',
       'Critter homes can water, gather and pollinate for you. Look in Build Mode!',
       'Use the arrow keys to look around. L brings you back to Luna.',
+      'Hold Q or E to turn the camera. Press L twice to straighten it.',
       'Every plant you harvest also lands in your basket, ready for the alchemy table.',
     ];
     tip = pick(h);
@@ -6568,10 +7351,11 @@ function scene(dt) {
     full = phase() === 3 && !title ? 1.18 : 1;
   tint = tint.map((v, i) => v + (sky[i] - v) * Math.min(1, dt * 2));
   // Luna
+  buddyTick(dt);
   const mv = luna.moving && mode === 'play' && !open,
     sq = mv ? Math.sin(walk * 2) * 0.06 : Math.sin(T * 2.2) * 0.02,
     j = Math.sin(hop * Math.PI);
-  luna.p = [S.x, (mv ? Math.abs(Math.sin(walk)) * 5 : 0) + j * 13, S.y];
+  luna.p = [S.x, bridgeY(S.x, S.y) + (mv ? Math.abs(Math.sin(walk)) * 5 : 0) + j * 13, S.y];
   luna.r = [0, face, mv ? Math.sin(walk) * 0.05 : 0];
   luna.body.s = [1 - sq - j * 0.05, 1 + sq + j * 0.09, 1 - sq - j * 0.05];
   luna.feet.forEach((f, i) => {
@@ -6586,7 +7370,7 @@ function scene(dt) {
   owl.s = [0.95 - Math.sin(T * 2) * 0.012, 0.95 + Math.sin(T * 2) * 0.022, 0.95];
   owl.wings.forEach((w, i) => (w.r[2] = (i ? 1 : -1) * Math.max(0, Math.sin(T * 0.9)) * 0.1));
   // Hoots turns and gently tilts its head when Luna comes near
-  const rel = Math.atan2(S.x - OWL.x, S.y - OWL.y) - OWL.r * A8,
+  const rel = Math.atan2(S.x - OWL.x, S.y - OWL.y) - ang(OWL),
     od = Math.hypot(S.x - OWL.x, S.y - OWL.y),
     want = title ? 0 : clamp((215 - od) / 80, 0, 1),
     kk = Math.min(1, dt * 3.2);
@@ -6600,7 +7384,7 @@ function scene(dt) {
       lean * owlNear * (0.24 + Math.sin(T * 1.6) * 0.05) + Math.sin(T * 0.7) * 0.03,
     ];
     if (owl.head) owl.head.r = t;
-    else owl.r = [0, OWL.r * A8 + t[1] * 0.6, t[2] * 0.6];
+    else owl.r = [0, ang(OWL) + t[1] * 0.6, t[2] * 0.6];
   }
   cat.s[1] = 1.15 * (1 + Math.sin(T * 1.7) * 0.02);
   cat.tail.r = [0, Math.sin(T * 1.3) * 0.3, -0.12 + Math.sin(T * 1.9) * 0.2];
@@ -6659,7 +7443,7 @@ function scene(dt) {
       pu = st === 2 ? 1 + Math.sin(T * 2.6 + i) * 0.035 : 1,
       k = (st === 1 ? 0.62 + (0.5 * (f - 0.33)) / 0.67 : 1) * gr * pu;
     b.crop.s = [k * (2 - el2), k * el2, k * (2 - el2)];
-    b.crop.r[1] = p.r * A8;
+    b.crop.r[1] = ang(p === bld.held ? heldLook() : p);
     b.crop.r[2] = Math.sin(T * 1.5 + p.x * 0.02) * 0.045;
     if (st === 2) lit.push([p.x, 24, p.y, 150 + Math.sin(T * 2.6 + i) * 10, C(CROPS[c].col), 0.62 * glow]);
   });
@@ -6721,7 +7505,7 @@ function scene(dt) {
     findLinks();
   }
   const flow = (a, b, ca, cb, k) => {
-    if (Math.abs(a.x - cam.x) > cm.hx * 1.8 || Math.abs(a.y - cam.y) > cm.hy * 3) return;
+    if (Math.hypot(a.x - cam.x, a.y - cam.y) > Math.max(cm.hx * 1.8, cm.hy * 3)) return;
     for (let i = 0; i < 8; i++) {
       const t = (i / 8 + T * 0.16) % 1,
         u = 1 - t,
@@ -6783,8 +7567,9 @@ function scene(dt) {
       spr(x + Math.cos(a) * 13, y + Math.sin(a) * 11, z + 3, 16 * k + 2, 1, 0.93, 0.65, 1.3 * k * shimmer);
     }
   }
-  const rx = cm.hx * 2.6 + 200,
-    rz = cm.hy * 3.4 + 200;
+  const wide = vw > vh ? Math.max(cm.hx * 2.6, cm.hy * 3.4) : 0,
+    rx = Math.max(wide, cm.hx * 2.6) + 200,
+    rz = Math.max(wide, cm.hy * 3.4) + 200;
   for (const m of motes) {
     const wx =
         ((((m.x * rx + T * 9 * m.v + Math.sin(T * 0.5 * m.v + m.p) * 34 - cam.x) % rx) + rx) % rx) -
@@ -6974,7 +7759,8 @@ function overlay() {
     const o = hover?.k === 'plot' ? { k: 'plot', p: hover.p, x: hover.p.x, y: hover.p.y } : target();
     if (o && (!look3.out || hover?.k === 'plot')) {
       const p = o.p,
-        q = scr(o.x, 0, o.y + (p ? 46 : 30));
+        low = turned(0, p ? 46 : 30),
+        q = scr(o.x + low.x, 0, o.y + low.y);
       label(
         o.k === 'owl'
           ? S.stall
@@ -7004,7 +7790,8 @@ function overlay() {
     const lost = (name, hx2, hy2) => {
       const q = scr(hx2, 60, hy2);
       if (q.x < -40 || q.x > vw + 40 || q.y < -60 || q.y > vh + 60) {
-        const a = look3.free ? Math.atan2(hy2 - cam.y, hx2 - cam.x) : Math.atan2(hy2 - S.y, hx2 - S.x);
+        const d = look3.free ? unturned(hx2 - cam.x, hy2 - cam.y) : unturned(hx2 - S.x, hy2 - S.y),
+          a = Math.atan2(d.y, d.x);
         let X = clamp(
             vw / 2 + Math.cos(a) * vw,
             Math.max(58, name.length * 4 + 42),
@@ -7196,7 +7983,7 @@ function loop(t) {
         ? gal.drag
           ? 'grabbing'
           : 'grab'
-        : look3.drag
+        : orb
           ? 'grabbing'
           : (mode === 'build' ? bld.hover || bld.held : hover)
             ? POINT

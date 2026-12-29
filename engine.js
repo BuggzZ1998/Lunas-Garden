@@ -581,10 +581,10 @@ float s=mix(.45,1.,shadow(W,1.));vec3 L=skyA*1.02*mix(.8,1.,s)+moonC*s*.8+lamps(
 
 const SV =
   COMMON +
-  `layout(location=0)in vec2 q;layout(location=1)in vec4 a;layout(location=2)in vec4 b;uniform vec3 rt,up;uniform float gk;out vec2 u;out vec4 k;void main(){u=q;k=vec4(b.rgb,b.a*gk);gl_Position=vp*vec4(a.xyz+(rt*q.x+up*q.y)*a.w*.5,1.);}`;
+  `layout(location=0)in vec2 q;layout(location=1)in vec4 a;layout(location=2)in vec4 b;uniform vec3 rt,up;uniform float gk;out vec2 u;out vec4 k;out float hi;void main(){u=q;k=vec4(b.rgb,b.a*gk);vec3 w=a.xyz+(rt*q.x+up*q.y)*a.w*.5;hi=w.y/(3.+a.w*.16);gl_Position=vp*vec4(w,1.);}`;
 
 const SF = `#version 300 es
-precision highp float;in vec2 u;in vec4 k;uniform float cov;out vec4 o;void main(){float d=max(1.-dot(u,u),0.);float s=mix(d*d*.75+pow(d,9.)*.5,min(d*d*k.a,1.)/max(k.a,.001),cov);o=vec4(k.rgb*k.a*s,k.a*s*cov);}`;
+precision highp float;in vec2 u;in vec4 k;in float hi;uniform float cov,low;out vec4 o;void main(){float d=max(1.-dot(u,u),0.);float s=mix(d*d*.75+pow(d,9.)*.5,min(d*d*k.a,1.)/max(k.a,.001),cov);s*=mix(1.,smoothstep(0.,1.,hi),low);o=vec4(k.rgb*k.a*s,k.a*s*cov);}`;
 
 function prog(v, f) {
   const p = gl.createProgram();
@@ -837,6 +837,7 @@ function render(f, w, h) {
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
     };
     gl.uniform1f(pSpr.u.cov, 0);
+    gl.uniform1f(pSpr.u.low, 0);
     if (veilN) {
       gl.disable(gl.DEPTH_TEST);
       if (fogN) {
@@ -849,6 +850,8 @@ function render(f, w, h) {
       if (veilN > fogN) part(fogN, veilN - fogN);
       gl.enable(gl.DEPTH_TEST);
     }
+    // glows melt into the ground instead of being cut off by it
+    gl.uniform1f(pSpr.u.low, f.ground ? 1 : 0);
     if (sprN > veilN) part(veilN, sprN - veilN);
   }
   gl.depthMask(true);

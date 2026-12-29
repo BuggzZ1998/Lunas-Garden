@@ -4063,28 +4063,118 @@ function classicModels() {
     return eyes;
   }
 
+  // --- Luna's own shapes. Every outfit is put on top of this one body, so a change here reaches all of them ---
+  // half width of her body from the hem (-1) to the neck (1)
+  const LUNA_BODY = curve(
+      [
+        [0, -1],
+        [0.46, -0.96],
+        [0.8, -0.76],
+        [0.96, -0.4],
+        [0.9, 0.1],
+        [0.66, 0.62],
+        [0.36, 0.92],
+        [0, 1],
+      ],
+      4,
+    ),
+    LunaBody = lathe(LUNA_BODY),
+    BODY_AT = { y: 24.6, w: 15.5, h: 19.4, d: 13.5 };
+
+  // a point just outside her body. a: angle around her (0 is her lantern side, 90 degrees the front), y: height
+  const onBody = (a, y, gap) => {
+    const v = clamp((y - BODY_AT.y) / BODY_AT.h, -1, 1);
+    let r = 0;
+    for (let i = 0; i < LUNA_BODY.length - 1; i++) {
+      const [r0, y0] = LUNA_BODY[i],
+        [r1, y1] = LUNA_BODY[i + 1];
+      if (v >= y0 && v <= y1) r = r0 + ((r1 - r0) * (v - y0)) / (y1 - y0 || 1);
+    }
+    return [(r * BODY_AT.w + gap) * Math.cos(a), y, (r * BODY_AT.d + gap) * Math.sin(a)];
+  };
+
+  // the satchel strap: from the front of the pouch, across her tummy, over the shoulder and down her back
+  const STRAP_A = [-16.4, 18.6, 10.6], // where it meets the pouch, front and back
+    STRAP_B = [-16.4, 18.6, -12.6],
+    Strap = tube(
+      curve(
+        [
+          STRAP_A,
+          [-12.6, 19.6, 12.2],
+          onBody(1.98, 21.4, 1.5),
+          onBody(1.62, 23.8, 1.5),
+          onBody(1.22, 26.6, 1.5),
+          onBody(0.8, 29.6, 1.5),
+          onBody(0.36, 32.2, 1.5),
+          onBody(-0.05, 33.3, 1.5),
+          onBody(-0.45, 32.2, 1.5),
+          onBody(-0.85, 29.6, 1.5),
+          onBody(-1.25, 26.6, 1.5),
+          onBody(-1.65, 23.8, 1.5),
+          onBody(-2.0, 21.4, 1.5),
+          [-12.6, 19.6, -13],
+          STRAP_B,
+        ],
+        5,
+      ),
+      () => 1.55,
+      10,
+    ),
+    // the lantern's handle. Its very top is at 0, 0, 0, which is where she holds it
+    Handle = tube(
+      [...Array(21)].map((_, i) => {
+        const a = (Math.PI * i) / 20;
+        return [Math.cos(a) * 5.4, Math.sin(a) * 7 - 7];
+      }),
+      () => 0.75,
+      8,
+    );
+
   const mk = {}; // model makers
   mk.luna = () => {
     const n = new Node(),
-      s = '#f6d2be';
+      s = '#f6d2be',
+      leaf = '#93c47d',
+      stem = '#7fa86c';
     n.body = G(n);
     const b = n.body;
-    n.feet = [-1, 1].map((k) => P(n, Ball, s, k * 8, 5.5, 1, 7.5, 6, 9.5, {}));
-    P(b, Pear, s, 0, 24, 0, 15.5, 20, 13.5, { r: 3 });
+    n.feet = [-1, 1].map((k) => P(n, Ball, s, k * 8.9, 5.5, 1, 6.9, 5.9, 9.2, {}));
+    P(b, LunaBody, s, 0, BODY_AT.y, 0, BODY_AT.w, BODY_AT.h, BODY_AT.d, { r: 0 });
     P(b, Ball, s, 0, 56, 0, 23, 22.5, 21.5, {});
     n.eyes = mkface(b, 54, 20.3, 8.5, 2.9, { smile: 1, back: 3.2, sz: 0.8 });
-    P(b, Tail, '#7fa86c', -1, 76, 0, 10, 11, 10, { rot: [0, 0, 0.35] });
-    P(b, Ball, '#93c47d', 10, 88, 0, 7, 3.2, 4.5, { rot: [0, 0, 0.5] });
-    P(b, Ball, '#93c47d', 4, 89, 0, 5, 2.6, 3.6, { rot: [0, 0, 2.5] });
-    P(b, Box, '#9a674e', 0, 28, 1, 2.4, 23, 14.6, { rot: [0, 0, 0.62], r: 2, o: 0.5 });
+    // the sprout grows out of a little mound with a collar of leaves
+    P(b, Tail, stem, -1, 76, 0, 10, 11, 10, { rot: [0, 0, 0.35] });
+    P(b, Ball, leaf, 10, 88, 0, 7, 3.2, 4.5, { rot: [0, 0, 0.5] });
+    P(b, Ball, leaf, 4, 89, 0, 5, 2.6, 3.6, { rot: [0, 0, 2.5] });
+    P(b, Ball, stem, 5.4, 77.9, 0, 3.6, 2.4, 3.6, { o: 0.6, rot: [0, 0, -0.22] });
+    for (let i = 0; i < 5; i++) {
+      const t = G(b, 5.4, 78, 0, [0, 0, -0.22]),
+        q = G(t, 0, 0, 0, [0, (i * TAU) / 5 + 0.3, 0]);
+      P(q, Ball, leaf, 4.2, -0.5, 0, 3.5, 1, 2.1, { rot: [0, 0, -0.24], o: 0.5 });
+    }
+    // satchel
+    P(b, Strap, '#9a674e', 0, 0, 0, 1, 1, 1, { o: 0.6 });
     const bag = G(b, -17, 14, -1);
     P(bag, Box, '#bd8260', 0, 0, 0, 7.5, 9.5, 11, { r: 5 });
     P(bag, Box, '#a56d51', -1, 4, 0, 8, 5, 11.6, { r: 4 });
     P(bag, Ball, GOLD, -8.6, 1, 0, 1.8, 2.2, 2.2, { e: 0.3 });
+    // rounded leather ends with a brass stud
+    for (const [[x, y, z], k] of [
+      [STRAP_A, 1],
+      [STRAP_B, -1],
+    ]) {
+      P(b, Ball, '#9a674e', x, y, z, 2.6, 2.6, 1.7, { o: 0.6 });
+      P(b, Ball, GOLD, x, y, z + k * 1.5, 1.25, 1.25, 0.8, { e: 0.3, o: 0.4 });
+    }
+    // arms. The lantern hangs from its handle inside her hand
     P(b, Ball, s, -14, 27, 5, 5.5, 9, 5.5, { rot: [0, 0, -0.35] });
-    P(b, Ball, s, 18, 29, 9, 9, 5.2, 5.4, { rot: [0, -0.4, 0.12] });
-    n.lan = G(b, 28, 27, 13);
-    lantern(n.lan, 1);
+    P(b, Ball, s, 18, 30.6, 9, 9, 5.2, 5.4, { rot: [0, -0.4, 0.2] });
+    n.lan = G(b, 26.6, 32.6, 12.6);
+    P(b, Ball, s, 26.2, 32.4, 12.6, 4, 3.9, 4, {});
+    const l = lantern(n.lan, 0.94);
+    l.k.shift(); // the shared handle is swapped for one that reaches her hand
+    l.p[1] = -1.6;
+    P(n.lan, Handle, DARKW, 0, 0, 0, 1, 1, 1, { rot: [0, 0.75, 0] });
     return n;
   };
   function lantern(to, k) {
@@ -5790,4 +5880,230 @@ MODELS.push(
   ['telescope', 'Brass telescope', 'Blueprint from Hoots’ story.', 4],
   ['tower', 'Stargazing tower', 'Blueprint from Nimbus’s story.', 4],
   ['ember', 'Remembering light', 'Part of Pip’s story.', 3],
+);
+
+/* ===== The building catalogue: decorations for each area ===== */
+const bloomDot = (n, x, y, z, c, s = 1) => {
+  P(n, Ball, '#6fae90', x, y * 0.5, z, 1.1, y * 0.5, 1.1, { o: 0.3, sway: 0.05 });
+  for (let i = 0; i < 5; i++) {
+    const a = (i * TAU) / 5;
+    P(n, Ball, c, x + Math.sin(a) * 3.2 * s, y, z + Math.cos(a) * 3.2 * s, 2.5 * s, 1.7 * s, 2.5 * s, {
+      e: 0.28,
+      o: 0.6,
+      sway: 0.05,
+    });
+  }
+  P(n, Ball, '#fff1b0', x, y + 1, z, 1.7 * s, 1.5 * s, 1.7 * s, { e: 0.7, o: 0, sway: 0.05 });
+};
+
+// Meadow
+mk.flowers = () => {
+  const n = new Node();
+  P(n, Ball, '#6f9f86', 0, 0, 0, 23, 4.4, 15, { o: 0.7 });
+  [
+    [-14, 13, 2, '#ffb0c8'],
+    [-5, 16, -5, '#fff0c4'],
+    [5, 13, 5, '#c8b4ff'],
+    [14, 15, -1, '#a9c8ff'],
+    [-8, 11, 9, '#c8b4ff'],
+    [9, 10, 10, '#ffb0c8'],
+  ].forEach(([x, y, z, c]) => bloomDot(n, x, y, z, c));
+  return n;
+};
+
+mk.stool = () => {
+  const n = new Node();
+  P(n, Barrel, '#f3e4cf', 0, 8, 0, 8, 9, 8);
+  P(n, Cap, '#e88f8f', 0, 17, 0, 15, 8, 14, { r: 3 });
+  for (const [x, z] of [
+    [-6, 5],
+    [6, 3],
+    [0, -6],
+    [1, 9],
+  ])
+    P(n, Ball, '#fff4e6', x, 25 - (x * x + z * z) * 0.03, z, 2.5, 1.2, 2.5, { o: 0 });
+  return n;
+};
+
+mk.gazebo = () => {
+  const n = new Node();
+  P(n, Cyl, '#b6a4a0', 0, 3, 0, 58, 4, 50, { r: 3 });
+  P(n, Cyl, '#c9966c', 0, 7, 0, 52, 2.4, 44, { r: 2, o: 0.6 });
+  for (let i = 0; i < 6; i++) {
+    const a = (i * TAU) / 6 + TAU / 12,
+      x = Math.sin(a) * 45,
+      z = Math.cos(a) * 38;
+    P(n, Box, '#e9d7bd', x, 40, z, 2.8, 32, 2.8, { r: 1.8 });
+    if (i !== 5 && i !== 0) P(n, Ball, i % 2 ? '#ffb0c8' : '#c8b4ff', x, 68, z, 5, 4, 5, { e: 0.25, o: 0.6 });
+  }
+  P(n, Cone, '#8a72b8', 0, 88, 0, 64, 18, 55, { r: 6 });
+  P(n, Cone, '#a58fce', 0, 108, 0, 28, 11, 24, { r: 4 });
+  P(n, Ball, '#ffe08a', 0, 124, 0, 5, 5, 5, { e: 0.9, o: 0.6 });
+  P(n, Ball, '#ffe6a0', 0, 62, 0, 6, 7, 6, { e: 1.3, o: 0.5 });
+  P(n, Cone, '#c98a50', 0, 71, 0, 7, 3.4, 7, { r: 1.4 });
+  shine(n, '#ffc46b', 120, 0.55, 0, 60, 8);
+  return n;
+};
+
+// Marsh
+mk.glowstone = () => {
+  const n = new Node();
+  P(n, Cyl, '#6f8fa0', 0, 0.6, 0, 21, 3.4, 14, { r: 2.6 });
+  P(n, Cyl, '#7fe6d2', 0, 3.4, 0, 14, 1, 9, { r: 0.8, o: 0, e: 0.75 });
+  P(n, Ball, '#8fc79a', -15, 3, 7, 5, 2.4, 4, { o: 0.4 });
+  shine(n, '#72ffd8', 46, 0.35, 0, 14, 2);
+  return n;
+};
+
+mk.caplamp = () => {
+  const n = new Node();
+  P(n, Barrel, '#f3e6d2', 0, 26, 0, 6, 27, 6);
+  P(n, Cap, '#5fd8b4', 0, 56, 0, 20, 12, 19, { r: 3, e: 0.4 });
+  P(n, Cyl, '#d9fff0', 0, 49, 0, 15, 1.6, 14, { r: 1.2, e: 0.95, o: 0 });
+  for (const [x, z] of [
+    [-9, 8],
+    [8, 9],
+    [0, 14],
+  ])
+    P(n, Ball, '#efffee', x, 61, z, 2.8, 2, 2.4, { o: 0, e: 0.7 });
+  P(n, Barrel, '#f3e6d2', 13, 9, 6, 3.4, 10, 3.4);
+  P(n, Cap, '#72e6c4', 13, 20, 6, 9, 5.4, 8.6, { r: 2, e: 0.5 });
+  shine(n, '#72ffc4', 120, 0.5, 0, 46, 8);
+  return n;
+};
+
+mk.lilypond = () => {
+  const n = new Node();
+  P(n, Cyl, '#8f9db0', 0, 1, 0, 48, 4.4, 32, { r: 4 });
+  P(n, Cyl, '#3f9fb0', 0, 4.4, 0, 42, 1.8, 26.5, { r: 1.6, o: 0, e: 0.28, sp: 1 });
+  P(n, Cyl, '#6fd3d0', -6, 5.2, -4, 25, 1.4, 13, { r: 1.2, o: 0, e: 0.22, sp: 1 });
+  for (const [x, z, r] of [
+    [-20, 9, 10],
+    [17, -8, 11],
+    [15, 13, 7],
+  ])
+    P(n, Cyl, '#5fae86', x, 7.4, z, r, 1.4, r * 0.8, { r: 1.2, o: 0.7 });
+  for (let i = 0; i < 6; i++) {
+    const a = (i * TAU) / 6;
+    P(n, Ball, '#ffc3dd', 17 + Math.sin(a) * 4.4, 11.4, -8 + Math.cos(a) * 4.4, 3.4, 3, 3.4, {
+      e: 0.35,
+      o: 0.6,
+    });
+  }
+  P(n, Ball, '#ffe59a', 17, 13.4, -8, 2.6, 2.4, 2.6, { e: 0.8, o: 0 });
+  return n;
+};
+
+// arched, so it can cross a pond. Its deck height is bridgeY in game.js
+mk.bridge = () => {
+  const n = new Node(),
+    y = (x) => 4 + 13 * Math.cos((x / 74) * 1.45);
+  for (let i = -7; i <= 7; i++) {
+    const x = i * 9.8;
+    P(n, Box, i % 2 ? '#b98464' : '#c9966c', x, y(x), 0, 4.8, 2, 21, {
+      r: 1.4,
+      o: 0.7,
+      rot: [0, 0, -0.25 * Math.sin((x / 74) * 1.45)],
+    });
+  }
+  for (const s of [-1, 1]) {
+    for (const x of [-68, -34, 0, 34, 68]) {
+      P(n, Box, '#8d6250', x, y(x) + 10, s * 20, 2.4, 12, 2.4, { r: 1.5 });
+      P(n, Ball, '#e0b071', x, y(x) + 23, s * 20, 3, 3, 3, { o: 0.6 });
+    }
+    for (const x of [-51, -17, 17, 51])
+      P(n, Box, '#a3745a', x, y(x) + 17, s * 20, 17.4, 1.5, 1.5, {
+        r: 1,
+        o: 0.7,
+        rot: [0, 0, -0.27 * Math.sin((x / 74) * 1.45)],
+      });
+  }
+  return n;
+};
+
+// Cavern
+mk.gempath = () => {
+  const n = new Node();
+  P(n, Cyl, '#8f86b0', 0, 0.6, 0, 21, 3.4, 14, { r: 2.6 });
+  for (const [x, z, c, s] of [
+    [-9, -2, '#d3a0ff', 1],
+    [1, 4, '#a9ecff', 1.1],
+    [10, -3, '#f0a9ee', 0.9],
+  ])
+    P(n, Ball, c, x, 3.6, z, 4.4 * s, 1.5, 3.6 * s, { e: 0.65, o: 0.4, sp: 0.95 });
+  shine(n, '#d3a0ff', 44, 0.35, 0, 14, 2);
+  return n;
+};
+
+mk.crystalarch = () => {
+  const n = new Node();
+  for (const s of [-1, 1]) {
+    P(n, Ball, '#8a83aa', s * 45, 2, 0, 13, 6, 11);
+    for (const [x, h, r, c] of [
+      [45, 30, 0.02, '#a084e8'],
+      [38, 19, -0.3, '#cf92f0'],
+      [52, 16, 0.32, '#9fb4ff'],
+    ]) {
+      const q = G(n, s * x, 2, 0, [0, 0, -s * r]);
+      P(q, Gem, c, 0, h * 0.9, 0, h * 0.26, h, h * 0.24, { r: 0.9, e: 0.35, sp: 0.95 });
+    }
+  }
+  for (let i = 0; i <= 8; i++) {
+    const a = (i / 8) * Math.PI,
+      x = -Math.cos(a) * 42,
+      h = 56 + Math.sin(a) * 30;
+    const q = G(n, x, h, 0, [0, 0, Math.cos(a) * 1.1]);
+    P(q, Gem, ['#d3a0ff', '#9fe4ff', '#f0a9ee'][i % 3], 0, 0, 0, 6.4, i === 4 ? 15 : 10.5, 6, {
+      r: 0.8,
+      e: 0.5,
+      sp: 0.95,
+    });
+  }
+  P(n, Star, '#ffe59a', 0, 106, 0, 8, 8, 2.6, { r: 1.6, e: 1, o: 0.7 });
+  shine(n, '#c9a6ff', 150, 0.4, 0, 72, 4);
+  return n;
+};
+
+mk.starbowl = () => {
+  const n = new Node();
+  P(n, Cyl, '#8f88a6', 0, 3, 0, 18, 4, 16, { r: 3 });
+  P(n, Barrel, '#a9a3b8', 0, 17, 0, 8, 13, 8);
+  P(n, Cyl, '#7f789a', 0, 32, 0, 21, 5, 19, { r: 4 });
+  for (const [x, y, z, s] of [
+    [0, 45, 0, 1],
+    [-8, 40, 3, 0.7],
+    [8, 40, 2, 0.75],
+  ])
+    P(n, Ball, '#ffe08a', x, y, z, 8 * s, 12 * s, 7.4 * s, { e: 1.2, o: 0.4 });
+  P(n, Ball, '#fff8e0', 0, 42, 6, 4, 6.4, 3, { e: 1.5, o: 0 });
+  P(n, Star, '#ffffff', 0, 63, 0, 5, 5, 1.6, { r: 1, e: 1.3, o: 0.4 });
+  shine(n, '#ffd27a', 140, 0.6, 0, 46, 6);
+  return n;
+};
+
+mk.moonharp = () => {
+  const n = new Node();
+  P(n, Cyl, '#8f88a6', 0, 3, 0, 24, 4, 14, { r: 3 });
+  P(n, Moonlet, '#e6d8ff', 0, 44, 0, 38, 38, 13, { e: 0.35, sp: 0.8 });
+  for (let i = 0; i < 6; i++) {
+    const x = -3 + i * 5.4;
+    P(n, Cyl, '#fff3c4', x, 44, 0, 0.55, 27 - i * 3.4, 0.55, { r: 0.4, o: 0, e: 0.9 });
+  }
+  P(n, Star, '#ffe08a', 25, 74, 0, 5.4, 5.4, 1.8, { r: 1, e: 0.9, o: 0.6 });
+  shine(n, '#d9c2ff', 110, 0.4, 0, 44, 6);
+  return n;
+};
+
+MODELS.push(
+  ['flowers', 'Flower patch', 'Meadow blueprint.', 0],
+  ['stool', 'Mushroom stool', 'Meadow blueprint.', 0],
+  ['gazebo', 'Garden gazebo', 'Meadow blueprint.', 0],
+  ['glowstone', 'Glowing path', 'Marsh blueprint.', 1],
+  ['caplamp', 'Glowcap lamp', 'Marsh blueprint.', 1],
+  ['lilypond', 'Little lily pond', 'Marsh blueprint.', 1],
+  ['bridge', 'Wooden bridge', 'Marsh blueprint. Luna can cross ponds on it.', 1],
+  ['gempath', 'Gemstone path', 'Cavern blueprint.', 2],
+  ['crystalarch', 'Crystal arch', 'Cavern blueprint.', 2],
+  ['starbowl', 'Starfire bowl', 'Cavern blueprint.', 2],
+  ['moonharp', 'Moon harp', 'Cavern blueprint.', 2],
 );

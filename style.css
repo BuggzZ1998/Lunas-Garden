@@ -1011,6 +1011,7 @@ textarea:focus {
   color: #ffe7a8;
 }
 .brow {
+  position: relative;
   display: flex;
   gap: 4px;
   overflow-x: auto;
@@ -1584,4 +1585,300 @@ h3 {
 }
 .pal .ht {
   display: block;
+}
+
+/* the Build Mode bar: Sanctuary Level, Cozy Score and blueprint pages */
+#bdock {
+  width: min(720px, calc(100% - 20px));
+}
+.rate {
+  display: flex;
+  align-items: center;
+  gap: 4px 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 5px 14px;
+  text-align: left;
+  background: #1b174066;
+  border: 2px solid var(--gold);
+  border-radius: 18px;
+}
+.rate:hover,
+.rate:focus-visible {
+  background: #3a3168;
+  outline: 0;
+}
+.rate b {
+  color: #ffe7a8;
+}
+.rate small {
+  font-size: 13px;
+  color: #dcc9ee;
+}
+.rate .bar {
+  flex: 1;
+  min-width: 60px;
+  margin: 0;
+}
+.rinfo {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 5px 8px;
+  margin-top: 7px;
+  font-size: 13px;
+  color: #dcc9ee;
+}
+.rinfo span {
+  padding: 2px 11px;
+  background: #1b1740;
+  border-radius: 14px;
+}
+.rinfo p {
+  flex-basis: 100%;
+}
+.btabs {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 7px;
+}
+.btab {
+  min-height: 40px;
+  padding: 4px 14px;
+  background: #3a3168;
+  border: 2px solid #e0b07177;
+  border-radius: 20px;
+  font-size: 14px;
+  color: #dcc9ee;
+}
+.btab.on {
+  background: var(--plum);
+  border-color: var(--gold);
+  color: #ffe7a8;
+}
+.btab:hover,
+.btab:focus-visible {
+  background: #775aa6;
+  outline: 0;
+}
+.bchip.shut img {
+  filter: grayscale(0.7) brightness(0.45);
+}
+.bchip.shut span {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 50%;
+}
+.bchip.shut svg {
+  width: 13px;
+  height: 13px;
+}
+#hud.building #msg {
+  bottom: calc(var(--b) + var(--bh, 270px) + 26px);
+}
+@media (max-width: 760px) {
+  .rate {
+    flex-wrap: wrap;
+  }
+  .rate .bar {
+    flex-basis: 100%;
+    height: 7px;
+  }
+  .btabs {
+    gap: 4px;
+  }
+  .btab {
+    padding: 4px 10px;
+  }
+}
+/* on a computer the bar sits side by side in fewer rows, so it hides less of the garden */
+@media (min-width: 761px) {
+  #bdock {
+    display: grid;
+    grid-template: "rate tabs" auto "info info" auto "row row" auto "hint btns" auto / minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0 12px;
+    width: min(840px, calc(100% - 24px));
+    padding: 8px 12px;
+  }
+  #bdock .rate {
+    grid-area: rate;
+    min-height: 40px;
+    padding-block: 2px;
+  }
+  #bdock .rinfo {
+    grid-area: info;
+  }
+  #bdock .btabs {
+    grid-area: tabs;
+    margin: 0;
+    gap: 5px;
+  }
+  #bdock .btab {
+    padding-inline: 11px;
+  }
+  #bdock .brow {
+    grid-area: row;
+    margin: 6px 0;
+  }
+  #bdock .bhint {
+    grid-area: hint;
+    text-align: left;
+  }
+  #bdock .bbtns {
+    grid-area: btns;
+    flex-wrap: nowrap;
+  }
+}
+
+/* the little rotate hint in the Build Mode bar */
+.turnhint {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-left: 9px;
+  padding: 1px 5px 1px 11px;
+  background: #1b1740;
+  border: 2px solid #e0b07188;
+  border-radius: 16px;
+  font-size: 13px;
+  white-space: nowrap;
+  color: var(--cream);
+}
+.turnhint b {
+  min-width: 42px;
+  padding: 0 7px;
+  background: var(--plum);
+  border-radius: 12px;
+  text-align: center;
+  color: #ffe7a8;
+}
+
+/* the camera hint in Settings */
+#card > p.camhint {
+  width: fit-content;
+  margin: 10px auto 14px;
+  padding: 4px 16px;
+  background: #1b1740;
+  border: 2px solid #e0b07166;
+  border-radius: 16px;
+  font-size: 14px;
+  color: var(--cream);
+  opacity: 0.9;
+}
+
+/* the Wardrobe */
+#card:has(.wrow) {
+  width: min(620px, 100%);
+}
+#card .sub {
+  text-align: center;
+}
+.wrow {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+  gap: 20px 10px;
+  margin: 14px 0 16px;
+}
+.wcard {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 12px 8px 14px;
+  background: linear-gradient(#3a2c66, #2a2550);
+  border: 2px solid #e0b07188;
+  border-radius: 18px;
+  color: var(--cream);
+  font-size: 14px;
+  line-height: 1.25;
+}
+.wcard small {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #dcc9ee;
+}
+.wpic {
+  display: grid;
+  place-items: center;
+  height: 62px;
+}
+.wpic i {
+  width: 46px;
+  height: 46px;
+  border: 2.5px solid #6b3f35;
+  border-radius: 50%;
+}
+.wpic img {
+  width: 92px;
+  height: 92px;
+  margin: -15px;
+}
+.wcard:hover,
+.wcard:focus-visible {
+  border-color: #ffe49a;
+  outline: 0;
+}
+.wcard.on {
+  border-color: var(--gold);
+  background: linear-gradient(#57407f, #3a2f66);
+  box-shadow: 0 0 0 2px #ffd98a55;
+}
+.wcard.soon {
+  cursor: default;
+  border-color: #e0b07144;
+}
+.wcard.soon > :not(.wsoon) {
+  opacity: 0.72;
+}
+.wcard.soon .wpic {
+  filter: saturate(0.75);
+}
+.wcard.soon:focus-visible {
+  border-color: #ffe49a;
+}
+.wsoon {
+  position: absolute;
+  top: -11px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 11px 3px 8px;
+  transform: translateX(-50%) rotate(-2deg);
+  white-space: nowrap;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #fff1d2;
+  background: #6b4a8f;
+  border: 2px solid #e0b071;
+  border-radius: 14px;
+  box-shadow: 0 3px 8px #120d3088;
+}
+.wsoon svg {
+  width: 13px;
+  height: 13px;
+  color: #ffe08a;
+}
+#card > p.wnote {
+  position: sticky;
+  bottom: 0;
+  width: fit-content;
+  margin: 0 auto 10px;
+  padding: 6px 18px;
+  text-align: center;
+  background: #1b1740;
+  border: 2px solid var(--gold);
+  border-radius: 16px;
+  opacity: 0;
+  transition: opacity 0.2s;
+  pointer-events: none;
+}
+#card > p.wnote.on {
+  opacity: 1;
 }
