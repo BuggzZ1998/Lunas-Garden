@@ -422,7 +422,8 @@ class Node {
 // glows live in one Float32Array that is reused every frame: x,y,z,size,r,g,b,strength
 let sprA = new Float32Array(8 * 512),
   sprN = 0,
-  veilN = 0; // the first veilN glows are mist and aurora, drawn softly over everything
+  veilN = 0, // the first veilN glows are mist and aurora, drawn softly over everything
+  fogN = 0; // and the first fogN of those are thick mist, which covers what is behind it instead of adding light
 
 function spr(x, y, z, s, r, g, b, a) {
   let i = sprN * 8;
@@ -583,7 +584,7 @@ const SV =
   `layout(location=0)in vec2 q;layout(location=1)in vec4 a;layout(location=2)in vec4 b;uniform vec3 rt,up;uniform float gk;out vec2 u;out vec4 k;void main(){u=q;k=vec4(b.rgb,b.a*gk);gl_Position=vp*vec4(a.xyz+(rt*q.x+up*q.y)*a.w*.5,1.);}`;
 
 const SF = `#version 300 es
-precision highp float;in vec2 u;in vec4 k;out vec4 o;void main(){float d=max(1.-dot(u,u),0.);float s=d*d*.75+pow(d,9.)*.5;o=vec4(k.rgb*k.a*s,0.);}`;
+precision highp float;in vec2 u;in vec4 k;uniform float cov;out vec4 o;void main(){float d=max(1.-dot(u,u),0.);float s=mix(d*d*.75+pow(d,9.)*.5,min(d*d*k.a,1.)/max(k.a,.001),cov);o=vec4(k.rgb*k.a*s,k.a*s*cov);}`;
 
 function prog(v, f) {
   const p = gl.createProgram();
@@ -835,9 +836,17 @@ function render(f, w, h) {
       gl.bufferData(gl.ARRAY_BUFFER, sprA, gl.DYNAMIC_DRAW, a * 8, n * 8);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
     };
+    gl.uniform1f(pSpr.u.cov, 0);
     if (veilN) {
       gl.disable(gl.DEPTH_TEST);
-      part(0, veilN);
+      if (fogN) {
+        gl.uniform1f(pSpr.u.cov, 1);
+        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        part(0, fogN);
+        gl.uniform1f(pSpr.u.cov, 0);
+        gl.blendFunc(gl.ONE, gl.ONE);
+      }
+      if (veilN > fogN) part(fogN, veilN - fogN);
       gl.enable(gl.DEPTH_TEST);
     }
     if (sprN > veilN) part(veilN, sprN - veilN);
@@ -845,5 +854,5 @@ function render(f, w, h) {
   gl.depthMask(true);
   gl.bindVertexArray(null);
   for (const g of GEO) g.op.n = g.det.n = g.al.n = 0;
-  sprN = veilN = 0;
+  sprN = veilN = fogN = 0;
 }

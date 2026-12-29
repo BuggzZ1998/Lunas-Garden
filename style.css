@@ -20,6 +20,8 @@
   display: none !important;
 }
 :root {
+  --h0: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2022.6%27%3E%3Cpath%20d%3D%27M12%2020.4C5.600%2016%202.200%2012.400%202.200%208.200%202.200%205%204.600%202.800%207.300%202.800c2%200%203.700%201.100%204.700%202.900%201-1.800%202.700-2.900%204.700-2.900%202.700%200%205.100%202.200%205.100%205.400%200%204.200-3.400%207.800-9.800%2012.200z%27%20fill%3D%27%233f366e%27%20stroke%3D%27%236b3f35%27%20stroke-width%3D%272.2%27%20stroke-linejoin%3D%27round%27/%3E%3C/svg%3E");
+  --h1: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2022.6%27%3E%3Cpath%20d%3D%27M12%2020.4C5.600%2016%202.200%2012.400%202.200%208.200%202.200%205%204.600%202.800%207.300%202.800c2%200%203.700%201.100%204.700%202.900%201-1.800%202.700-2.900%204.700-2.900%202.700%200%205.100%202.200%205.100%205.400%200%204.200-3.400%207.800-9.800%2012.200z%27%20fill%3D%27%23ff8fb3%27%20stroke%3D%27%236b3f35%27%20stroke-width%3D%272.2%27%20stroke-linejoin%3D%27round%27/%3E%3Cpath%20d%3D%27M6%207.600c.300-1.200%201.200-1.800%202.200-1.900%27%20fill%3D%27none%27%20stroke%3D%27%23fff%27%20stroke-width%3D%271.900%27%20stroke-linecap%3D%27round%27/%3E%3C/svg%3E");
   --lan: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2032%27%3E%3Cpath%20d%3D%27M7%209a5%206%200%200%201%2010%200%27%20fill%3D%27none%27%20stroke%3D%27%236b3f35%27%20stroke-width%3D%272.4%27/%3E%3Cpath%20d%3D%27M5%2013l3-5h8l3%205z%27%20fill%3D%27%23c98a50%27%20stroke%3D%27%236b3f35%27%20stroke-width%3D%272%27%20stroke-linejoin%3D%27round%27/%3E%3Crect%20x%3D%276%27%20y%3D%2713%27%20width%3D%2712%27%20height%3D%2713%27%20rx%3D%273%27%20fill%3D%27%23ffe6a0%27%20stroke%3D%27%236b3f35%27%20stroke-width%3D%272%27/%3E%3Cpath%20d%3D%27M12%2016c3%203%202%206%200%207-2-1-3-4%200-7z%27%20fill%3D%27%23ff9f4a%27/%3E%3Crect%20x%3D%274.500%27%20y%3D%2726%27%20width%3D%2715%27%20height%3D%274%27%20rx%3D%272%27%20fill%3D%27%23c98a50%27%20stroke%3D%27%236b3f35%27%20stroke-width%3D%272%27/%3E%3C/svg%3E");
   color-scheme: dark;
   --title:
@@ -1224,4 +1226,362 @@ h3 {
   #veil.go {
     animation-duration: 2.4s;
   }
+}
+
+/* the story: objective line, task board card and festival */
+#quest {
+  position: absolute;
+  left: var(--l);
+  top: calc(var(--t) + 70px);
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  max-width: min(290px, 46vw);
+}
+#quest #tasks {
+  position: static;
+}
+#story {
+  display: block;
+  padding: 7px 14px 8px;
+  text-align: left;
+  line-height: 1.3;
+  background: var(--card);
+  border: 2px solid var(--gold);
+  border-radius: 16px;
+}
+#story small {
+  display: block;
+  font-size: 13px;
+  color: #dcc9ee;
+}
+#story span {
+  font-size: 14px;
+  font-weight: 800;
+  color: #ffe7a8;
+}
+#story:hover,
+#story:focus-visible {
+  background: #3a3168;
+  outline: 0;
+}
+#hud.building #quest {
+  display: none;
+}
+.story {
+  margin-bottom: 18px;
+  padding: 12px 16px 14px;
+  background: #1b174066;
+  border: 2px solid var(--gold);
+  border-radius: 20px;
+}
+.story h2 {
+  margin: 0 40px 6px 0;
+}
+.story small {
+  font-size: 13px;
+  color: #dcc9ee;
+}
+.steps {
+  margin-top: 8px;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+}
+.steps li {
+  position: relative;
+  padding: 2px 0 2px 24px;
+  font-weight: 500;
+  color: #c5b8da;
+}
+.steps li::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 8px;
+  width: 8px;
+  height: 8px;
+  border: 2px solid var(--line);
+  border-radius: 50%;
+}
+.steps .now {
+  font-weight: 800;
+  color: #ffe7a8;
+}
+.steps .ok {
+  color: #bdf5dc;
+}
+.steps .ok::before {
+  background: #bdf5dc;
+}
+.actn {
+  color: #dcc9ee;
+}
+.actt {
+  font-size: 30px;
+}
+.have .txt span {
+  color: #bdf5dc;
+}
+.part {
+  margin-top: 10px;
+  padding: 10px 14px 12px;
+  background: #1b174066;
+  border: 2px solid #e0b07166;
+  border-radius: 18px;
+}
+.part.ok {
+  border-color: #8fe8c4;
+}
+.part > .pill {
+  margin-top: 8px;
+}
+.fest {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--b) + 22px);
+  transform: translateX(-50%);
+  width: min(560px, calc(100% - 32px));
+  display: grid;
+  gap: 12px;
+  justify-items: center;
+  text-align: center;
+}
+.fest p {
+  min-height: 3em;
+  font-size: 18px;
+  font-weight: 800;
+  text-shadow:
+    0 1px 5px #120d30,
+    0 0 14px #120d30;
+}
+.fest b {
+  display: block;
+  font: 700 20px var(--title);
+  color: #ffe7a8;
+}
+@media (max-width: 760px) {
+  #quest {
+    top: calc(var(--t) + 96px);
+    max-width: 64vw;
+  }
+  #story {
+    padding: 5px 12px 6px;
+  }
+}
+
+/* Lantern Alchemy: recipes, basket, friendship and elixir timers */
+.basket,
+.ings,
+.friend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+.basket {
+  min-height: 48px;
+  margin: 2px 0 10px;
+  padding: 6px 14px;
+  background: #1b174066;
+  border-radius: 18px;
+}
+.basket .dim,
+.ings .dim {
+  font-size: 13px;
+  color: #dcc9ee;
+}
+.ings {
+  margin-top: 6px;
+}
+.txt .ings span {
+  display: inline-flex;
+}
+.ing {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 9px 1px 3px;
+  background: #1b1740;
+  border: 2px solid #ffffff1f;
+  border-radius: 16px;
+  font-size: 13px;
+  font-weight: 800;
+}
+.ing img,
+.row .ing img {
+  width: 26px;
+  height: 26px;
+}
+.ing.ok {
+  border-color: #8fe8c4;
+}
+.txt .ing.ok {
+  color: #bdf5dc;
+}
+.recipe .btns {
+  flex-direction: column;
+}
+.friend {
+  margin: 6px 0 10px;
+}
+.hearts {
+  display: inline-flex;
+  gap: 3px;
+}
+.ht,
+.ht i {
+  display: block;
+  height: 25px;
+  background: var(--h0) left center/27px 25px no-repeat;
+}
+.ht {
+  width: 27px;
+}
+.ht i {
+  background-image: var(--h1);
+}
+#fx {
+  display: flex;
+  gap: 6px;
+}
+#fx span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 12px 2px 6px;
+  background: var(--card);
+  border: 2px solid var(--line);
+  border-radius: 18px;
+  font-size: 14px;
+  font-weight: 800;
+}
+#fx img {
+  width: 28px;
+  height: 28px;
+}
+@media (max-width: 760px) {
+  .recipe .btns {
+    flex-direction: row;
+  }
+}
+
+/* the arrow that points to Luna when she is out of view */
+#lunaB {
+  position: absolute;
+  left: -33px;
+  top: -33px;
+  width: 66px;
+  height: 66px;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  padding: 0;
+  background: #2b2656d9;
+  border: 3px solid var(--line);
+  border-radius: 50%;
+  box-shadow: 0 6px 20px #0b082866;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.28s,
+    visibility 0.28s,
+    background 0.16s;
+}
+#lunaB.on {
+  opacity: 1;
+  visibility: visible;
+}
+#hud #lunaB:not(.on) {
+  pointer-events: none;
+}
+#lunaB:hover,
+#lunaB:focus-visible {
+  background: #57417df2;
+  border-color: #ffe49a;
+  outline: 0;
+}
+#lunaB .lamp {
+  width: 20px;
+  height: 27px;
+  background: var(--lan) center/contain no-repeat;
+  filter: drop-shadow(0 0 6px #ffb45c);
+}
+#lunaB b {
+  font-size: 13px;
+  line-height: 1.1;
+  color: var(--cream);
+}
+#lunaB .ptr {
+  position: absolute;
+  inset: -3px;
+  transform: rotate(var(--turn, 0rad));
+  pointer-events: none;
+}
+#lunaB .ptr::before,
+#lunaB .ptr::after {
+  content: "";
+  position: absolute;
+  left: 100%;
+  top: 50%;
+  margin: -12px 0 0 -4px;
+  border: 12px solid #0000;
+  border-left: 17px solid #6b3f35;
+  border-right: 0;
+}
+#lunaB .ptr::after {
+  margin: -7px 0 0 -2px;
+  border-width: 7px 0 7px 11px;
+  border-left-color: var(--gold);
+}
+#hud.building #lunaB {
+  display: none;
+}
+
+/* friendship and personal stories */
+.friend .when {
+  flex-basis: 100%;
+  font-size: 13px;
+  color: #dcc9ee;
+}
+.quest {
+  margin: 4px 0 12px;
+  padding: 10px 14px 12px;
+  background: #1b174066;
+  border: 2px solid #ff93b588;
+  border-radius: 18px;
+}
+.quest small {
+  display: block;
+  font-size: 13px;
+  color: #dcc9ee;
+}
+.quest .bbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.pal {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 2px solid #ffffff17;
+}
+.pal canvas {
+  flex: none;
+  width: 58px;
+  height: 58px;
+}
+.pal .txt b {
+  margin-bottom: 2px;
+}
+.pal .hearts,
+.pal .ht {
+  display: inline-flex;
+}
+.pal .ht {
+  display: block;
 }

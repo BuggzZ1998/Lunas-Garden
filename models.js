@@ -5243,3 +5243,551 @@ mk.fragment = () => {
 };
 
 MODELS.push(['fragment', 'Star Fragment', 'Lands during a Meteor Shower.', 4]);
+
+/* ===== The story: the Great Lantern, Waylights, pond beds, Moonshards, essences and sky lanterns ===== */
+// The Great Lantern is built in stages. game.js switches frame, heart, flame and ruin on and off
+mk.beacon = () => {
+  const n = new Node();
+  P(n, Cyl, '#8f88a6', 0, 4, 0, 48, 6, 40, { r: 4 });
+  P(n, Cyl, '#a9a3b8', 0, 13, 0, 37, 6, 31, { r: 4 });
+  P(n, Cyl, '#bdb7ca', 0, 26, 0, 15, 12, 14, { r: 4 });
+  P(n, Cyl, '#c9c3d4', 0, 39, 0, 21, 3.4, 19, { r: 3 });
+  n.gems = [-26, 0, 26].map((x, i) =>
+    P(n, Gem, ['#a9c8ff', '#72ffc4', '#d9a2ff'][i], x, 24, 27 - Math.abs(x) * 0.22, 4.4, 8, 4.4, {
+      r: 0.8,
+      e: 0.9,
+      o: 0.8,
+    }),
+  );
+  n.ruin = G(n);
+  for (const [x, z, h, r] of [
+    [-19, -8, 15, 0.12],
+    [18, -9, 9, -0.2],
+    [20, 9, 6, 0.1],
+  ])
+    P(n.ruin, Box, '#9a7f6c', x, 41 + h, z, 3.4, h, 3.4, { r: 1.6, rot: [0, 0, r] });
+  P(n.ruin, Ball, '#ffb870', 0, 47, 0, 5, 5.4, 5, { e: 0.7, o: 0.6 });
+  shine(n.ruin, '#ffb45c', 70, 0.4, 0, 48, 0);
+  n.frame = G(n);
+  for (const [x, z] of [
+    [-19, -13],
+    [19, -13],
+    [-19, 13],
+    [19, 13],
+  ]) {
+    P(n.frame, Box, '#c98a50', x, 80, z, 2.8, 42, 2.8, { r: 1.6 });
+    P(n.frame, Gem, '#d6e4ff', x, 128, z, 3.6, 7.4, 3.6, { r: 0.7, e: 0.8, o: 0.7 });
+  }
+  P(n.frame, Box, '#d9a066', 0, 121, 0, 25, 3, 19, { r: 2 });
+  P(n.frame, Cone, '#b7744f', 0, 134, 0, 28, 13, 22, { r: 4 });
+  P(n.frame, Cone, '#d98f5f', 0, 148, 0, 14, 10, 11, { r: 3 });
+  P(n.frame, Star, '#ffe08a', 0, 168, 0, 11, 11, 3.6, { r: 2.4, e: 1, sp: 0.9 });
+  n.heart = G(n, 0, 44, 0);
+  for (let i = 0; i < 10; i++) {
+    const a = (i * TAU) / 10,
+      l = G(n.heart, Math.sin(a) * 4, 0, Math.cos(a) * 4, [0, a, 0]),
+      t = G(l, 0, 0, 0, [i % 2 ? 1.05 : 0.6, 0, 0]);
+    P(t, Ball, ['#8ff5ff', '#ffe59a', '#9dffc9', '#c9a2ff', '#ffb0d2'][i % 5], 0, 10, 0, 5, 11, 2.6, {
+      e: 0.6,
+      o: 0.7,
+    });
+  }
+  n.flame = G(n, 0, 82, 0);
+  P(n.flame, Ball, '#ffcf6a', 0, 0, 0, 13, 17, 12, { e: 1.2, o: 0.4 });
+  P(n.flame, Ball, '#fff6d2', 0, -2, 7, 7, 10, 7, { e: 1.6, o: 0 });
+  shine(n.flame, '#ffc46b', 270, 0.5);
+  shine(n.flame, '#fff0c0', 90, 0.45);
+  return n;
+};
+
+idle.beacon = (n, T) => {
+  n.flame.p[1] = 82 + Math.sin(T * 1.8) * 2.4;
+  n.flame.s[1] = 1 + Math.sin(T * 5.3) * 0.05;
+  n.heart.r[1] = T * 0.25;
+};
+
+// a small stone lantern beside each wall of mist. It lights up when the way is open
+mk.waylight = () => {
+  const n = new Node();
+  P(n, Cyl, '#8f88a6', 0, 3, 0, 15, 4, 13, { r: 3 });
+  P(n, Box, '#a9a3b8', 0, 22, 0, 6.4, 17, 6.4, { r: 3 });
+  P(n, Box, '#bdb7ca', 0, 41, 0, 11.4, 3, 11.4, { r: 2 });
+  for (const x of [-8, 8]) P(n, Box, '#a9a3b8', x, 53, 0, 1.9, 10, 7, { r: 1.4 });
+  P(n, Cone, '#7f789a', 0, 70, 0, 16, 8, 15, { r: 3 });
+  n.cold = G(n);
+  P(n.cold, Ball, '#7f8fc4', 0, 52, 0, 4.6, 6, 4.6, { e: 0.25, o: 0.5 });
+  n.lit = G(n);
+  P(n.lit, Ball, '#ffe6a0', 0, 52, 0, 5.6, 7.4, 5.6, { e: 1.5, o: 0.4 });
+  shine(n.lit, '#ffc46b', 130, 0.7, 0, 53, 0);
+  return n;
+};
+
+// a floating garden bed for ponds
+mk.pond = () => {
+  const n = new Node();
+  P(n, Cyl, '#4f9d80', 0, 5.6, 0, 25, 2.2, 21, { r: 2 });
+  P(n, Cyl, '#7fcfa2', 0, 7.2, 0, 21, 1.6, 17.5, { r: 1.4, o: 0 });
+  P(n, Cyl, '#7a4f63', 0, 8.8, 0, 16, 2, 13, { r: 1.8, o: 0.6 });
+  for (let i = 0; i < 5; i++) {
+    const a = i * 1.257 + 0.4;
+    P(n, Ball, '#ffc3dd', Math.sin(a) * 21, 10, Math.cos(a) * 17.5, 2.6, 2.4, 2.6, { e: 0.35, o: 0.5 });
+  }
+  return n;
+};
+
+mk.moonshard = () => {
+  const n = new Node();
+  for (const [x, z, h, r, c] of [
+    [0, 0, 13, 0, '#b9d2ff'],
+    [-7, 3, 8, 0.4, '#8fb4ff'],
+    [7, 3, 9, -0.36, '#c0a8ff'],
+  ]) {
+    const q = G(n, x, 0, z, [0, 0, r]);
+    P(q, Gem, c, 0, h * 0.9, 0, h * 0.34, h, h * 0.34, { r: 0.7, e: 0.3, sp: 0.95, o: 0.8 });
+  }
+  P(n, Star, '#ffffff', 5, 27, 3, 3.4, 3.4, 1, { e: 1.6, o: 0, r: 0.6 });
+  shine(n, '#c4d8ff', 52, 0.7, 0, 20, 6);
+  return n;
+};
+
+['#a9c8ff', '#72ffc4', '#d9a2ff'].forEach((c, i) => {
+  mk['essence' + i] = () => {
+    const n = new Node();
+    P(n, Ball, c, 0, 17, 0, 9, 9, 9, { e: 0.8, sp: 0.9 });
+    P(n, Ball, '#ffffff', -3, 20, 6.4, 2.6, 2.6, 1.6, { e: 1.2, o: 0 });
+    const h = G(n, 0, 17, 0, [0.5, 0, 0.35]);
+    P(h, Hoop, '#ffe59a', 0, 0, 0, 15, 15, 12, { e: 0.9, o: 0.4 });
+    shine(n, c, 80, 0.6, 0, 17, 0);
+    return n;
+  };
+});
+
+mk.skylantern = (i = 0) => {
+  const n = new Node();
+  P(n, Barrel, ['#ffcf8a', '#ffb9a0', '#ffe3a0', '#f7b7d2'][i % 4], 0, 0, 0, 11, 14, 11, {
+    e: 0.95,
+    o: 0.7,
+    r: 4,
+  });
+  P(n, Cyl, '#a8623f', 0, -13, 0, 8, 1.6, 8, { r: 1, o: 0.6 });
+  P(n, Ball, '#fff6d2', 0, -9, 7, 4, 5, 4, { e: 1.6, o: 0 });
+  shine(n, '#ffb45c', 95, 0.7);
+  return n;
+};
+
+MODELS.push(
+  ['beacon', 'Great Lantern', 'Restored a little more in every act of the story.', 3],
+  ['waylight', 'Waylight', 'Marks a path that is hidden by mist.', 4],
+  ['pond', 'Pond bed', 'A floating bed. Crops grow 30% faster on water.', 1],
+  ['moonshard', 'Moonshard', 'Grows on the outcrops of the Crystal Cavern.', 2],
+  ['essence0', 'Full Moon essence', 'Gathered by harvesting under a Full Moon.', 4],
+  ['skylantern', 'Sky lantern', 'Released at the Starlight Festival.', 3],
+);
+
+/* ===== Lantern Alchemy: the crafting table and the things you can make on it ===== */
+const potion = (n, c, s = 1) => {
+  const b = G(n);
+  b.s = [s, s, s];
+  P(b, Ball, c, 0, 10, 0, 10, 10, 9, { e: 0.55, sp: 0.95 });
+  P(b, Ball, '#ffffff', -4, 13, 7.4, 2, 2.8, 1, { e: 0.7, o: 0 });
+  P(b, Cyl, '#dfe9ff', 0, 21, 0, 4, 4, 4, { r: 1.2, e: 0.2 });
+  P(b, Cyl, '#b5805a', 0, 26, 0, 4.4, 2.4, 4.4, { r: 1.2 });
+  return b;
+};
+
+mk.alchemy = () => {
+  const n = new Node();
+  for (const [x, z] of [
+    [-33, -11],
+    [33, -11],
+    [-33, 11],
+    [33, 11],
+  ])
+    P(n, Box, '#8d6250', x, 15, z, 4.4, 15, 4.4, { r: 3 });
+  P(n, Box, '#a3745a', 0, 12, 0, 33, 2.4, 11, { r: 2 });
+  P(n, Box, '#c08a62', 0, 32, 0, 42, 4.4, 18, { r: 4 });
+  P(n, Box, '#5b4a94', 0, 36.6, 2, 21, 1, 18.6, { r: 0.9, o: 0.6 });
+  P(n, Box, '#5b4a94', 0, 30, 20.2, 21, 7, 1, { r: 0.9, o: 0.6 });
+  P(n, Star, '#ffe08a', 0, 30, 21.6, 4.6, 4.6, 1, { r: 0.8, e: 0.6, o: 0 });
+  // the little cauldron
+  P(n, Ball, '#4b4672', 0, 47, 0, 14, 11, 13, { sp: 0.7 });
+  P(n, Cyl, '#6a6396', 0, 55.5, 0, 13, 2.4, 12, { r: 2 });
+  n.brew = P(n, Cyl, '#8ff5d6', 0, 57.4, 0, 10.6, 1.6, 9.8, { r: 1.2, e: 0.9, o: 0 });
+  n.bub = [0, 1, 2].map((i) =>
+    P(n, Ball, '#c9ffee', [-4, 4, 0][i], 60, [2, -2, 4][i], 2.4 - i * 0.3, 2.4, 2.4, { e: 0.9, o: 0.4 }),
+  );
+  // bottles, a book and a hanging lantern
+  for (const [x, z, c, s] of [
+    [-27, 6, '#ff9fc4', 0.62],
+    [-33, -6, '#8fb4ff', 0.78],
+    [22, -8, '#ffd27a', 0.6],
+  ]) {
+    const b = potion(n, c, s);
+    b.p = [x, 36, z];
+  }
+  const k = G(n, 27, 38, 7, [0.12, -0.3, 0]);
+  P(k, Box, '#8c5a78', 0, 0, 0, 10.4, 1.2, 7.4, { r: 1 });
+  for (const s of [-1, 1])
+    P(k, Box, '#fff1d2', s * 4.7, 1.8, 0, 4.5, 1, 6.2, { r: 0.8, o: 0.4, rot: [0, 0, s * 0.12] });
+  P(n, Box, '#8d6250', 39, 58, -13, 2.4, 26, 2.4, { r: 1.6 });
+  P(n, Box, '#8d6250', 32, 83, -13, 9, 2.2, 2.2, { r: 1.6 });
+  P(n, Ball, '#ffe6a0', 25, 71, -13, 5.4, 6.4, 5.4, { e: 1.3, o: 0.6 });
+  P(n, Cone, '#c98a50', 25, 80, -13, 7, 3.6, 7, { r: 1.4 });
+  shine(n, '#ffc46b', 80, 0.5, 25, 71, -10);
+  shine(n, '#8ff5d6', 70, 0.4, 0, 62, 6);
+  return n;
+};
+
+idle.alchemy = (n, T) => {
+  n.bub.forEach((b, i) => {
+    const a = (T * 0.55 + i / 3) % 1;
+    b.p[1] = 57 + a * 17;
+    const s = Math.max(0.01, Math.sin(Math.PI * a));
+    b.s = [s, s, s];
+  });
+  n.brew.g.e = 0.85 + Math.sin(T * 2.6) * 0.15;
+};
+
+const oilJar = (c, f) => {
+  const n = new Node();
+  P(n, Cyl, c, 0, 11, 0, 11, 11, 10, { r: 5, e: 0.4, sp: 0.95 });
+  P(n, Cyl, '#c98a50', 0, 23.5, 0, 8.6, 2.6, 8, { r: 1.6, sp: 0.7 });
+  P(n, Star, '#fff6dc', 0, 11, 10.4, 5, 5, 1, { r: 0.8, e: 0.6, o: 0 });
+  P(n, Cyl, '#fff1d2', 0, 28, 0, 1.6, 3, 1.6, { r: 0.8, o: 0.5 });
+  P(n, Ball, f, 0, 35, 0, 4, 6, 4, { e: 1.2, o: 0.4 });
+  shine(n, f, 60, 0.5, 0, 34, 0);
+  return n;
+};
+
+for (const [k, c] of [
+  ['dewdrop', '#7fe6f5'],
+  ['glimmer', '#ffcf6a'],
+  ['moonessence', '#cfd8ff'],
+])
+  mk[k] = () => {
+    const n = new Node();
+    potion(n, c, 1.2);
+    if (k === 'moonessence') P(n, Moonlet, '#fff3c4', 0, 13, 12, 6, 6, 1.4, { e: 0.9, o: 0, r: 0.6 });
+    shine(n, c, 72, 0.45, 0, 13, 0);
+    return n;
+  };
+
+// the little picture for Glow Dust on cards
+mk.dust = () => {
+  const n = new Node();
+  P(n, Star, '#ffd76a', 0, 12, 0, 12, 12, 4, { r: 2.6, e: 0.5, sp: 0.9 });
+  P(n, Star, '#fff6d2', 0, 12, 3.6, 5, 5, 1.4, { r: 1, e: 1, o: 0 });
+  return n;
+};
+
+mk.starlight = () => oilJar('#a98af0', '#fff3c4');
+
+mk.evergleam = () => oilJar('#62bd96', '#c9ffb0');
+
+mk.pipoil = () => oilJar('#f0a95a', '#ffe06a');
+
+mk.dreamtea = () => {
+  const n = new Node();
+  P(n, Cyl, '#8c78c8', 0, 2, 0, 19, 2, 17, { r: 1.6 });
+  P(n, Cyl, '#c9b8ff', 0, 12, 0, 12.4, 8.6, 11.6, { r: 5 });
+  P(n, Cyl, '#ffb7cf', 0, 19.6, 0, 10, 1.6, 9.2, { r: 1.2, e: 0.5, o: 0 });
+  P(n, Hoop, '#c9b8ff', 14, 12, 0, 5.4, 5.4, 6);
+  P(n, Star, '#ffe08a', 0, 12, 11.8, 4, 4, 1, { r: 0.8, e: 0.6, o: 0 });
+  for (const [x, y, s] of [
+    [-3, 27, 2.6],
+    [3, 32, 2],
+  ])
+    P(n, Ball, '#ffffff', x, y, 0, s, s * 1.5, s, { a: 0.6, e: 0.5, o: 0 });
+  shine(n, '#ffb7cf', 60, 0.4, 0, 20, 0);
+  return n;
+};
+
+mk.posy = () => {
+  const n = new Node();
+  P(n, Cone, '#fff1d2', 0, 12, 0, 11, 13, 10, { r: 2, rot: [Math.PI, 0, 0] });
+  P(n, Box, '#ff93b5', 0, 12, 8, 6.4, 2, 1.6, { r: 1 });
+  for (const [x, y, z, c] of [
+    [-8, 27, 0, '#a9c8ff'],
+    [8, 27, 0, '#c3a4f8'],
+    [0, 32, -2, '#93a8fb'],
+    [0, 25, 6, '#a9c8ff'],
+  ]) {
+    for (let i = 0; i < 6; i++) {
+      const a = (i * TAU) / 6;
+      P(n, Ball, c, x + Math.sin(a) * 4.4, y + Math.cos(a) * 4.4, z, 3.4, 3.4, 2, { e: 0.35, o: 0.6 });
+    }
+    P(n, Ball, '#fff1b0', x, y, z + 2, 2.4, 2.4, 1.6, { e: 0.9, o: 0 });
+  }
+  return n;
+};
+
+MODELS.push(
+  ['alchemy', 'Alchemy table', 'Turns plants into elixirs, lantern oils and gifts.', 3],
+  ['dewdrop', 'Dewdrop Elixir', 'Crops grow twice as fast for a minute.', 1],
+  ['starlight', 'Starlight Oil', 'Makes Luna’s lantern shine further, for good.', 2],
+  ['dreamtea', 'Dream Tea', 'The favourite gift of all three of the Nightcrew.', 3],
+);
+
+/* ===== Spirit Critters, their homes and the Harvest Chest ===== */
+mk.dewfrog = () => {
+  const n = new Node(),
+    f = '#8fd6b4';
+  P(n, Ball, f, 0, 9, 0, 11, 9, 10);
+  P(n, Ball, '#effbe0', 0, 8, 4.4, 7.6, 6.4, 6.6, { o: 0 });
+  for (const s of [-1, 1]) {
+    P(n, Ball, f, s * 6, 18, 2.4, 4.4, 4.4, 4.4);
+    P(n, Ball, f, s * 9.6, 5, 1, 4.8, 4, 6);
+    P(n, Ball, '#7cc4a2', s * 5.4, 2, 8.6, 3.6, 1.8, 3.8, { o: 0.6 });
+    P(n, Ball, '#ffb0b8', s * 7, 11.4, 8, 2, 1.3, 1.2, { o: 0 });
+  }
+  n.eyes = mkface(n, 18.6, 6, 6, 2.1, { cheek: 0 });
+  P(n, Smile, INKY, 0, 13, 9.4, 4, 2.6, 3, { o: 0 });
+  P(n, Drop, '#c9f8ff', 0, 25, 0, 2.6, 4, 2.6, { e: 0.9, o: 0.5 });
+  shine(n, '#a9f0ff', 60, 0.35, 0, 14, 0);
+  return n;
+};
+
+mk.beetle = () => {
+  const n = new Node();
+  P(n, Ball, '#9a95b4', 0, 9, -2, 11, 8.6, 12.6, { sp: 0.6 });
+  P(n, Ball, '#c0bbd2', -3, 14, -4, 5, 3.4, 5.4, { o: 0, sp: 0.6 });
+  P(n, Box, '#6f6a8c', 0, 14.4, -3, 0.7, 3.4, 9, { o: 0, r: 0.6 });
+  P(n, Clump, '#8fc79a', 4.4, 15.4, -7, 5, 2.6, 4.4, { o: 0.5 });
+  P(n, Ball, '#75708f', 0, 7.6, 10, 7, 6.2, 5.8);
+  n.legs = [];
+  for (const s of [-1, 1]) {
+    for (const z of [-7, 0, 7])
+      n.legs.push(P(n, Ball, '#5b5675', s * 9.4, 2.4, z, 2.4, 2.6, 2.4, { o: 0.6 }));
+    P(n, Box, '#5b5675', s * 3, 15.6, 11.6, 0.6, 3.6, 0.6, { o: 0.4, r: 0.4, rot: [0.35, 0, -s * 0.35] });
+    P(n, Ball, '#ffe08a', s * 4.4, 19.4, 13, 1.7, 1.7, 1.7, { e: 1.1, o: 0.3 });
+  }
+  n.eyes = mkface(n, 8.6, 14.6, 3.4, 1.7, { cheek: 0 });
+  // the little ball of light it carries home
+  n.load = G(n, 0, 23, -4);
+  P(n.load, Ball, '#ffe08a', 0, 0, 0, 5.4, 5.4, 5.4, { e: 1.2, o: 0.4 });
+  shine(n.load, '#ffd27a', 58, 0.7);
+  return n;
+};
+
+mk.moth = () => {
+  const n = new Node();
+  P(n, Ball, '#fff1e2', 0, 0, 0, 4.6, 7.4, 4.6);
+  P(n, Ball, '#ffe3ee', 0, 8, 1, 5.4, 5, 5);
+  P(n, Ball, '#ffd6e6', 0, 3.8, 1, 5.8, 2.6, 5.2, { o: 0.4 });
+  for (const s of [-1, 1]) {
+    P(n, Box, '#a58fce', s * 2.6, 14, 1, 0.5, 3.6, 0.5, { o: 0.3, r: 0.4, rot: [0, 0, -s * 0.4] });
+    P(n, Ball, '#ffe08a', s * 4, 17.4, 1, 1.5, 1.5, 1.5, { e: 1, o: 0 });
+  }
+  n.eyes = mkface(n, 8.6, 5, 2.4, 1.4, { cheek: 0 });
+  n.wings = [-1, 1].map((s) => {
+    const w = G(n, s * 3, 2, -1.6);
+    P(w, Ball, '#cdb6ff', s * 10, 6, 0, 10.4, 8, 1.8, { e: 0.35, rot: [0, 0, s * 0.45] });
+    P(w, Ball, '#a9d8ff', s * 7.6, -5, 0, 7, 5.6, 1.6, { e: 0.35, rot: [0, 0, -s * 0.4] });
+    P(w, Ball, '#fff3c4', s * 11, 7, 1.6, 3.4, 3.4, 0.8, { e: 0.8, o: 0 });
+    return w;
+  });
+  shine(n, '#d9c2ff', 74, 0.5);
+  return n;
+};
+
+// a mushroom hut beside a tiny pool
+mk.frogHome = () => {
+  const n = new Node(),
+    q = G(n);
+  q.s = [0.8, 0.8, 0.8]; // small enough to fit between two beds
+  P(q, Cyl, '#8d9bb0', 0, 2, 15, 19, 2.6, 11, { r: 2.4 });
+  P(q, Cyl, '#5cc3d2', 0, 4, 15, 15.6, 1.4, 8.4, { r: 1, o: 0, e: 0.4, sp: 1 });
+  P(q, Cyl, '#6fc294', 8, 5.6, 17, 4.6, 0.9, 3.8, { r: 0.8, o: 0.6 });
+  P(q, Barrel, '#f6ead6', 0, 14, -5, 15, 14, 13);
+  P(q, Ball, '#4a3f66', 0, 11, 6, 6.4, 8, 3, { o: 0.7 });
+  P(q, Cap, '#5fbfa0', 0, 28, -5, 25, 14, 22, { r: 3 });
+  for (const [x, y, z, s] of [
+    [-12, 35, 4, 4],
+    [6, 39, 4, 4.6],
+    [15, 33, 5, 3],
+    [-3, 33, 13, 3],
+  ])
+    P(q, Ball, '#e2fff0', x, y, z, s, s * 0.7, s, { o: 0, e: 0.35 });
+  shine(q, '#8ff0d8', 80, 0.35, 0, 22, 16);
+  return n;
+};
+
+// stacked pebbles with a round door
+mk.beetleHome = () => {
+  const n = new Node(),
+    q = G(n);
+  q.s = [0.78, 0.78, 0.78]; // small enough to fit between two beds
+  P(q, Ball, '#a9a3b8', 0, 9, 0, 23, 14, 18);
+  P(q, Ball, '#bdb6ca', -4, 24, -2, 16, 9.6, 13.4);
+  P(q, Ball, '#cfc9da', 1, 35, -2, 10, 6.4, 9);
+  P(q, Ball, '#8f88a4', 19, 4, 8, 7, 5, 6);
+  P(q, Ball, '#9d96ae', -20, 4, 7, 6, 4.4, 5.6);
+  P(q, Ball, '#7b5a4c', 0, 9, 15.4, 9, 9.4, 4);
+  P(q, Ball, '#ffd98a', 0, 9, 18, 5.6, 6, 2.4, { e: 0.9, o: 0.4 });
+  P(q, Clump, '#86c494', -7, 32, 2, 8, 3, 6, { o: 0.6 });
+  P(q, Clump, '#86c494', 12, 18, 9, 6, 3, 4.4, { o: 0.6 });
+  shine(q, '#ffc46b', 44, 0.5, 0, 18, 22);
+  return n;
+};
+
+// a moonlit lantern house on a post
+mk.mothHome = () => {
+  const n = new Node(),
+    q = G(n);
+  q.s = [0.9, 0.9, 0.9]; // small enough to fit between two beds
+  P(q, Cyl, '#b6b0c4', 0, 3, 0, 10, 4, 9, { r: 3 });
+  P(q, Box, '#8d6a6a', 0, 22, 0, 3.4, 20, 3.4, { r: 2 });
+  P(q, Cyl, '#8d6a6a', 0, 41, 0, 13, 2.2, 12, { r: 1.8 });
+  P(q, Barrel, '#e6d8ff', 0, 54, 0, 12, 12, 11, { e: 0.35 });
+  P(q, Ball, '#5b4a94', 0, 53, 9.4, 4.6, 5.6, 3, { o: 0.5 });
+  P(q, Cone, '#8a72c8', 0, 72, 0, 18, 9, 16, { r: 4 });
+  P(q, Moonlet, '#ffe59a', 0, 87, 0, 7, 7, 4, { e: 0.8, rot: [0, 0, 0.3] });
+  for (const [x, z, c] of [
+    [-10, 8, '#ffb0cf'],
+    [9, 9, '#c9b8ff'],
+    [2, 12, '#fff0c4'],
+  ]) {
+    P(q, Ball, '#6fae90', x, 3, z, 2, 4, 2, { o: 0.4 });
+    P(q, Ball, c, x, 8, z, 3.6, 3, 3.6, { e: 0.35, o: 0.6 });
+  }
+  shine(q, '#c9b0ff', 92, 0.5, 0, 55, 4);
+  return n;
+};
+
+mk.chest = () => {
+  const n = new Node();
+  P(n, Box, '#a3745a', 0, 12, 0, 24, 11, 15, { r: 4 });
+  for (const x of [-17, 17]) P(n, Box, '#e0b071', x, 12, 0, 2.6, 11.8, 15.8, { r: 1.6, o: 0.5 });
+  n.lid = G(n, 0, 23, -14);
+  P(n.lid, Box, '#b98464', 0, 4, 14, 25, 6, 16, { r: 5 });
+  for (const x of [-17, 17]) P(n.lid, Box, '#e0b071', x, 4, 14, 2.6, 6.8, 16.6, { r: 1.6, o: 0.5 });
+  P(n.lid, Star, '#ffe08a', 0, 1, 31, 6, 6, 1.6, { r: 1.2, e: 0.5, o: 0.6 });
+  n.full = G(n);
+  for (const [x, z, s] of [
+    [-9, 2, 6],
+    [2, -2, 7],
+    [11, 3, 5.4],
+  ])
+    P(n.full, Ball, '#ffe08a', x, 22, z, s, s * 0.8, s, { e: 1.1, o: 0.3 });
+  shine(n.full, '#ffd27a', 105, 0.7, 0, 28, 6);
+  return n;
+};
+
+idle.dewfrog = (n, T) => {
+  const q = Math.sin(T * 2.6) * 0.035;
+  n.s[1] = n.s[0] * (1 + q);
+  shutEyes(n, (T + 0.7) % 3.4 < 0.13);
+};
+
+idle.beetle = (n, T) => {
+  n.legs.forEach((l, i) => (l.p[1] = 2.4 + Math.max(0, Math.sin(T * 11 + i * 2.1)) * 1.6));
+  shutEyes(n, (T + 1.9) % 4.1 < 0.13);
+};
+
+idle.moth = (n, T) => {
+  n.wings.forEach((w, i) => (w.r[1] = (i ? -1 : 1) * (0.25 + Math.sin(T * 13) * 0.6)));
+  shutEyes(n, (T + 0.2) % 3.7 < 0.12);
+};
+
+idle.chest = (n) => {
+  n.lid.r[0] = n.full.on ? -0.5 : 0;
+};
+
+MODELS.push(
+  ['dewfrog', 'Dew-Frog', 'Mists the soil beds near its home, so plants grow faster.', 1],
+  ['beetle', 'Pebble-Beetle', 'Gathers Glow Dust from ripe plants for the Harvest Chest.', 0],
+  ['moth', 'Moth-Sprite', 'Flutters between plants and helps them make hybrids.', 4],
+  ['frogHome', 'Dew-Frog home', 'A mushroom hut with its own tiny pool.', 1],
+  ['beetleHome', 'Pebble-Beetle home', 'A cosy stack of pebbles.', 0],
+  ['mothHome', 'Moth-Sprite home', 'A moonlit house on a post.', 4],
+  ['chest', 'Harvest Chest', 'Where Pebble-Beetles bring everything they gather.', 3],
+);
+
+/* ===== Friendship stories: things to find, and the blueprints they unlock ===== */
+mk.telescope = () => {
+  const n = new Node();
+  for (let i = 0; i < 3; i++) {
+    const a = (i * TAU) / 3 + 0.5;
+    P(n, Box, '#8d6250', Math.sin(a) * 9, 17, Math.cos(a) * 9, 2, 19, 2, {
+      r: 1.4,
+      rot: [-Math.cos(a) * 0.42, 0, Math.sin(a) * 0.42],
+    });
+  }
+  P(n, Ball, '#c98a50', 0, 36, 0, 5, 5, 5, { sp: 0.8 });
+  const t = G(n, 0, 42, 0, [0.62, 0.5, 0]);
+  P(t, Cyl, '#d9a050', 0, 0, 0, 7, 17, 7, { r: 2, sp: 0.95 });
+  P(t, Cyl, '#e8bb6c', 0, 20, 0, 8.6, 8, 8.6, { r: 2, sp: 0.95 });
+  P(t, Cyl, '#b57a3c', 0, 27.4, 0, 9.4, 1.8, 9.4, { r: 1.2, sp: 0.95 });
+  P(t, Ball, '#bfe6ff', 0, 28.4, 0, 7, 1.8, 7, { o: 0, e: 0.5, sp: 0.95 });
+  P(t, Cyl, '#b57a3c', 0, -19, 0, 4.4, 5, 4.4, { r: 1.4, sp: 0.95 });
+  P(n, Star, '#ffe08a', 0, 30, 6, 3.4, 3.4, 1, { r: 0.7, e: 0.6, o: 0.4 });
+  return n;
+};
+
+mk.tower = () => {
+  const n = new Node();
+  for (const [x, z] of [
+    [-19, -15],
+    [19, -15],
+    [-19, 15],
+    [19, 15],
+  ])
+    P(n, Box, '#8d6250', x, 44, z, 3.4, 45, 3.4, { r: 2 });
+  for (const [y, s] of [
+    [24, 0.5],
+    [58, -0.5],
+  ])
+    P(n, Box, '#a3745a', 0, y, 15.6, 2, 24, 1.6, { r: 1, rot: [0, 0, s * 1.6] });
+  P(n, Box, '#c08a62', 0, 90, 0, 29, 3.4, 23, { r: 2.6 });
+  for (const s of [-1, 1]) {
+    P(n, Box, '#e0b071', s * 27, 101, 0, 1.8, 8, 21, { r: 1.4, o: 0.7 });
+    P(n, Box, '#8d6250', s * 23, 114, -17, 2.4, 22, 2.4, { r: 1.6 });
+    P(n, Box, '#8d6250', s * 23, 114, 15, 2.4, 22, 2.4, { r: 1.6 });
+  }
+  P(n, Box, '#e0b071', 0, 101, 21, 26, 1.6, 1.8, { r: 1, o: 0.7 });
+  P(n, Cone, '#5f5aa0', 0, 147, 0, 38, 15, 31, { r: 5 });
+  P(n, Moonlet, '#ffe59a', 0, 170, 0, 9, 9, 5, { e: 0.9, rot: [0, 0, 0.3] });
+  for (let i = 0; i < 6; i++) P(n, Box, '#c08a62', 0, 10 + i * 14, 18.6, 8, 1.4, 1.6, { r: 0.8, o: 0.5 });
+  const t = G(n, 6, 108, 4, [0.6, 0.6, 0]);
+  P(t, Cyl, '#d9a050', 0, 0, 0, 4.6, 14, 4.6, { r: 1.6, sp: 0.95 });
+  P(t, Cyl, '#e8bb6c', 0, 14, 0, 6, 4, 6, { r: 1.4, sp: 0.95 });
+  P(n, Ball, '#ffe6a0', 0, 127, 0, 5, 6, 5, { e: 1.3, o: 0.5 });
+  shine(n, '#ffc46b', 120, 0.6, 0, 124, 4);
+  return n;
+};
+
+// Nimbus's plans, rolled up and tied with a ribbon
+mk.plans = () => {
+  const n = new Node(),
+    q = G(n, 0, 8, 0, [0, 0.5, 1.5]);
+  P(q, Cyl, '#fff1d2', 0, 0, 0, 5.6, 17, 5.6, { r: 1.6 });
+  P(q, Cyl, '#d9c49a', 0, 17, 0, 3.4, 0.8, 3.4, { r: 0.6, o: 0.3 });
+  P(q, Cyl, '#7f9be0', 0, 0, 0, 6.2, 2.6, 6.2, { r: 1 });
+  P(n, Star, '#ffe08a', 0, 9, 7.4, 4, 4, 1.2, { r: 0.8, e: 0.7, o: 0.5 });
+  shine(n, '#9fc0ff', 60, 0.6, 0, 16, 4);
+  return n;
+};
+
+// a little light that remembers Pip
+mk.ember = () => {
+  const n = new Node();
+  for (let i = 0; i < 6; i++) {
+    const a = (i * TAU) / 6,
+      l = G(n, Math.sin(a) * 4, 3, Math.cos(a) * 4, [0, a, 0]),
+      t = G(l, 0, 0, 0, [0.95, 0, 0]);
+    P(t, Ball, i % 2 ? '#ffd98a' : '#ffb870', 0, 8, 0, 4.4, 9, 2.2, { e: 0.35, o: 0.7 });
+  }
+  P(n, Ball, '#fff3b0', 0, 14, 0, 6, 6, 6, { e: 1.4, o: 0.3 });
+  shine(n, '#ffdf7a', 84, 0.8, 0, 16, 4);
+  return n;
+};
+
+idle.ember = (n, T) => {
+  n.s[1] = 1 + Math.sin(T * 3) * 0.05;
+};
+
+MODELS.push(
+  ['telescope', 'Brass telescope', 'Blueprint from Hoots’ story.', 4],
+  ['tower', 'Stargazing tower', 'Blueprint from Nimbus’s story.', 4],
+  ['ember', 'Remembering light', 'Part of Pip’s story.', 3],
+);

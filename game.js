@@ -1,5 +1,5 @@
 /* Luna's Garden: game.js (load last, needs all the others)
-   Contents: world, journal, saving, farming, tasks, layout, sky events, styles, menus, Build Mode, camera, input, main loop. */
+   Contents: world, journal, saving, farming, tasks, layout, sky events, styles, menus, critters, alchemy, friendship, story, Build Mode, camera and Luna arrow, input, main loop. */
 
 /* ===== The world: a wide valley with soft forest edges, painted ground, ponds, outcrops and landmarks ===== */
 // the valley is a rounded, wobbly shape. edgeD is 0 at the middle, 1 at the tree line
@@ -19,11 +19,14 @@ const edgeD = (x, y) => {
 };
 
 // the three areas fan out and curve once you leave the old garden
-const zoneF = (x, y) => {
+const zoneEdges = (y) => {
   const k = clamp((Math.abs(y - 490) - 400) / 420, 0, 1),
-    w = k * (70 * Math.sin(y * 0.006) + 40 * Math.sin(y * 0.013 + 1)),
-    a = 560 - 230 * k + w,
-    b = 1120 + 250 * k + w * 0.8;
+    w = k * (70 * Math.sin(y * 0.006) + 40 * Math.sin(y * 0.013 + 1));
+  return [560 - 230 * k + w, 1120 + 250 * k + w * 0.8];
+};
+
+const zoneF = (x, y) => {
+  const [a, b] = zoneEdges(y);
   return x < a ? -(a - x) : x < b ? Math.min(x - a, b - x) : b - x - 1e4;
 };
 
@@ -168,7 +171,7 @@ function paintGround() {
 
 paintGround();
 
-const foot = (o, k = o.k || 'bed') => {
+const foot = (o, k = o.k || (o.w ? 'pond' : 'bed')) => {
   const [cx, cz, w, d] = KIND[k].f,
     q = o.sc && !KIND[k].fix ? o.sc : 1,
     c = at(o, cx * q, cz * q);
@@ -470,9 +473,11 @@ world.push(house, cat, stall, owl, board, luna, fly3);
 /* ===== Garden Journal: crop log, Nightcrew memories and milestone stamps ===== */
 // S.jr: h harvests per crop, chat talks with [Hoots, Nimbus, Pip], dust ever earned, moved buildings, full moon bursts, best combo,
 // mem and st unlocked memory and stamp numbers, nw new things not yet looked at in each tab
+const MOVED = ['home', 'stall', 'board']; // moving one of these counts for a stamp and a memory
+
 const freshJr = () => ({
   h: CROPS.map(() => 0),
-  chat: [0, 0, 0],
+  chat: FRIENDS.map(() => 0),
   dust: 0,
   moved: 0,
   full: 0,
@@ -510,7 +515,10 @@ function tidyJr(v, g) {
   if (
     !j.moved &&
     g.objs.some(
-      (q) => KIND[q.k].fix && !LAYOUT.some((l) => l.k === q.k && l.x === q.x && l.y === q.y && l.r === q.r),
+      (q) =>
+        MOVED.includes(q.k) &&
+        KIND[q.k].fix &&
+        !LAYOUT.some((l) => l.k === q.k && l.x === q.x && l.y === q.y && l.r === q.r),
     )
   )
     j.moved = 1;
@@ -640,7 +648,7 @@ function journal(b) {
   }
   if (jTab === 1) {
     page.append(el('p', 'sub', j.mem.length + ' of ' + MEM.length + ' memories collected.'));
-    for (const w of ['owl', 'cat', 'fly']) {
+    for (const w of FRIENDS) {
       const h = el('div', 'jwho'),
         c = el('canvas');
       c.width = c.height = 128;
@@ -687,40 +695,228 @@ function journal(b) {
 
 /* ===== Your garden: saving, farming, moon phases and Nightly Tasks ===== */
 
+/* ===== The story: Restoring the Great Lantern. Mist walls, Waylights, Moonshards, the Beacon and the festival ===== */
+const zoneOpen = (z, s = S) => !!s.unlockedZones[ZKEY[z]],
+  // the area a place counts as while some of the valley is still hidden
+  openZone = (x, y, s = S) => {
+    let z = zoneAt(x, y);
+    while (z && !zoneOpen(z, s)) z--;
+    return z;
+  };
+
+// where each wall of mist stands. The Marsh one curves around the task board, so that is always in reach
+const fogX = (z, y) => {
+    const [a, b] = zoneEdges(y);
+    if (z === 2) return b + 10;
+    const u = clamp((y - 60) / 90, 0, 1) * clamp((440 - y) / 80, 0, 1);
+    return a + 30 + 150 * u * u * (3 - 2 * u);
+  },
+  FOGPAD = 26,
+  wallAt = (x, y, s = S) => {
+    for (const z of [1, 2]) if (!zoneOpen(z, s) && x > fogX(z, y) - FOGPAD) return z;
+    return 0;
+  },
+  fogged = (x, y, s = S) => wallAt(x, y, s) > 0;
+
+const WAY = [null, { x: 520, y: 394, d: { x: 536, y: 430 } }, { x: 1074, y: 394, d: { x: 1086, y: 432 } }];
+
+// floating beds: two to a pond, one for Moonflowers and one for Glowcaps
+const POND = [
+  [1015, 350, 25, 15],
+  [980, -250, 33, 21],
+  [730, 180, 25, 15],
+  [860, 1480, 40, 72],
+].flatMap(([x, y, dx, dy]) => [
+  { x: x - dx, y: y + dy },
+  { x: x + dx, y: y + dy },
+]);
+
+const pondBed = (i) => ({ x: POND[i].x, y: POND[i].y, r: 0, z: i % 2, c: i % 2, s: 0, t: 0, w: i + 1 });
+
+// one Moonshard beside every outcrop in the Cavern
+const SHARDS = NATURE.filter((n) => n.k === 'crystals' && zoneAt(n.x, n.y) === 2).map((n) => ({
+  x: n.x + n.w * 0.25,
+  y: n.y + n.R * 0.78 + 13,
+}));
+
+const shardUp = (i) => zoneOpen(2) && S.act > 2 && !(S.sh[i] > 0);
+
+const freshStory = () => ({
+  act: 1,
+  storyStep: 0,
+  unlockedZones: { meadow: true, marsh: false, cavern: false },
+  shown: 0, // the last act whose opening words were read
+  stall: 0,
+  pond: 0,
+  shards: 0,
+  shardAll: 0,
+  sh: SHARDS.map(() => 0),
+  ess: [0, 0, 0],
+  bloom: 0,
+  beacon: [0, 0, 0],
+  fest: 0,
+  sc: { plant: 0, build: 0, pond: 0 },
+});
+
+// a free place for something new, as near to a chosen point as possible
+function freeSpot(g, k, cx, cy, ok = (o) => o.x < 480) {
+  const F = [...g.objs.map((o) => foot(o)), ...g.plots.map((o) => foot(o)), ...NATURE];
+  for (let i = 0; i < 900; i++) {
+    const a = i * 2.399,
+      r = 11 * Math.sqrt(i),
+      o = { k, x: Math.round(cx + Math.cos(a) * r), y: Math.round(cy + Math.sin(a) * r), r: 0 },
+      f = foot(o);
+    f.w += 14;
+    f.d += 14;
+    f.R += 20;
+    if (ok(o) && edgeD(o.x, o.y) < 0.85 && pathD(o.x, o.y) > f.d + 6 && !F.some((b) => overlap(f, b)))
+      return o;
+  }
+  return { k, x: cx, y: cy, r: 0 };
+}
+
+const beaconSpot = (g) => freeSpot(g, 'beacon', -75, 585);
+
+// checks the story part of a saved garden. Gardens from before the story begin at Act 1, but keep what they have done
+function tidyStory(v, g) {
+  const n = (x, hi) => {
+      x = Math.floor(Number(x));
+      return x > 0 ? Math.min(x, hi) : 0;
+    },
+    A = (x) => (Array.isArray(x) ? x : []),
+    old = v.act === undefined;
+  g.act = clamp(n(v.act, 4), 1, 4);
+  g.storyStep = n(v.storyStep, STORY[g.act - 1].steps.length);
+  const u = v.unlockedZones || {};
+  g.unlockedZones = {
+    meadow: true,
+    marsh: !!u.marsh || g.act > 2 || (g.act === 2 && g.storyStep > 0),
+    cavern: !!u.cavern || g.act > 3 || (g.act === 3 && g.storyStep > 0),
+  };
+  for (const k of ['stall', 'pond', 'fest']) g[k] = n(v[k], 1);
+  g.shown = n(v.shown, 4);
+  for (const k of ['shards', 'shardAll', 'bloom']) g[k] = n(v[k], 1e6);
+  g.sh = SHARDS.map((_, i) => clamp(Number(A(v.sh)[i]) || 0, 0, SHARD_T));
+  g.ess = g.ess.map((_, i) => n(A(v.ess)[i], 1e6));
+  g.beacon = g.beacon.map((_, i) => n(A(v.beacon)[i], 1));
+  for (const k in g.sc) g.sc[k] = n(v.sc?.[k], 1e6);
+  if (old && g.started) {
+    g.stall = 1;
+    if (g.done || g.up.some((u) => u)) g.sc.build = 2;
+  }
+  if (!g.objs.some((o) => o.k === 'beacon')) g.objs.push(beaconSpot(g));
+  // never leave the cottage, the stall, the board or the lantern out of reach
+  for (const o of g.objs)
+    if (KIND[o.k].fix) for (let z; (z = wallAt(o.x, o.y, g));) g.unlockedZones[ZKEY[z]] = true;
+}
+
+// floating beds are stored with the other beds. This adds any that are missing
+function addPonds(g) {
+  if (!g.pond) return;
+  POND.forEach((_, i) => {
+    if (!g.plots.some((p) => p.w === i + 1)) g.plots.push(pondBed(i));
+  });
+}
+
+/* ===== Lantern Alchemy: the crafting table, elixirs, lantern oils, gifts and friendship ===== */
+// S.basket holds one of every plant you harvest. S.inv holds what you have made
+const freshCraft = () => ({
+  basket: CROPS.map(() => 0),
+  inv: Object.fromEntries(RECIPES.filter((r) => !r.home).map((r) => [r.k, 0])),
+  oil: Object.fromEntries(RECIPES.filter((r) => r.max).map((r) => [r.k, 0])),
+  fx: { dewdrop: 0, glimmer: 0 }, // seconds left of each elixir
+  chest: { dust: 0, coins: 0, n: 0 }, // what Pebble-Beetles have gathered
+  // friendship, in the order of FRIENDS in data.js
+  hv: 2, // which scale fr uses. Older gardens had 3 points to a heart, and are converted once
+  fr: FRIENDS.map(() => 0), // points. 5 make a heart
+  chatP: FRIENDS.map(() => -1), // the moon phase of the last chat that counted
+  giftP: FRIENDS.map(() => -1), // the moon phase of the last gift
+  quest: FRIENDS.map(() => 0), // story steps finished, 3 is the end
+  qseen: FRIENDS.map(() => 0), // story steps they have told Luna about
+});
+
+function tidyCraft(v, g) {
+  const n = (x, hi) => {
+    x = Math.floor(Number(x));
+    return x > 0 ? Math.min(x, hi) : 0;
+  };
+  g.basket = g.basket.map((_, i) => n(v.basket?.[i], 1e6));
+  const k5 = v.hv === 2 ? 1 : HEART / 3;
+  g.fr = g.fr.map((_, i) => n(Math.round((Number(v.fr?.[i]) || 0) * k5), HEART * 5));
+  g.quest = g.quest.map((_, i) => n(v.quest?.[i], 3));
+  g.qseen = g.qseen.map((_, i) => n(v.qseen?.[i], 3));
+  for (const k of ['chatP', 'giftP'])
+    g[k] = g[k].map((_, i) =>
+      Number.isInteger(v[k]?.[i]) ? clamp(v[k][i], -1, Math.floor(g.moon / PHASE_T)) : -1,
+    );
+  for (const k in g.inv) g.inv[k] = n(v.inv?.[k], 1e6);
+  for (const k in g.oil) g.oil[k] = n(v.oil?.[k], RECIPES.find((r) => r.k === k).max);
+  for (const k in g.fx) g.fx[k] = clamp(Number(v.fx?.[k]) || 0, 0, FX_MAX);
+  for (const k in g.chest) g.chest[k] = n(v.chest?.[k], 1e9);
+  for (const k in CRITTERS) {
+    let c = 0;
+    g.objs = g.objs.filter((o) => o.k !== k || ++c <= MAXHOMES);
+    if (g.store[k]) g.store[k] = Math.min(g.store[k], MAXHOMES - Math.min(c, MAXHOMES));
+  }
+  const bh = g.objs.find((o) => o.k === 'beetleHome');
+  if (bh) addChest(g, bh);
+  // everyone owns one table: in the garden, or put away
+  if (g.objs.some((o) => o.k === 'alchemy')) delete g.store.alchemy;
+  else if (g.store.alchemy) g.store.alchemy = 1;
+  else g.objs.push(freeSpot(g, 'alchemy', -45, 330));
+}
+
 const copyLayout = () => LAYOUT.map((o) => ({ ...o }));
 
-const fresh = () => ({
-  v: 3,
-  started: false,
-  dust: 0,
-  coins: 6,
-  seeds: [4, 0, 0, 0, 0, 0, 0],
-  sel: -1,
-  up: [0, 0, 0],
-  x: 300,
-  y: 430,
-  lan: 100,
-  plots: plotsFor(),
-  objs: copyLayout(),
-  store: {},
-  found: [],
-  hyb: [0, 0, 0, 0],
-  jr: freshJr(),
-  sky: { k: 0, t: 0, next: 40, last: 0 },
-  frags: [],
-  look: { roof: 0, cloth: 0, lamp: 0 },
-  moon: 0,
-  stock: STOCK,
-  q: [],
-  done: 0,
-  past: [],
-  seen: [1, 0, 0],
-});
+const fresh = () => {
+  const g = {
+    v: 3,
+    started: false,
+    dust: 0,
+    coins: 6,
+    seeds: [4, 0, 0, 0, 0, 0, 0],
+    sel: -1,
+    up: [0, 0, 0],
+    x: 300,
+    y: 430,
+    lan: 100,
+    plots: plotsFor(),
+    objs: copyLayout(),
+    store: {},
+    found: [],
+    hyb: [0, 0, 0, 0],
+    jr: freshJr(),
+    sky: { k: 0, t: 0, next: 40, last: 0 },
+    frags: [],
+    look: { roof: 0, cloth: 0, lamp: 0 },
+    moon: 0,
+    stock: STOCK,
+    q: [],
+    done: 0,
+    past: [],
+    seen: [1, 0, 0],
+    ...freshStory(),
+    ...freshCraft(),
+  };
+  g.objs.push(beaconSpot(g));
+  g.objs.push(freeSpot(g, 'alchemy', -45, 330));
+  return g;
+};
 
 let S = fresh(),
   hasSave = false,
   mode = 'title',
-  set = { music: 0.4, sfx: 0.6, amb: 0.5, ambOn: true, mute: false, glow: 1, zoom: 1 };
+  set = {
+    music: 0.4,
+    sfx: 0.6,
+    amb: 0.5,
+    ambOn: true,
+    mute: false,
+    glow: 1,
+    zoom: 1,
+    edge: true,
+    back: true,
+  };
 
 /* Checks any saved garden, old or new, and returns a safe version 3 one.
    Version 3 keeps every object: plots [{x,y,r,z,c,s,t}] and objs [{k,x,y,r,sc}], where r counts 22.5 degree turns.
@@ -783,10 +979,12 @@ function tidy(v) {
       r: w(o.r, 15),
     });
   if (v.v === 3) {
+    const wet = new Set();
     g.plots = A(v.plots)
-      .slice(0, 80)
-      .filter((p) => p)
+      .slice(0, MAXBEDS + POND.length)
+      .filter((p) => p && (!p.w || (POND[p.w - 1] && !wet.has(p.w) && wet.add(p.w))))
       .map((p) => {
+        if (p.w) return crop(pondBed(p.w - 1), p);
         const q = { ...pos(p), z: 0, c: 0, s: 0, t: 0 };
         q.z = q.c = zoneAt(q.x, q.y);
         return crop(q, p);
@@ -794,9 +992,9 @@ function tidy(v) {
     const one = new Set();
     g.objs = [];
     for (const o of A(v.objs).slice(0, 460)) {
-      if (!o || !Object.hasOwn(KIND, o.k) || o.k === 'bed') continue;
+      if (!o || !Object.hasOwn(KIND, o.k) || o.k === 'bed' || o.k === 'pond') continue;
       const d = DECOR.findIndex((q) => q[0] === o.k);
-      if (KIND[o.k].fix || d >= 0) {
+      if (KIND[o.k].fix || d >= 0 || o.k === 'alchemy') {
         if (one.has(o.k) || d >= g.done) continue;
         one.add(o.k);
       }
@@ -814,8 +1012,10 @@ function tidy(v) {
       delete g.store[k];
       if (i < g.done && !one.has(k)) g.store[k] = 1;
     });
+    delete g.store.pond;
     g.found = LAND.map((l) => l.k).filter((k) => A(v.found).includes(k));
   } else {
+    g.objs = copyLayout();
     g.plots.forEach((p, i) => crop(p, A(v.plots)[i]));
     DECOR.forEach(([k, , x, y, r], i) => {
       if (i < g.done) g.objs.push({ k, x, y, r });
@@ -830,6 +1030,10 @@ function tidy(v) {
     .filter((f) => f && Number.isFinite(f.x) && Number.isFinite(f.y))
     .map((f) => ({ x: f.x, y: f.y }));
   for (const q in g.look) g.look[q] = w(v.look?.[q], LOOKN[q]);
+  tidyStory(v, g);
+  tidyCraft(v, g);
+  addPonds(g);
+  for (const p of g.plots) if (!p.w && !p.s) p.z = p.c = openZone(p.x, p.y, g);
   return g;
 }
 
@@ -897,7 +1101,11 @@ function diffFrom(std, list, pack) {
 function exportCode() {
   const r = Math.round,
     o = diffFrom(STD(), S.objs, (o) => [KN.indexOf(o.k), o.x, o.y, o.r, r((o.sc || 1) * 100)]),
-    b = diffFrom(plotsFor(), S.plots, (p) => [p.x, p.y, p.r]),
+    b = diffFrom(
+      plotsFor(),
+      S.plots.filter((p) => !p.w),
+      (p) => [p.x, p.y, p.r],
+    ),
     d = [
       3,
       S.dust,
@@ -926,6 +1134,26 @@ function exportCode() {
       [S.sky.k, r(S.sky.t), r(S.sky.next), S.sky.last],
       S.frags.map((f) => [f.x, f.y]),
       [S.look.roof, S.look.cloth, S.look.lamp],
+      [
+        S.act,
+        S.storyStep,
+        +S.unlockedZones.marsh,
+        +S.unlockedZones.cavern,
+        S.shown,
+        S.stall,
+        S.pond,
+        S.shards,
+        S.shardAll,
+        S.bloom,
+        S.fest,
+        S.ess,
+        S.beacon,
+        [S.sc.plant, S.sc.build, S.sc.pond],
+        S.plots.flatMap((p) => (p.w && p.s ? [[p.w, p.c, r(p.t)]] : [])),
+      ],
+      [S.basket, RECIPES.map((q) => [S.inv[q.k] || 0, S.oil[q.k] || 0, r(S.fx[q.k] || 0)]), S.fr],
+      [S.chest.dust, S.chest.coins, S.chest.n],
+      [S.hv, S.quest, S.qseen, S.chatP, S.giftP],
     ];
   const t = btoa(JSON.stringify(d)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
   return 'LUNA-' + sum(t) + '-' + t;
@@ -945,7 +1173,29 @@ function readCode(text) {
     const plots =
       d[0] === 3 ? [...minus(plotsFor(), d[18]), ...d[19].map(([x, y, r]) => ({ x, y, r }))] : plotsFor();
     for (const [i, c, t] of d[15]) if (plots[i]) Object.assign(plots[i], { s: 1, c, t });
+    const y = d[27],
+      z = d[28],
+      part = (i) => Object.fromEntries(RECIPES.map((q, k) => [q.k, z[1][k]?.[i]]));
+    if (y) for (const [w, c, t] of y[14]) plots.push({ w, c, t, s: 1 });
     return tidy({
+      ...(y && {
+        act: y[0],
+        storyStep: y[1],
+        unlockedZones: { marsh: y[2], cavern: y[3] },
+        shown: y[4],
+        stall: y[5],
+        pond: y[6],
+        shards: y[7],
+        shardAll: y[8],
+        bloom: y[9],
+        fest: y[10],
+        ess: y[11],
+        beacon: y[12],
+        sc: { plant: y[13][0], build: y[13][1], pond: y[13][2] },
+      }),
+      ...(z && { basket: z[0], inv: part(0), oil: part(1), fx: part(2), fr: z[2] }),
+      ...(d[30] && { hv: d[30][0], quest: d[30][1], qseen: d[30][2], chatP: d[30][3], giftP: d[30][4] }),
+      ...(d[29] && { chest: { dust: d[29][0], coins: d[29][1], n: d[29][2] } }),
       v: d[0],
       started: true,
       dust: d[1],
@@ -1067,7 +1317,8 @@ function sparkle(x, y, z, c, n, pow = 1) {
 
 const pop = (x, y, z, t, c = '#ffe9ae', k = 1) => pops.push({ x, y, z, t, c, k, a: 0 });
 
-function tend(p, quiet) {
+function tend(p, quiet, helper) {
+  // helper is true when a Pebble-Beetle does it: the dust goes to the Harvest Chest
   // plant or harvest one bed
   if (!p.s) {
     const c = seedFor(p.z);
@@ -1084,6 +1335,7 @@ function tend(p, quiet) {
     sfx.plant(S.plots.indexOf(p));
     hop = 1;
     ev('plant', c);
+    S.sc.plant++;
     if (c > 2) ev('rare', c);
     save(true);
     return true;
@@ -1093,40 +1345,52 @@ function tend(p, quiet) {
     if (!quiet) say(c.n + ' is still growing: ' + Math.ceil(c.time - p.t) + 's left.');
     return false;
   }
-  combo = comboT > 0 ? combo + 1 : 1;
-  comboT = 3.5;
+  if (!helper) {
+    combo = comboT > 0 ? combo + 1 : 1;
+    comboT = 3.5;
+  }
   const full = c.moon !== undefined && phase() === 3,
     n = (c.give + (S.up[1] ? 2 : 0) + (S.up[2] ? 6 : 0)) * (full ? 2 : 1);
   const mix = c.mix,
     coins = c.coins || 0,
     got = p.c;
   const J = S.jr;
-  earn(n);
+  if (helper) {
+    S.chest.dust += n;
+    S.chest.coins += coins;
+    S.chest.n++;
+  } else {
+    earn(n);
+    S.coins += coins;
+  }
   if (!known(got)) J.nw[0]++;
   J.h[got]++;
+  S.basket[got]++;
   J.combo = Math.max(J.combo, combo);
   if (full) J.full++;
-  S.coins += coins;
   p.s = 0;
   p.t = 0;
   if (mix) {
     p.c = p.z;
     pop(p.x, 86, p.y, '+' + coins + ' Moon Coins', '#d9e4ff', 0.85);
-    sfx.chime();
+    if (!helper) sfx.chime();
   }
   sparkle(p.x, 26, p.y, c.col, full ? 46 : 22, full ? 1.5 : 1);
   if (full) sparkle(p.x, 30, p.y, '#fff3c4', 30, 1.8);
   pop(p.x, 52, p.y, '+' + n + ' Dust', full ? '#fff6d2' : '#ffe08a', full ? 1.35 : 1);
   if (full) pop(p.x, 86, p.y, 'Full Moon burst!', '#d9e4ff', 0.8);
-  if (combo > 2) pop(p.x + 34, 30, p.y, 'x' + combo, '#ffb7cf', 0.85);
+  if (combo > 2 && !helper) pop(p.x + 34, 30, p.y, 'x' + combo, '#ffb7cf', 0.85);
   for (let i = 0; i < 3; i++) pops.push({ x: p.x + rnd(-24, 24), y: 34, z: p.y, heart: 1, a: -i * 0.08 });
-  sfx.harvest(combo - 1);
-  if (full) sfx.chime();
-  hop = 1;
+  storyHarvest(p, c);
+  if (!helper) {
+    sfx.harvest(combo - 1);
+    if (full) sfx.chime();
+    hop = 1;
+  } else if (Math.hypot(p.x - S.x, p.y - S.y) < 420) sfx.harvest(0);
   for (const k of mix || [got]) ev('harvest', k);
   if (full) ev('fullmoon', 0);
-  if (combo >= 5) ev('combo', 0, 5);
-  save();
+  if (combo >= 5 && !helper) ev('combo', 0, 5);
+  save(helper);
   return true;
 }
 
@@ -1141,9 +1405,14 @@ const partners = (p) =>
         .filter((o) => o.h >= 0)
     : [];
 
-const mixChance = (n) =>
+const mixChance = (n, p) =>
   n
-    ? Math.min(0.95, Math.min(0.8, 0.3 + 0.15 * (n - 1) + (phase() === 3 ? 0.2 : 0)) * (skyIs(3) ? 2 : 1))
+    ? Math.min(
+        0.95,
+        Math.min(0.8, 0.3 + 0.15 * (n - 1) + (phase() === 3 ? 0.2 : 0)) *
+          (skyIs(3) ? 2 : 1) *
+          (mothed.has(p) ? CRITTERS.mothHome.luck : 1),
+      )
     : 0; // 30%, more with extra partners and under a Full Moon
 
 let links = [],
@@ -1165,7 +1434,7 @@ function findLinks() {
 }
 
 function ripen(p, mates) {
-  if (!mates.length || Math.random() >= mixChance(mates.length)) return;
+  if (!mates.length || Math.random() >= mixChance(mates.length, p)) return;
   const h = pick(mates).h,
     c = CROPS[h],
     i = h - FIRST_HYB,
@@ -1195,15 +1464,16 @@ function ripen(p, mates) {
 }
 
 function plantAll() {
-  const z = zoneAt(S.x, S.y),
+  const z = openZone(S.x, S.y),
     e = S.plots
-      .filter((p) => p.z === z && !p.s)
+      .filter((p) => (p.w ? z === 1 : p.z === z) && !p.s && !fogged(p.x, p.y))
       .sort((a, b) => Math.hypot(a.x - S.x, a.y - S.y) - Math.hypot(b.x - S.x, b.y - S.y));
   if (!e.length) {
     say('Every bed in the ' + ZONES[z].n + ' is planted.');
     return;
   }
-  const have = S.seeds[z] + (S.sel > 2 ? S.seeds[S.sel] : 0);
+  const rare = S.sel > 2 ? S.seeds[S.sel] : 0,
+    have = S.seeds[z] + rare + (z === 1 && e.some((p) => p.w) ? S.seeds[0] : 0);
   if (!have) {
     say('No ' + CROPS[z].n + ' seeds. Hoots sells them.');
     sfx.no();
@@ -1215,18 +1485,29 @@ function plantAll() {
 
 function newTask() {
   const pool = taskPool();
-  const ok = pool.filter((q) => !S.q.some((o) => qKey(o) === qKey(q)) && !S.past.includes(qKey(q)));
-  return { ...pick(ok.length ? ok : pool), h: 0 };
+  const ok = pool.filter(
+    (q) => canDo(q) && !S.q.some((o) => qKey(o) === qKey(q)) && !S.past.includes(qKey(q)),
+  );
+  return { ...pick(ok.length ? ok : pool.filter(canDo)), h: 0 };
 }
+
+// tasks that need a hidden area or the closed stall wait until the story opens them
+const canDo = (q) =>
+  q.t === 'harvest' || q.t === 'visit'
+    ? q.a > 2 || zoneOpen(q.a)
+    : q.t === 'sell' || q.t === 'buy'
+      ? !!S.stall
+      : q.t !== 'up' || !UPS[q.a].shards || S.act > 2;
 
 function fillTasks() {
   if (!S.q.length && !S.done) {
     S.q = [
       { t: 'harvest', a: 0, n: 5, r: 15, h: 0 },
       S.up[0] ? newTask() : { t: 'up', a: 0, n: 1, r: 25, h: 0 },
-      { t: 'visit', a: 2, n: 1, r: 12, h: 0 },
+      { t: 'plant', n: 8, r: 12, h: 0 },
     ];
   }
+  S.q = S.q.filter((q) => q.h >= q.n || canDo(q));
   while (S.q.length < 3) S.q.push(newTask());
 }
 
@@ -1246,6 +1527,8 @@ function claim(i) {
   const q = S.q[i];
   if (!q || q.h < q.n) return;
   earn(q.r);
+  const friend = taskFriend(q),
+    extra = befriend(friend, LOVE_TASK);
   S.done++;
   S.past = [...S.past, qKey(q)].slice(-5);
   S.q.splice(i, 1);
@@ -1262,7 +1545,7 @@ function claim(i) {
       sparkle(o.x, 40, o.y, '#ffe9ae', 50, 1.4);
     } else S.store[d[0]] = 1;
     say('+' + q.r + ' Glow Dust. New decoration: ' + d[1] + (fits ? '!' : ', ready to place in Build Mode!'));
-  } else say('+' + q.r + ' Glow Dust. Lovely work!');
+  } else say('+' + q.r + ' Glow Dust. ' + CAST[FRIENDS[friend]].n + ' is grateful!' + extra);
   pop(S.x, 90, S.y, '+' + q.r + ' Dust');
   save();
 }
@@ -1270,7 +1553,7 @@ function claim(i) {
 /* ===== Your layout: puts every saved object into the world, and works out what is in the way ===== */
 const nodes = new Map(),
   lamps = [],
-  kindOf = (o) => o.k || 'bed',
+  kindOf = (o) => o.k || (o.w ? 'pond' : 'bed'),
   things = () => [...S.objs, ...S.plots];
 
 let solids = [],
@@ -1312,7 +1595,7 @@ function settleNode(o) {
     lowPoly = false;
     n.still = !idle[k];
     n.wide = 130;
-    if (k === 'bed') {
+    if (k === 'bed' || k === 'pond') {
       n.crop = new Node();
       n.crop.wide = 110;
       n.key = '';
@@ -1326,7 +1609,7 @@ function settleNode(o) {
   const s = o.sc || 1;
   n.s = [s, s, s];
   n.cache = null;
-  if (n.crop) n.crop.p = [o.x, 5, o.y];
+  if (n.crop) n.crop.p = [o.x, o.w ? 9 : 5, o.y];
 }
 
 function dropNode(o) {
@@ -1343,7 +1626,7 @@ function relight() {
   lamps.length = 0;
   for (const o of S.objs) {
     const g = GLOWS[o.k];
-    if (g) {
+    if (g && (o.k !== 'stall' || S.stall)) {
       const p = at(o, g[0], g[2]);
       lamps.push([p.x, g[1], p.y, g[3], g[4], o.k === 'board' ? 0.7 : 0.9]);
     }
@@ -1374,12 +1657,15 @@ function refresh() {
   }
   for (const n of NATURE) solids.push({ x: n.x, y: n.y, a: n.a, w: n.w * 0.9, d: n.d * 0.88, R: n.R });
   nav = null;
+  syncCritters();
 }
 
 function syncLayout() {
   applyLook();
   for (const o of [...nodes.keys()]) dropNode(o);
   for (const o of things()) settleNode(o);
+  syncStory();
+  clearOfMist();
   refresh();
 }
 
@@ -1400,6 +1686,7 @@ function whyNot(o) {
   ])
     if (edgeD(b.x + c * u * b.w + s * v * b.d, b.y - s * u * b.w + c * v * b.d) > 0.955)
       return 'Too close to the forest edge';
+  if (fogged(b.x + Math.abs(c) * b.w + Math.abs(s) * b.d, b.y)) return 'The mist is too thick here';
   const [u, v] = local(b, S.x, S.y);
   if (Math.hypot(Math.max(0, Math.abs(u) - b.w), Math.max(0, Math.abs(v) - b.d)) < 15)
     return 'Luna is standing here';
@@ -1444,6 +1731,15 @@ function pushOut(p) {
       p.y = b.y - s * U + c * V;
     }
   }
+  for (const z of [1, 2])
+    if (!zoneOpen(z) && p.x > fogX(z, p.y) - FOGPAD) {
+      p.x = fogX(z, p.y) - FOGPAD;
+      if (mistT <= 0 && p === S) {
+        mistT = 9;
+        tip = 'The mist is too thick. Look for the Waylight on the path.';
+        tipT = 4;
+      }
+    }
   for (let i = 0; i < 8 && edgeD(p.x, p.y) > 0.965; i++) {
     p.x += (WX - p.x) * 0.006;
     p.y += (WY - p.y) * 0.006;
@@ -1469,6 +1765,11 @@ function buildNav() {
     }
   }
   nav = rim.slice();
+  if (!zoneOpen(1) || !zoneOpen(2))
+    for (let i = 0; i < nav.length; i++) {
+      const m = midOf(i);
+      if (fogged(m.x + 6, m.y)) nav[i] = 1;
+    }
   for (const b of solids) {
     const R = b.R + PAD + CS;
     for (let y = b.y - R; y <= b.y + R; y += CS)
@@ -1723,6 +2024,8 @@ function drawSky(cm, dt, title) {
   for (let k = 1; k < 4; k++) wx[k] += ((!title && S.sky.k === k ? 1 : 0) - wx[k]) * Math.min(1, dt * 1.1);
   const g = Math.max(0.35, set.glow);
   syncFrags();
+  drawFog(cm, dt);
+  fogN = sprN;
   if (wx[2] > 0.02)
     for (let i = 0; i < 26; i++) {
       const W2 = cm.hx * 3.2 + 300,
@@ -1759,6 +2062,7 @@ function drawSky(cm, dt, title) {
         );
       }
   veilN = sprN;
+  drawCritters(cm);
   const tail = (x, y, z, dx, dy, dz, n, s, a) => {
     for (let i = 0; i < n; i++) {
       const k = 1 - i / n;
@@ -1885,6 +2189,20 @@ for (const s of [-1, 1])
 
 shine(trimG[3], '#b79cff', 210, 0.2, 0, 120, 30);
 
+// Pip's present: small glowing wings
+const lunaWings = G(luna.body, 0, 30, -17);
+
+for (const w of [-1, 1]) {
+  P(lunaWings, Ball, '#fff0b8', w * 13, 7, 0, 12, 8, 1.6, { e: 0.55, o: 0.6, rot: [0, w * 0.35, w * 0.5] });
+  P(lunaWings, Ball, '#d9ffe6', w * 10, -5, 0, 8, 5.6, 1.4, {
+    e: 0.55,
+    o: 0.6,
+    rot: [0, w * 0.35, -w * 0.4],
+  });
+}
+shine(lunaWings, '#ffe59a', 70, 0.4, 0, 2, -6);
+lunaWings.on = false;
+
 const cape = G(luna.body);
 
 const capeA = P(cape, Cone, '#c4603f', 0, 31.5, -0.5, 24, 14.5, 21, { r: 4 }),
@@ -1915,6 +2233,7 @@ function applyLook() {
     if (n) n.on = LOOKS.roof.o[i] === r;
   });
   [...c.leaf, c.bag].forEach((h, i) => LP[i].forEach((q) => (q.c = C(h))));
+  lunaWings.on = !!c.wings;
   cape.on = !!c.cape;
   if (c.cape) {
     capeA.g.c = C(c.cape[0]);
@@ -2228,9 +2547,27 @@ function portrait(cv2, who, mood, talk) {
 let talkS = null,
   flyTip = 0;
 
+const canUp = (i) => S.dust >= UPS[i].cost && S.shards >= (UPS[i].shards || 0);
+
 function hello(who) {
+  {
+    // a new part of their own story comes first
+    const i = FRIENDS.indexOf(who),
+      st = questStep(i);
+    if (st && S.qseen[i] <= S.quest[i]) {
+      S.qseen[i] = S.quest[i] + 1;
+      return [who === 'cat' ? 'proud' : 'wow', st.ask];
+    }
+  }
   const ph = phase(),
     r = CROPS[rareNow()];
+  if (who === 'owl' && !S.stall)
+    return [
+      'sleepy',
+      'The dark took my lantern, so the stall is closed. ' +
+        STALL_COST +
+        ' Glow Dust would light it again. Hoo. Please.',
+    ];
   if (who === 'owl')
     return [
       ['sleepy', 'wink', 'proud', 'wow'][ph],
@@ -2241,19 +2578,24 @@ function hello(who) {
       ? ['happy', 'Purrfect. The cottage is finished. Now I nap professionally.']
       : [
           'wink',
-          S.dust >= UPS[S.up.indexOf(0)].cost
+          canUp(S.up.indexOf(0))
             ? 'You have enough dust for the ' + UPS[S.up.indexOf(0)].n + '. Shall we build?'
             : 'Next up: the ' +
               UPS[S.up.indexOf(0)].n +
               '. Bring me ' +
               UPS[S.up.indexOf(0)].cost +
-              ' Glow Dust.',
+              ' Glow Dust' +
+              (UPS[S.up.indexOf(0)].shards
+                ? ' and ' + UPS[S.up.indexOf(0)].shards + ' Moonshards from the Cavern.'
+                : '.'),
         ];
   // Pip gathers every hint that is true right now and gives the next one each time you visit
   const tips = [],
     up = S.up.indexOf(0),
     task = S.q.find((q) => q.h >= q.n),
     moonPlant = S.plots.filter((p) => p.s && CROPS[p.c].moon !== undefined);
+  const st = storyNow();
+  if (st) tips.push(['wink', st.t + '. ' + st.h]);
   if (ph === 3)
     tips.push(
       moonPlant.some(ripe)
@@ -2266,7 +2608,7 @@ function hello(who) {
     );
   if (task)
     tips.push(['proud', 'You finished a task: ' + qText(task) + '. Collect your reward at the task board!']);
-  if (up >= 0 && S.dust >= UPS[up].cost)
+  if (up >= 0 && canUp(up))
     tips.push(['wink', 'You have enough dust for the ' + UPS[up].n + '. Nimbus can build it right now!']);
   if (S.sky.k) tips.push(['wow', SKIES[S.sky.k].n + '! ' + SKIES[S.sky.k].d]);
   if (S.plots.some(ripe)) tips.push(['wow', 'Something is glowing! A plant is ready to harvest.']);
@@ -2289,6 +2631,8 @@ function hello(who) {
       'wink',
       'Psst. Put a soil bed on each side of the line between the meadow and the marsh, close together, and plant both.',
     ]);
+  if (tableAt() && RECIPES.some(canCraft) && !RECIPES.some((r) => S.inv[r.k]))
+    tips.push(['wink', 'You have enough in your basket to craft something at the alchemy table.']);
   if (S.lan < 40) tips.push(['sleepy', 'Your lantern is getting low. Come stand by a glowing plant.']);
   if (!S.seeds.some((n) => n) && !S.plots.some((p) => p.s))
     tips.push(['happy', 'You are out of seeds. Hoots can help with that!']);
@@ -2322,8 +2666,15 @@ function chat(who) {
   talkS.i = (talkS.i ?? ((Math.random() * L.length) | 0) - 1) + 1;
   [talkS.mood, talkS.line] = L[talkS.i % L.length];
   talkS.n = 0;
-  S.jr.chat[['owl', 'cat', 'fly'].indexOf(who)]++;
-  ev('talk', ['owl', 'cat', 'fly'].indexOf(who));
+  {
+    const i = FRIENDS.indexOf(who);
+    if (S.chatP[i] !== phaseNo()) {
+      S.chatP[i] = phaseNo();
+      talkS.line += befriend(i, LOVE_CHAT);
+    }
+  }
+  S.jr.chat[FRIENDS.indexOf(who)]++;
+  ev('talk', FRIENDS.indexOf(who));
   save(true);
 }
 
@@ -2366,6 +2717,8 @@ function panel(kind) {
   goal = null;
   queue = [];
   follow = sweep = false;
+  look3.drag = null;
+  look3.vx = look3.vy = 0;
   $('wrap').hidden = false;
   const b = $('shop');
   b.classList.toggle('wide', kind === 'journal');
@@ -2377,7 +2730,9 @@ function panel(kind) {
   x.setAttribute('aria-label', 'Close');
   x.onclick = close;
   b.append(x);
-  if (kind === 'tasks') {
+  if (storyPages[kind]) storyPanel(kind, b);
+  else if (kind === 'tasks') {
+    storyCard(b);
     b.append(
       el('h2', '', 'Nightly Tasks'),
       el('p', 'sub', 'Finish a task for Glow Dust. Each one you collect also unlocks a garden decoration.'),
@@ -2392,7 +2747,11 @@ function panel(kind) {
       t.append(
         el('b', '', qText(q)),
         bar,
-        el('span', '', q.h + ' of ' + q.n + ', reward ' + q.r + ' Glow Dust'),
+        el(
+          'span',
+          '',
+          q.h + ' of ' + q.n + ', reward ' + q.r + ' Glow Dust. For ' + CAST[FRIENDS[taskFriend(q)]].n,
+        ),
       );
       d.append(t);
       if (q.h >= q.n)
@@ -2418,6 +2777,7 @@ function panel(kind) {
             'All ' + DECOR.length + ' decorations are unlocked. Arrange them any way you like in Build Mode!',
           ),
     );
+    friendList(b);
     b.append(
       el('h2', 'hyb', 'Hybrids'),
       el(
@@ -2451,8 +2811,46 @@ function panel(kind) {
   } else if (kind === 'journal') journal(b);
   else {
     b.append(talkBox(kind));
+    giftRow(b, kind, again);
+    questCard(b, kind, again);
     const bar = el('div', 'bar2');
-    if (kind === 'owl') {
+    if (kind === 'owl' && !S.stall) {
+      const p = pill(
+        STALL_COST + ' dust',
+        () => {
+          S.dust -= STALL_COST;
+          S.stall = 1;
+          refresh();
+          sfx.big();
+          sparkle(OWL.x + 40, 90, OWL.y + 60, '#ffd27a', 70, 1.6);
+          talkS = null;
+          fillTasks();
+          save();
+          again();
+          talkS.mood = 'wow';
+          talkS.line = 'Hoo! Light on the awning! The stall is open, and you are my very first customer.';
+          talkS.n = 0;
+        },
+        'small gold',
+      );
+      p.disabled = S.dust < STALL_COST;
+      b.append(
+        el('p', 'sub', 'You have ' + S.dust + ' Glow Dust.'),
+        row('stall', 'Mend the stall', 'Opens the shop, so you can buy seeds and sell Glow Dust', p),
+      );
+      if (S.dust < STALL_COST && !S.seeds.some((n) => n) && !S.plots.some((p) => p.s && !fogged(p.x, p.y)))
+        bar.append(
+          pill(
+            'Take a free seed',
+            () => {
+              S.seeds[0]++;
+              save();
+              again();
+            },
+            'small gold',
+          ),
+        );
+    } else if (kind === 'owl') {
       const money = el('p', 'sub', 'You have ' + S.dust + ' Glow Dust and ' + S.coins + ' Moon Coins.');
       b.append(money);
       const buy = (i, n) => {
@@ -2466,7 +2864,8 @@ function panel(kind) {
       };
       const line = (i) => {
         const c = CROPS[i],
-          max = i > 2 ? S.stock : 99,
+          shut = i < 3 && !zoneOpen(i),
+          max = shut ? 0 : i > 2 ? S.stock : 99,
           one = pill(c.cost + ' coins', () => buy(i, 1), 'small'),
           five = pill('5 for ' + c.cost * 5, () => buy(i, 5), 'small');
         one.disabled = S.coins < c.cost || max < 1;
@@ -2476,14 +2875,16 @@ function panel(kind) {
         return row(
           'crop' + i,
           c.n + (i > 2 ? ' (rare)' : ''),
-          c.give +
-            ' dust, ' +
-            c.time +
-            's' +
-            (i > 2 ? ', grows anywhere, ' + S.stock + ' left' : ', ' + ['Meadow', 'Marsh', 'Cavern'][i]) +
-            '. You have ' +
-            S.seeds[i] +
-            '.',
+          shut
+            ? 'Grows beyond the mist. Clear the way to the ' + ['', 'Marsh', 'Cavern'][i] + ' first.'
+            : c.give +
+                ' dust, ' +
+                c.time +
+                's' +
+                (i > 2 ? ', grows anywhere, ' + S.stock + ' left' : ', ' + ['Meadow', 'Marsh', 'Cavern'][i]) +
+                '. You have ' +
+                S.seeds[i] +
+                '.',
           one,
           five,
         );
@@ -2517,7 +2918,7 @@ function panel(kind) {
       s5.disabled = S.dust < 5;
       sa.disabled = !S.dust;
       bar.append(s5, sa);
-      if (S.coins + S.dust < 2 && !S.seeds.some((n) => n) && !S.plots.some((p) => p.s))
+      if (S.coins + S.dust < 2 && !S.seeds.some((n) => n) && !S.plots.some((p) => p.s && !fogged(p.x, p.y)))
         bar.append(
           pill(
             'Take a free seed',
@@ -2536,9 +2937,10 @@ function panel(kind) {
       b.append(el('p', 'sub', 'You have ' + S.dust + ' Glow Dust.'));
       UPS.forEach((u, i) => {
         const p = pill(
-          S.up[i] ? 'Built' : u.cost + ' dust',
+          S.up[i] ? 'Built' : u.cost + ' dust' + (u.shards ? ', ' + u.shards + ' shards' : ''),
           () => {
             S.dust -= u.cost;
+            S.shards -= u.shards || 0;
             S.up[i] = 1;
             refresh();
             sfx.big();
@@ -2561,8 +2963,10 @@ function panel(kind) {
           },
           'small',
         );
-        p.disabled = !!S.up[i] || S.dust < u.cost;
-        b.append(row(u.k, u.n, u.d, p));
+        p.disabled = !!S.up[i] || !canUp(i);
+        b.append(
+          row(u.k, u.n, u.d + (u.shards && !S.up[i] ? '. You have ' + S.shards + ' Moonshards' : ''), p),
+        );
       });
     }
     bar.append(
@@ -2572,7 +2976,7 @@ function panel(kind) {
           chat(kind);
           again();
         },
-        'small',
+        'small' + (S.chatP[FRIENDS.indexOf(kind)] !== phaseNo() ? ' gold' : ''),
       ),
       pill('Goodbye', close, 'small'),
     );
@@ -2617,6 +3021,1462 @@ function toggleMute() {
 }
 
 showMute();
+
+const storyNow = () => STORY[S.act - 1].steps[S.storyStep],
+  stepDone = (s) => (s.d ? s.d() : (([a, b]) => a >= b)(s.p())),
+  storyText = () => {
+    const s = storyNow();
+    if (!s) return 'The Great Lantern is lit';
+    const [a, b] = s.p();
+    return s.t + (b > 1 ? ' ' + Math.min(a, b) + '/' + b : '');
+  };
+
+const beaconAt = () => S.objs.find((o) => o.k === 'beacon') || { x: 0, y: 0, r: 0 },
+  beaconDoor = () => at(beaconAt(), 0, 66),
+  essDone = () => essShort() <= S.inv.moonessence;
+
+// where the arrow for the current step points: [name, x, y]
+function storySpot() {
+  const s = storyNow();
+  if (!s || !s.at) return null;
+  if (s.at === 'owl') return ['Hoots’ stall', OWL.x, OWL.y];
+  if (s.at === 'cat') return ['Nimbus', HOME.x, HOME.y];
+  if (s.at === 'gate1') return ['Waylight', WAY[1].x, WAY[1].y];
+  if (s.at === 'gate2') return ['Waylight', WAY[2].x, WAY[2].y];
+  if (s.at === 'pondsite') return ['Pond', 1015, 350];
+  if (s.at === 'beacon') return ['Great Lantern', beaconAt().x, beaconAt().y];
+  const near = SHARDS.filter((_, i) => shardUp(i)).sort(
+    (a, b) => Math.hypot(a.x - S.x, a.y - S.y) - Math.hypot(b.x - S.x, b.y - S.y),
+  )[0];
+  return near ? ['Moonshard', near.x, near.y] : null;
+}
+
+// places Luna can use that belong to the story: [kind, door, number]
+function storySites() {
+  const l = [['beacon', beaconDoor()]],
+    t = tableAt();
+  if (t) l.push(['alchemy', at(t, 0, 44)]);
+  if (chestAt()) l.push(['chest', at(chestAt(), 0, 32)]);
+  FRIENDS.forEach((w, i) => {
+    const q = questSpot(i);
+    if (q) l.push(['quest', { x: q.x, y: q.y + 14 }, i]);
+  });
+  if (!zoneOpen(1)) l.push(['gate', WAY[1].d, 1]);
+  else if (!zoneOpen(2)) l.push(['gate', WAY[2].d, 2]);
+  if (!S.pond && zoneOpen(1) && S.act > 1) l.push(['pondsite', { x: 1015, y: 408 }]);
+  return l;
+}
+
+let storyT = 0,
+  gateZ = 1,
+  mistT = 0;
+
+function storyTick(dt) {
+  for (let i = 0; i < S.sh.length; i++) if (S.sh[i] > 0) S.sh[i] = Math.max(0, S.sh[i] - dt);
+  mistT -= dt;
+  if (open || (storyT -= dt) > 0) return;
+  storyT = 0.6;
+  if (S.shown < S.act) {
+    S.shown = S.act;
+    save(true);
+    panel('act');
+    return;
+  }
+  const s = storyNow();
+  if (!s || !stepDone(s)) return;
+  S.storyStep++;
+  if (S.act === 4 && !storyNow()) {
+    save(true);
+    return;
+  }
+  pop(S.x, 112, S.y, 'Story step done!', '#ffe7a8', 1);
+  sfx.chime();
+  if (S.storyStep >= STORY[S.act - 1].steps.length && S.act < 4) {
+    const a = STORY[S.act - 1];
+    earn(a.gift);
+    S.act++;
+    S.storyStep = 0;
+    syncStory();
+    const b = beaconAt();
+    sparkle(b.x, 60, b.y, '#ffe08a', 70, 1.8);
+    sfx.big();
+    say(a.n + ' is complete! +' + a.gift + ' Glow Dust. The Great Lantern glows a little brighter.');
+    msgT = 5;
+    storyT = 3.2;
+  } else {
+    say('Next: ' + storyText() + '.');
+    msgT = 4;
+  }
+  save(true);
+}
+
+// --- models that show how far the story has come ---
+const wayN = [null, mk.waylight(), mk.waylight()],
+  shardN = SHARDS.map((p, i) => {
+    const n = mk.moonshard();
+    n.p = [p.x, 0, p.y];
+    n.r[1] = i;
+    return n;
+  });
+
+for (const z of [1, 2]) wayN[z].p = [WAY[z].x, 0, WAY[z].y];
+
+world.push(wayN[1], wayN[2], ...shardN);
+
+function syncStory() {
+  for (const z of [1, 2]) {
+    wayN[z].lit.on = zoneOpen(z);
+    wayN[z].cold.on = !zoneOpen(z);
+  }
+  const n = nodes.get(beaconAt());
+  if (!n) return;
+  const any = S.beacon.some((b) => b);
+  n.ruin.on = !any;
+  n.frame.on = !!S.beacon[0];
+  n.heart.on = !!S.beacon[1];
+  n.flame.on = !!S.beacon[2];
+  n.gems.forEach((q, i) => (q.g.e = S.act > i + 1 ? 1.1 : 0.05));
+}
+
+// if Luna wakes up inside the mist, bring her home
+function clearOfMist() {
+  if (fogged(S.x, S.y)) {
+    S.x = HOME.door.x;
+    S.y = HOME.door.y + 18;
+  }
+  S.frags = S.frags.filter((f) => !fogged(f.x, f.y));
+}
+
+function openGate(z) {
+  const c = GATES[z];
+  if (zoneOpen(z) || S.act <= z || S.dust < c.dust || S.seeds[c.seeds[0]] < c.seeds[1]) return;
+  S.dust -= c.dust;
+  S.seeds[c.seeds[0]] -= c.seeds[1];
+  S.unlockedZones[ZKEY[z]] = true;
+  S.seeds[z] += 3;
+  for (const p of S.plots) if (!p.w && !p.s) p.z = p.c = openZone(p.x, p.y);
+  close();
+  syncStory();
+  refresh();
+  const w = WAY[z];
+  sparkle(w.x, 54, w.y, '#ffd98a', 70, 2);
+  for (let i = -4; i < 5; i++) sparkle(fogX(z, 430 + i * 60), 40, 430 + i * 60, '#dfe6ff', 12, 1.6);
+  sfx.hybrid();
+  say('The mist lifts! The ' + ZONES[z].n + ' is open. You found 3 ' + CROPS[z].n + ' seeds.');
+  msgT = 6;
+  save();
+}
+
+function setPonds() {
+  if (S.pond || S.dust < POND_COST) return;
+  S.dust -= POND_COST;
+  S.pond = 1;
+  addPonds(S);
+  for (const p of S.plots) if (p.w) settleNode(p);
+  close();
+  refresh();
+  for (const p of POND) sparkle(p.x, 14, p.y, '#9dffd9', 14, 0.9);
+  sfx.big();
+  say('Eight pond beds are floating! Each pond grows Moonflowers on the left and Glowcaps on the right.');
+  msgT = 6;
+  save();
+}
+
+function takeShard(i) {
+  if (!shardUp(i)) return;
+  const p = SHARDS[i],
+    n = Math.random() < 0.3 ? 2 : 1;
+  S.sh[i] = SHARD_T;
+  S.shards += n;
+  S.shardAll += n;
+  hop = 1;
+  sparkle(p.x, 18, p.y, '#d6e4ff', 34, 1.3);
+  pop(p.x, 48, p.y, '+' + n + (n > 1 ? ' Moonshards' : ' Moonshard'), '#d6e4ff', 1);
+  sfx.harvest(4 + n);
+  say('You have ' + S.shards + (S.shards > 1 ? ' Moonshards.' : ' Moonshard.') + ' This one will grow back.');
+  save();
+}
+
+// called for every harvest: pond plants, blooms and Full Moon essence
+function storyHarvest(p, c) {
+  if (p.w) S.sc.pond++;
+  if (S.act < 4 || S.fest) return;
+  if (c.mix) {
+    S.bloom++;
+    pop(p.x, 120, p.y, '+1 hybrid bloom', '#ffc3dd', 0.85);
+  }
+  if (phase() === 3) {
+    const z = p.w ? 1 : openZone(p.x, p.y);
+    S.ess[z]++;
+    pop(p.x + 10, 104, p.y, '+1 ' + ['Meadow', 'Marsh', 'Cavern'][z] + ' essence', '#d9e4ff', 0.85);
+  }
+}
+
+function buildBeacon(i) {
+  const c = BEACON[i];
+  if (S.act < 4 || S.beacon[i]) return;
+  if (S.dust < (c.dust || 0) || S.shards < (c.shards || 0) || S.bloom < (c.bloom || 0)) return;
+  if (c.ess && !essDone()) return;
+  S.dust -= c.dust || 0;
+  S.shards -= c.shards || 0;
+  S.bloom -= c.bloom || 0;
+  if (c.ess) {
+    S.inv.moonessence -= essShort();
+    S.ess = S.ess.map((n) => Math.max(0, n - c.ess));
+  }
+  S.beacon[i] = 1;
+  syncStory();
+  const b = beaconAt();
+  sparkle(b.x, 80, b.y + 20, ['#d6e4ff', '#ffb0d2', '#ffe08a'][i], 80, 2);
+  sfx.big();
+  save();
+}
+
+// --- story pages: acts, Waylights, the pond and the Beacon ---
+const need = (k, name, have, want) => {
+  const r = row(k, name, Math.min(have, want) + ' of ' + want);
+  if (have >= want) r.classList.add('have');
+  return r;
+};
+
+// the story part of the task board
+function storyCard(b) {
+  const a = STORY[S.act - 1],
+    s = storyNow(),
+    d = el('div', 'story');
+  d.append(el('small', '', 'Story: act ' + S.act + ' of 4'), el('h2', '', a.n));
+  if (s) {
+    const [n, m] = s.p(),
+      bar = el('div', 'bar'),
+      f = el('i');
+    f.style.width = Math.min(1, n / m) * 100 + '%';
+    bar.append(f);
+    d.append(el('b', '', storyText()), bar, el('p', '', s.h));
+  } else d.append(el('p', '', 'The Great Lantern is lit. Visit it any time to hold the festival again.'));
+  const l = el('ol', 'steps');
+  a.steps.forEach((q, i) => {
+    const e = el('li', i < S.storyStep ? 'ok' : i === S.storyStep ? 'now' : '', q.t);
+    if (i < S.storyStep) e.setAttribute('aria-label', q.t + ', done');
+    l.append(e);
+  });
+  d.append(l);
+  b.append(d);
+}
+
+const storyPages = {
+  alchemy: craftPage,
+  chest: chestPage,
+  act(b) {
+    const a = STORY[S.act - 1];
+    talkS = { who: a.who, mood: 'happy', line: a.line, n: 0, at: 0 };
+    b.append(el('p', 'actn', 'Act ' + S.act), el('h2', 'actt', a.n), talkBox(a.who));
+    const bar = el('div', 'bar2');
+    bar.append(pill('Let’s go', close, 'small gold'));
+    b.append(el('p', 'sub', 'First: ' + (storyNow() || a.steps[0]).t + '.'), bar);
+  },
+  gate(b) {
+    const c = GATES[gateZ],
+      ready = S.act > gateZ,
+      [k, n] = c.seeds,
+      bar = el('div', 'bar2');
+    b.append(el('h2', 'jh', c.n));
+    if (ready) {
+      b.append(
+        el('p', 'sub', c.d),
+        need('dust', 'Glow Dust', S.dust, c.dust),
+        need('crop' + k, CROPS[k].n + ' seeds', S.seeds[k], n),
+      );
+      const p = pill('Clear the mist', () => openGate(gateZ), 'small gold');
+      p.disabled = S.dust < c.dust || S.seeds[k] < n;
+      bar.append(p);
+    } else
+      b.append(
+        el(
+          'p',
+          'sub',
+          'The Waylight is cold, and the mist is too thick to pass. Finish Act ' +
+            gateZ +
+            ' first: ' +
+            STORY[gateZ - 1].n +
+            '.',
+        ),
+      );
+    bar.append(pill(ready ? 'Not yet' : 'Goodbye', close, 'small'));
+    b.append(bar);
+  },
+  pondsite(b) {
+    const bar = el('div', 'bar2'),
+      p = pill('Set out the beds', setPonds, 'small gold');
+    p.disabled = S.dust < POND_COST;
+    bar.append(p, pill('Not yet', close, 'small'));
+    b.append(
+      el('h2', 'jh', 'Pond beds'),
+      el(
+        'p',
+        'sub',
+        'Eight floating beds for the ponds of the Marsh. Plants grow 30% faster on the water, and each pond pairs a Moonflower bed with a Glowcap bed.',
+      ),
+      need('dust', 'Glow Dust', S.dust, POND_COST),
+      bar,
+    );
+  },
+  beacon(b) {
+    const bar = el('div', 'bar2');
+    b.append(el('h2', 'jh', S.act > 3 ? 'The Grand Beacon' : 'The Great Lantern'));
+    if (S.act < 4)
+      b.append(
+        el(
+          'p',
+          'sub',
+          'It once lit the whole valley. Each act of the story wakes one of its three gems. ' +
+            (S.act - 1) +
+            ' of 3 are glowing.',
+        ),
+      );
+    else if (S.fest) {
+      b.append(el('p', 'sub', 'Its light reaches every corner of the valley.'));
+      bar.append(pill('Hold the festival again', () => festival(true), 'small gold'));
+    } else {
+      b.append(el('p', 'sub', 'Finish all three parts, in any order, and then light it together.'));
+      BEACON.forEach((c, i) => {
+        const d = el('div', 'part' + (S.beacon[i] ? ' ok' : ''));
+        d.append(el('b', '', c.n + (S.beacon[i] ? ': finished' : '')), el('p', '', c.d));
+        if (!S.beacon[i]) {
+          if (c.dust) d.append(need('dust', 'Glow Dust', S.dust, c.dust));
+          if (c.shards) d.append(need('moonshard', 'Moonshards', S.shards, c.shards));
+          if (c.bloom) d.append(need('crop7', 'Hybrid blooms', S.bloom, c.bloom));
+          if (c.ess) {
+            ['Meadow', 'Marsh', 'Cavern'].forEach((n, z) =>
+              d.append(need('essence' + z, n + ' essence', S.ess[z], c.ess)),
+            );
+            d.append(
+              row(
+                'moonessence',
+                'Moon Essence',
+                S.inv.moonessence + ' ready. Each one from your alchemy table fills any gap above.',
+              ),
+            );
+          }
+          const p = pill(
+            'Add ' + c.n.toLowerCase(),
+            () => {
+              buildBeacon(i);
+              panel('beacon');
+            },
+            'small',
+          );
+          p.disabled = !(
+            S.dust >= (c.dust || 0) &&
+            S.shards >= (c.shards || 0) &&
+            S.bloom >= (c.bloom || 0) &&
+            (!c.ess || essDone())
+          );
+          d.append(p);
+        }
+        b.append(d);
+      });
+      if (S.beacon.every((q) => q))
+        bar.append(pill('Light the Grand Beacon', () => festival(), 'small gold'));
+    }
+    bar.append(pill('Goodbye', close, 'small'));
+    b.append(bar);
+  },
+};
+
+function storyPanel(kind, b) {
+  storyPages[kind](b);
+}
+
+// --- the Starlight Festival: a short scene with everyone at the Beacon ---
+let fest = null;
+
+const festBox = el('div', 'fest'),
+  festText = el('p'),
+  festSkip = pill('Skip', () => endFest(), 'small');
+
+festBox.hidden = true;
+festText.setAttribute('aria-live', 'polite');
+festBox.append(festText, festSkip);
+document.body.append(festBox);
+
+function festival(again) {
+  close();
+  const b = beaconAt(),
+    first = !S.fest;
+  if (!again && first) {
+    S.fest = 1;
+    earn(STORY[3].gift);
+  }
+  goal = null;
+  queue = [];
+  keys = {};
+  follow = sweep = false;
+  S.x = b.x - 8;
+  S.y = b.y + 92;
+  face = 0;
+  trail = [];
+  fly.x = b.x + 60;
+  fly.y = b.y + 60;
+  fest = { t: 0, i: -1, first, l: [], b };
+  for (let i = 0; i < 42; i++) {
+    const n = mk.skylantern(i),
+      a = i * 2.399,
+      r = 90 + 62 * Math.sqrt(i);
+    fest.l.push({
+      n,
+      x: b.x + Math.cos(a) * r,
+      z: b.y + 40 + Math.sin(a) * r * 0.8,
+      t: 2 + ((i * 7) % 42) * 0.34,
+    });
+    n.on = false;
+    n.wide = 420;
+    world.push(n);
+  }
+  mode = 'fest';
+  $('hud').hidden = true;
+  festBox.hidden = false;
+  festText.textContent = '';
+  syncStory();
+  sparkle(b.x, 90, b.y + 10, '#ffe08a', 120, 2.6);
+  sfx.big();
+  sfx.hybrid();
+  save(true);
+}
+
+function endFest() {
+  if (!fest) return;
+  for (const q of fest.l) world.splice(world.indexOf(q.n), 1);
+  const first = fest.first;
+  fest = null;
+  mode = 'play';
+  festBox.hidden = true;
+  $('hud').hidden = false;
+  hudKey = '';
+  keys = {};
+  fingers.clear();
+  for (const o of S.objs) if (o.k === 'home' || o.k === 'stall') settleNode(o);
+  cat.r[1] = HOME.r * A8;
+  owl.r = [0, 0, 0];
+  pushOut(S);
+  if (first) {
+    say('The Great Lantern is lit! +' + STORY[3].gift + ' Glow Dust. Thank you for playing the story.');
+    msgT = 7;
+  }
+  save();
+}
+
+function festTick(dt) {
+  const f = fest;
+  f.t += dt;
+  const b = f.b;
+  // Hoots and Nimbus come down to watch
+  owl.p = [b.x - 72, Math.abs(Math.sin(f.t * 2.4)) * 5, b.y + 62];
+  cat.p = [b.x + 84, 0, b.y + 68];
+  cat.r[1] = -0.25;
+  fly.x += (b.x + Math.cos(f.t * 0.9) * 92 - fly.x) * Math.min(1, dt * 3);
+  fly.y += (b.y + 66 + Math.sin(f.t * 0.9) * 26 - fly.y) * Math.min(1, dt * 3);
+  if (f.t % 2.4 < dt) hop = 1;
+  hop = Math.max(0, hop - dt * 2.6);
+  for (const q of f.l) {
+    const a = f.t - q.t;
+    q.n.on = a > 0 && a < 13;
+    if (!q.n.on) continue;
+    const k = Math.min(1, a * 0.9) * clamp((13 - a) / 2, 0, 1);
+    q.n.s = [k, k, k];
+    q.n.p = [q.x + Math.sin(a * 0.7 + q.x) * 18, 12 + a * 24 + a * a * 0.9, q.z + a * 5];
+    q.n.r = [0, a * 0.3, Math.sin(a * 1.2 + q.z) * 0.1];
+  }
+  if (Math.random() < dt * 1.4)
+    sparkle(
+      b.x + rnd(-260, 260),
+      rnd(120, 220),
+      b.y + rnd(-120, 120),
+      pick(['#ffe08a', '#ffb0d2', '#9dffd9', '#a9c8ff']),
+      34,
+      1.5,
+    );
+  while (f.i + 1 < FESTIVAL.length && f.t > FESTIVAL[f.i + 1][0]) {
+    f.i++;
+    const [, who, line] = FESTIVAL[f.i];
+    festText.innerHTML = '';
+    if (who) festText.append(el('b', '', CAST[who].n));
+    festText.append(line);
+    who ? sfx.talk(CAST[who].p) : sfx.big();
+  }
+  if (f.t > 29) endFest();
+}
+
+// --- drawing the mist: soft banks of light that drift, thickest at the wall ---
+const fogA = [0, 1, 1];
+
+function drawFog(cm, dt) {
+  const g = Math.max(0.35, set.glow),
+    C1 = [null, [0.4, 0.53, 0.66], [0.5, 0.45, 0.7]],
+    hx = cm.hx * 1.7 + 260,
+    y0 = cam.y - cm.hy * 2.5 - 160,
+    y1 = cam.y + cm.hy * 1.7 + 160;
+  for (const z of [1, 2]) fogA[z] += ((zoneOpen(z) ? 0 : 1) - fogA[z]) * Math.min(1, dt * 0.9);
+  const S1 = 74 * Math.max(1, cm.far * 0.8);
+  for (const z of [1, 2]) {
+    const k = fogA[z] * (z === 2 ? 1 - fogA[1] : 1);
+    if (k < 0.02) continue;
+    const c = C1[z],
+      away = (1 - fogA[z]) * 190;
+    // the wall
+    for (let r = 0; r < 3; r++)
+      for (let i = Math.floor(y0 / S1); i <= y1 / S1; i++) {
+        const y = (i + r / 3) * S1,
+          x = fogX(z, y) + 62 + r * 66 + away + Math.sin(T * 0.33 + i * 1.7 + r * 2) * 20;
+        if (Math.abs(x - cam.x) > hx) continue;
+        spr(
+          x,
+          30 + r * 16 + Math.sin(T * 0.5 + i * 2.1 + r) * 9,
+          y + Math.sin(T * 0.21 + i + r * 3) * 26,
+          215 + r * 60 + 26 * Math.sin(T * 0.4 + i * 1.3),
+          c[0],
+          c[1],
+          c[2],
+          (k * (0.4 + 0.08 * Math.sin(T * 0.6 + i * 2.7 + r))) / g,
+        );
+      }
+    // the hidden land behind it
+    const D = 210 * Math.max(1, cm.far * 0.9);
+    for (let i = Math.floor((cam.x - hx) / D); i <= (cam.x + hx) / D; i++)
+      for (let j = Math.floor(y0 / D); j <= y1 / D; j++) {
+        const x = (i + hz(i + 90, j + 90) * 0.7) * D + Math.sin(T * 0.17 + j) * 30,
+          y = (j + hz(j + 70, i + 50) * 0.7) * D;
+        if (x < fogX(z, y) + 190 || edgeD(x, y) > 1.15) continue;
+        spr(
+          x + away,
+          46,
+          y,
+          D * 2.35,
+          c[0],
+          c[1],
+          c[2],
+          (k * 0.62 * (0.85 + 0.15 * Math.sin(T * 0.4 + i + j * 2))) / g,
+        );
+      }
+  }
+}
+
+// light from the Beacon once it is lit, and at the festival
+function drawBeacon(L, glow) {
+  const b = beaconAt(),
+    lit = S.beacon[2] || S.fest;
+  L.push([
+    b.x,
+    lit ? 104 : 60,
+    b.y + 40,
+    lit ? (S.fest ? 420 : 280) : 120 + S.act * 26,
+    [1, 0.74, 0.4],
+    (lit ? 0.8 : 0.45) * (0.4 + 0.6 * glow),
+  ]);
+  for (const z of [1, 2])
+    if (zoneOpen(z)) L.push([WAY[z].x, 50, WAY[z].y + 14, 170, [1, 0.72, 0.4], 0.7 * glow]);
+  if (!S.fest) return;
+  const k = fest ? Math.min(1, fest.t / 2.5) : 0.4;
+  for (let i = 0; i < 12; i++)
+    spr(
+      b.x,
+      110 + i * 34,
+      b.y - i * 3,
+      (100 + i * 13) * (0.9 + 0.1 * Math.sin(T * 2 + i)),
+      1,
+      0.8,
+      0.45,
+      0.2 * k * (1 - i / 13),
+    );
+  // a few small lanterns always drift up from it
+  for (let i = 0; i < 5; i++) {
+    const a = (T * 0.045 + i / 5) % 1;
+    spr(
+      b.x + Math.sin(i * 2.4 + a * 3) * (40 + a * 60),
+      60 + a * 300,
+      b.y + Math.cos(i * 2.4) * 40,
+      24,
+      1,
+      0.7,
+      0.32,
+      1.1 * Math.sin(Math.PI * a),
+    );
+  }
+}
+
+/* ===== Spirit Critters: Dew-Frogs, Pebble-Beetles, Moth-Sprites and the Harvest Chest ===== */
+// A home is an ordinary object in S.objs, so its place and kind are saved with everything else.
+// The critter itself is only remembered while you play. It always starts at its own door.
+const crit = new Map();
+
+const homes = (k) => S.objs.filter((o) => (k ? o.k === k : CRITTERS[o.k])),
+  chestAt = () => S.objs.find((o) => o.k === 'chest'),
+  inReach = (o, p) => Math.hypot(p.x - o.x, p.y - o.y) <= KIND[o.k].rad,
+  bedsNear = (o) => S.plots.filter((p) => inReach(o, p) && !fogged(p.x, p.y)),
+  homeRoom = (k) => homes(k).length + (S.store[k] || 0) < MAXHOMES;
+
+// worked out again whenever anything moves: which beds are misted, and which have a moth nearby
+let misted = new Set(),
+  mothed = new Set();
+
+function syncCritters() {
+  misted = new Set(homes('frogHome').flatMap(bedsNear));
+  mothed = new Set(homes('mothHome').flatMap(bedsNear));
+  for (const [o, c] of crit)
+    if (!S.objs.includes(o)) {
+      world.splice(world.indexOf(c.n), 1);
+      crit.delete(o);
+    }
+  for (const o of homes()) {
+    const d = at(o, 0, 36);
+    let c = crit.get(o);
+    if (!c) {
+      c = {
+        n: mk[CRITTERS[o.k].what](),
+        x: d.x,
+        y: d.y,
+        f: 0,
+        t: rnd(0.5, 3),
+        hop: 0,
+        a: rnd(0, TAU),
+        hx: 0,
+        hy: 0,
+      };
+      crit.set(o, c);
+      world.push(c.n);
+    }
+    // the home has moved, so the critter comes along
+    if (c.hx !== o.x || c.hy !== o.y) {
+      Object.assign(c, { x: d.x, y: d.y, hx: o.x, hy: o.y, to: null, bed: null, load: 0 });
+    }
+  }
+}
+
+// the first beetle brings the Harvest Chest with it
+function addChest(g, o) {
+  if (g.objs.some((q) => q.k === 'chest')) return;
+  g.objs.push(freeSpot(g, 'chest', o.x + 85, o.y + 10, (q) => !wallAt(q.x + 40, q.y, g)));
+}
+
+const beetleBed = (o, c) => {
+  const taken = [...crit.values()].map((q) => q !== c && q.bed);
+  return bedsNear(o)
+    .filter((p) => p.s && p.t >= CROPS[p.c].time + CRITTERS.beetleHome.wait && !taken.includes(p))
+    .sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y))[0];
+};
+
+// moves every critter. work is false when time stands still, such as in Build Mode or a photo
+function critterTick(dt, work) {
+  for (const [o, c] of crit) {
+    c.hop = Math.max(0, c.hop - dt * 2.2);
+    c.t -= dt;
+    if (o.k === 'frogHome') {
+      if (c.t <= 0) {
+        c.t = rnd(2.6, 4.4);
+        const p = pick(bedsNear(o).filter((q) => q.s && !ripe(q)));
+        c.hop = 1;
+        if (p) {
+          c.want = Math.atan2(p.x - c.x, p.y - c.y);
+          c.puff = { p, t: 0 };
+        } else c.want = rnd(-0.9, 0.9);
+      }
+      if (c.puff && (c.puff.t += dt) > 2.4) c.puff = null;
+      turnTo(c, c.want || 0, dt * 6);
+    } else if (o.k === 'beetleHome') {
+      if (work && !c.bed && !c.load) {
+        c.bed = beetleBed(o, c);
+        if (c.bed) c.to = { x: c.bed.x, y: c.bed.y + 34 };
+      }
+      if (c.bed && (!S.plots.includes(c.bed) || !ripe(c.bed))) c.bed = c.to = null;
+      if (!c.to && c.t <= 0) {
+        const a = rnd(0, TAU),
+          r = rnd(30, KIND.beetleHome.rad * 0.55),
+          q = { x: o.x + Math.cos(a) * r, y: o.y + 20 + Math.sin(a) * r };
+        if (!fogged(q.x, q.y) && edgeD(q.x, q.y) < 0.95) c.to = q;
+        c.t = rnd(1.5, 4);
+      }
+      if (c.to) {
+        const dx = c.to.x - c.x,
+          dy = c.to.y - c.y,
+          d = Math.hypot(dx, dy),
+          v = (c.bed || c.load ? 78 : 34) * dt;
+        if (d <= v + 1) {
+          c.to = null;
+          c.t = rnd(1.5, 4);
+          if (c.bed && work) {
+            const got = S.chest.dust;
+            tend(c.bed, true, true);
+            c.load = S.chest.dust - got;
+            c.bed = null;
+            c.hop = 1;
+            // carry it home. The dust is already safe in the chest's count
+            const h = chestAt(),
+              b = h && Math.hypot(h.x - o.x, h.y - o.y) < 420 ? at(h, 0, 34) : at(o, 0, 36);
+            c.to = b;
+          } else if (c.load) {
+            c.load = 0;
+            c.hop = 1;
+            sparkle(c.x, 24, c.y - 10, '#ffe08a', 16, 0.8);
+          }
+        } else {
+          c.x += (dx / d) * v;
+          c.y += (dy / d) * v;
+          turnTo(c, Math.atan2(dx, dy), dt * 7);
+        }
+      }
+    } else {
+      // a moth drifts from plant to plant
+      if (c.t <= 0 || !c.to) {
+        c.t = rnd(2.4, 4.6);
+        const p = pick(bedsNear(o).filter((q) => q.s)) || pick(bedsNear(o)),
+          a = rnd(0, TAU);
+        c.to = p ? { x: p.x, y: p.y } : { x: o.x + Math.cos(a) * 60, y: o.y + 26 + Math.sin(a) * 36 };
+      }
+      const k = 1 - Math.pow(0.32, dt),
+        tx = c.to.x + Math.cos(T * 1.5 + c.a) * 30,
+        ty = c.to.y + Math.sin(T * 2.1 + c.a) * 20;
+      turnTo(c, clamp((tx - c.x) * 0.014, -0.9, 0.9), dt * 5);
+      c.x += (tx - c.x) * k;
+      c.y += (ty - c.y) * k;
+    }
+  }
+}
+
+function turnTo(c, a, k) {
+  const d = a - c.f;
+  c.f += Math.atan2(Math.sin(d), Math.cos(d)) * Math.min(1, k);
+}
+
+// puts the models where the critters are, with mist and moth dust
+function drawCritters(cm) {
+  const g = Math.max(0.35, set.glow);
+  for (const [o, c] of crit) {
+    const q = CRITTERS[o.k],
+      j = Math.sin(c.hop * Math.PI);
+    c.n.on = !fogged(o.x, o.y);
+    if (!c.n.on) continue;
+    idle[q.what](c.n, q.what === 'beetle' && !c.to ? 0 : T + c.a);
+    c.n.r[1] = c.f;
+    if (q.what === 'moth') {
+      c.n.p = [c.x, 48 + Math.sin(T * 2.3 + c.a) * 9 + j * 12, c.y];
+      for (let i = 0; i < 4; i++) {
+        const a = (T * 0.5 + i / 4 + c.a) % 1;
+        spr(
+          c.x + Math.sin(i * 2.4 + T) * 12,
+          44 - a * 34,
+          c.y + 4,
+          9,
+          0.86,
+          0.76,
+          1,
+          0.8 * Math.sin(Math.PI * a),
+        );
+      }
+    } else c.n.p = [c.x, j * (q.what === 'beetle' ? 7 : 11), c.y];
+    if (q.what === 'beetle') c.n.load.on = !!c.load;
+    if (c.puff) {
+      const { p, t } = c.puff;
+      for (let i = 0; i < 6; i++) {
+        const u = clamp((t - i * 0.1) / 1.1, 0, 1),
+          w = Math.sin(Math.PI * clamp((t - i * 0.1) / 2, 0, 1));
+        if (w <= 0) continue;
+        spr(
+          c.x + (p.x - c.x) * u + Math.sin(i * 2.4) * 16 * u,
+          20 + Math.sin(Math.PI * u) * 26 + (1 - u) * 6,
+          c.y + (p.y - c.y) * u + Math.cos(i * 2.4) * 11 * u,
+          26 + 34 * u,
+          0.5,
+          0.8,
+          0.95,
+          (0.3 * w) / g,
+        );
+      }
+    }
+  }
+  // misted beds shimmer very softly
+  for (const p of misted) {
+    if (!p.s || ripe(p) || Math.abs(p.x - cam.x) > cm.hx * 1.8) continue;
+    for (let i = 0; i < 2; i++) {
+      const a = (T * 0.32 + i / 2 + p.x * 0.013) % 1;
+      spr(
+        p.x + Math.sin(p.y + i * 2.6) * 26,
+        6 + a * 22,
+        p.y + Math.cos(p.x + i * 2.6) * 16,
+        7,
+        0.6,
+        0.92,
+        1,
+        0.9 * Math.sin(Math.PI * a),
+      );
+    }
+  }
+}
+
+// what a home does right now, in words
+function homeText(o) {
+  const b = bedsNear(o),
+    n = b.length + (b.length === 1 ? ' bed' : ' beds');
+  return !b.length
+    ? 'No beds in reach yet. Move this home closer to your plants.'
+    : o.k === 'frogHome'
+      ? 'Misting ' + n + '. Plants there grow 50% faster.'
+      : o.k === 'mothHome'
+        ? 'Visiting ' + n + '. Hybrids there are half as likely again.'
+        : 'Looking after ' + n + ' for the Harvest Chest.';
+}
+
+function visitHome(o) {
+  const c = crit.get(o),
+    q = CRITTERS[o.k];
+  if (c) {
+    c.hop = 1;
+    pop(c.x, o.k === 'mothHome' ? 74 : 40, c.y, pick(q.hi), '#fff3c4', 0.8);
+    pops.push({ x: c.x, y: 40, z: c.y, heart: 1, a: 0 });
+  }
+  sfx.talk({ frogHome: 250, beetleHome: 520, mothHome: 900 }[o.k]);
+  say(q.n + ': ' + homeText(o));
+  msgT = 4.5;
+}
+
+function emptyChest() {
+  const { dust, coins } = S.chest;
+  if (!dust && !coins) return;
+  earn(dust);
+  S.coins += coins;
+  S.chest = { dust: 0, coins: 0, n: 0 };
+  const h = chestAt();
+  sparkle(h.x, 34, h.y + 10, '#ffe08a', 60, 1.5);
+  pop(h.x, 70, h.y, '+' + dust + ' Dust', '#ffe08a', 1.2);
+  if (coins) pop(h.x, 104, h.y, '+' + coins + ' Moon Coins', '#d9e4ff', 0.9);
+  sfx.big();
+  save();
+}
+
+function chestPage(b) {
+  const { dust, coins, n } = S.chest,
+    bar = el('div', 'bar2'),
+    k = homes('beetleHome').length;
+  b.append(
+    el('h2', 'jh', 'Harvest Chest'),
+    el(
+      'p',
+      'sub',
+      n
+        ? 'Your Pebble-Beetles have gathered ' +
+            n +
+            (n > 1 ? ' plants.' : ' plant.') +
+            ' The plants are in your basket.'
+        : k
+          ? 'Nothing here yet. Your Pebble-Beetles are waiting for something to ripen.'
+          : 'Place a Pebble-Beetle home near your beds, and it will fill this chest.',
+    ),
+    row('dust', dust + ' Glow Dust', 'Ready to collect'),
+  );
+  if (coins) b.append(row('fragment', coins + ' Moon Coins', 'From hybrids'));
+  for (const q in CRITTERS)
+    if (homes(q).length)
+      b.append(
+        row(
+          q,
+          CRITTERS[q].n + (homes(q).length > 1 ? 's' : ''),
+          homes(q).length + ' of ' + MAXHOMES + ' homes',
+        ),
+      );
+  const p = pill(
+    'Take everything',
+    () => {
+      emptyChest();
+      close();
+    },
+    'small gold',
+  );
+  p.disabled = !dust && !coins;
+  bar.append(p, pill('Goodbye', close, 'small'));
+  b.append(bar);
+}
+
+// a soft dashed ring on the ground, showing how far a critter reaches
+function reachRing(o, strong) {
+  const R = KIND[o.k].rad,
+    P2 = [];
+  for (let i = 0; i <= 64; i++) {
+    const a = (i / 64) * TAU,
+      q = scr(o.x + Math.cos(a) * R, 2, o.y + Math.sin(a) * R);
+    if (!(q.s > 0)) return;
+    P2.push(q);
+  }
+  g.save();
+  g.beginPath();
+  P2.forEach((q, i) => (i ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y)));
+  const c = { frogHome: '#9fe9ff', beetleHome: '#ffdf9a', mothHome: '#dcc4ff' }[o.k];
+  g.fillStyle = c + (strong ? '1f' : '0d');
+  g.fill();
+  g.setLineDash([10, 9]);
+  g.lineDashOffset = -T * 9;
+  g.lineWidth = strong ? 2.5 : 1.5;
+  g.strokeStyle = c + (strong ? 'cc' : '66');
+  g.stroke();
+  g.restore();
+}
+
+const tableAt = () => S.objs.find((o) => o.k === 'alchemy'),
+  hearts = (i) => Math.floor(S.fr[i] / HEART),
+  recipeOf = (k) => RECIPES.find((r) => r.k === k),
+  // how many Full Moon essences are still missing, before Moon Essences from the table
+  essShort = () => S.ess.reduce((a, n) => a + Math.max(0, BEACON[2].ess - n), 0),
+  oilFull = (r) => !!r.max && S.oil[r.k] + S.inv[r.k] >= r.max,
+  canCraft = (r) =>
+    S.dust >= r.dust &&
+    S.shards >= (r.shards || 0) &&
+    r.crops.every(([c, n]) => S.basket[c] >= n) &&
+    !oilFull(r) &&
+    (!r.home || homeRoom(r.home));
+
+let craftTab = 0;
+
+function craft(r) {
+  if (!canCraft(r)) return;
+  S.dust -= r.dust;
+  S.shards -= r.shards || 0;
+  for (const [c, n] of r.crops) S.basket[c] -= n;
+  if (r.home) S.store[r.home] = (S.store[r.home] || 0) + 1;
+  else S.inv[r.k]++;
+  const t = tableAt();
+  if (t) sparkle(t.x, 62, t.y + 6, ['#8ff5d6', '#ffd98a', '#ffb7cf', '#a9ecff'][r.tab], 40, 1.3);
+  sfx.hybrid();
+  say(
+    'You made ' +
+      (/^[AEIOU]/.test(r.n) ? 'an ' : 'a ') +
+      r.n +
+      '!' +
+      (r.home ? ' Press B to place it in Build Mode.' : ''),
+  );
+  if (r.home) msgT = 5;
+  save();
+}
+
+function useItem(r) {
+  if (!r.do || S.inv[r.k] < 1 || (r.max && S.oil[r.k] >= r.max)) return;
+  if (!r.max && S.fx[r.k] > FX_MAX - 5) {
+    say('That is as much as Luna can drink for now.');
+    sfx.no();
+    return;
+  }
+  S.inv[r.k]--;
+  if (r.max) {
+    S.oil[r.k]++;
+    sfx.big();
+    r.k === 'pipoil'
+      ? sparkle(fly.x, 88, fly.y + 26, '#ffe06a', 50, 1.4)
+      : sparkle(S.x + 14, 30, S.y + 12, '#ffd98a', 60, 1.6);
+    say(
+      r.k === 'starlight'
+        ? 'Luna’s lantern shines further! ' + S.oil[r.k] + ' of ' + r.max + '.'
+        : r.k === 'evergleam'
+          ? 'Luna’s lantern will last longer! ' + S.oil[r.k] + ' of ' + r.max + '.'
+          : 'Pip glows with pride! ' + S.oil[r.k] + ' of ' + r.max + '.',
+    );
+  } else {
+    S.fx[r.k] = Math.min(FX_MAX, S.fx[r.k] + FX_T);
+    sfx.chime();
+    sparkle(S.x, 50, S.y, r.k === 'dewdrop' ? '#8ff5ff' : '#ffe08a', 50, 1.4);
+    say(
+      r.k === 'dewdrop' ? 'Every crop is growing twice as fast!' : 'Your lantern will stay full for a while.',
+    );
+  }
+  save();
+}
+
+function craftTick(dt) {
+  for (const k in S.fx)
+    if (S.fx[k] > 0 && (S.fx[k] -= dt) <= 0) {
+      S.fx[k] = 0;
+      say('The ' + recipeOf(k).n + ' has worn off.');
+    }
+  if (S.fx.dewdrop > 0 && Math.random() < dt * 5) {
+    const p = pick(S.plots);
+    if (p?.s && !ripe(p)) sparkle(p.x, 20, p.y, '#a9f5ff', 3, 0.5);
+  }
+}
+
+// one small picture with have/need, green when you have enough
+const needChip = (k, name, have, want) => {
+  const d = el('span', 'ing' + (have >= want ? ' ok' : ''));
+  d.title = name;
+  d.append(icon(k), have + '/' + want);
+  d.setAttribute('role', 'img');
+  d.setAttribute('aria-label', name + ': ' + have + ' of ' + want);
+  return d;
+};
+
+function craftPage(b) {
+  const again = () => panel('alchemy');
+  b.append(el('h2', 'jh', 'Lantern Alchemy'));
+  const bar = el('div', 'tabs');
+  bar.setAttribute('role', 'tablist');
+  CRAFT_TABS.forEach((t, i) => {
+    const q = el('button', 'tab' + (i === craftTab ? ' on' : ''), t);
+    q.type = 'button';
+    q.id = 'ctab' + i;
+    q.setAttribute('role', 'tab');
+    q.setAttribute('aria-selected', i === craftTab);
+    q.tabIndex = i === craftTab ? 0 : -1;
+    const go = (k) => {
+      craftTab = k;
+      sfx.tap();
+      $('shop').scrollTop = 0;
+      again();
+      $('ctab' + k).focus();
+    };
+    q.onclick = () => go(i);
+    q.onkeydown = (e) => {
+      const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? CRAFT_TABS.length - 1 : 0;
+      if (d) {
+        e.preventDefault();
+        go((i + d) % CRAFT_TABS.length);
+      }
+    };
+    bar.append(q);
+  });
+  const page = el('div', 'page');
+  page.setAttribute('role', 'tabpanel');
+  page.setAttribute('aria-labelledby', 'ctab' + craftTab);
+  const bk = el('div', 'basket');
+  bk.append(el('b', '', 'Basket'));
+  S.basket.forEach((n, i) => {
+    if (!n) return;
+    const d = el('span', 'ing');
+    d.title = CROPS[i].n;
+    d.setAttribute('role', 'img');
+    d.setAttribute('aria-label', CROPS[i].n + ': ' + n);
+    d.append(icon('crop' + i), String(n));
+    bk.append(d);
+  });
+  if (!S.basket.some((n) => n)) bk.append(el('span', 'dim', 'Empty. Every plant you harvest lands here.'));
+  page.append(bk);
+  RECIPES.forEach((r) => {
+    if (r.tab !== craftTab) return;
+    const have = r.home ? S.store[r.home] || 0 : S.inv[r.k],
+      lvl = r.max ? S.oil[r.k] : 0,
+      btns = [];
+    const c = pill(
+      oilFull(r) || (r.home && !homeRoom(r.home)) ? (have ? 'Ready' : 'Full') : 'Craft',
+      () => {
+        craft(r);
+        again();
+      },
+      'small' + (canCraft(r) ? ' gold' : ''),
+    );
+    c.disabled = !canCraft(r);
+    c.setAttribute('aria-label', 'Craft ' + r.n);
+    btns.push(c);
+    if (r.do && have) {
+      const u = pill(
+        r.do,
+        () => {
+          useItem(r);
+          again();
+        },
+        'small',
+      );
+      u.setAttribute('aria-label', r.do + ': ' + r.n);
+      btns.push(u);
+    }
+    const w = row(
+        r.home || r.k,
+        r.n + (have ? (r.home ? ' (' + have + ' to place)' : ' (you have ' + have + ')') : ''),
+        r.d,
+        ...btns,
+      ),
+      g = el('div', 'ings');
+    w.classList.add('recipe');
+    for (const [q, n] of r.crops) g.append(needChip('crop' + q, CROPS[q].n, S.basket[q], n));
+    if (r.shards) g.append(needChip('moonshard', 'Moonshards', S.shards, r.shards));
+    g.append(needChip('dust', 'Glow Dust', S.dust, r.dust));
+    if (r.max) g.append(el('span', 'dim', 'Used ' + lvl + ' of ' + r.max));
+    w.querySelector('.txt').append(g);
+    page.append(w);
+  });
+  if (craftTab === 2) page.append(el('p', 'sub', 'Give gifts when you talk to Hoots, Nimbus or Pip.'));
+  if (craftTab === 3)
+    page.append(
+      el(
+        'p',
+        'sub',
+        'Place homes in Build Mode (B). You can also buy them there. The valley holds ' +
+          MAXHOMES +
+          ' of each.',
+      ),
+    );
+  b.append(bar, page);
+  const end = el('div', 'bar2');
+  end.append(pill('Goodbye', close, 'small'));
+  b.append(end);
+}
+
+/* ===== Friendship: hearts, gifts, and a three-step story for each friend ===== */
+// A new moon phase counts as a new day: one chat and one gift for each friend count towards their hearts
+const phaseNo = () => Math.floor(S.moon / PHASE_T),
+  taskFriend = (q) => (q.t === 'talk' ? q.a : FRIENDS.indexOf(TASK_FRIEND[q.t])),
+  friendAt = (i) =>
+    ({
+      owl: () => ({ x: OWL.x, y: OWL.y, h: 130 }),
+      cat: () => ({ x: cat.p[0], y: cat.p[2], h: 200 }),
+      fly: () => ({ x: fly.x, y: fly.y + 20, h: 96 }),
+    })[FRIENDS[i]]();
+
+// the step of their story that is waiting now, or null if you are not close enough friends yet
+function questStep(i) {
+  const s = QUESTS[FRIENDS[i]]?.steps[S.quest[i]];
+  return s && hearts(i) >= s.h && (FRIENDS[i] !== 'owl' || S.stall) ? s : null;
+}
+
+const questSpot = (i) => {
+    const s = i >= 0 && questStep(i);
+    return s && s.find ? { m: s.find[0], x: s.find[1], y: s.find[2], s: s.find[3] } : null;
+  },
+  canBring = ({ crops = [], dust = 0, shards = 0 }) =>
+    crops.every(([c, n]) => S.basket[c] >= n) && S.dust >= dust && S.shards >= shards,
+  questReady = (i) => {
+    const s = questStep(i);
+    return !!s && (S.qseen[i] <= S.quest[i] || (s.bring && canBring(s.bring)) || (!!s.moon && phase() === 3));
+  },
+  bang = (i) => (questReady(i) ? '  !' : ''),
+  bpLocked = (k) => !!KIND[k].bp && S.quest[FRIENDS.indexOf(KIND[k].bp)] < 3;
+
+// Adds friendship. Every new heart comes with a small present, and the words for it are returned
+function befriend(i, n) {
+  const was = hearts(i),
+    who = FRIENDS[i],
+    p = friendAt(i);
+  S.fr[i] = Math.min(HEART * 5, S.fr[i] + n);
+  pops.push({ x: p.x, y: p.h, z: p.y, heart: 1, a: 0 });
+  let line = '';
+  for (let k = was; k < hearts(i); k++) {
+    for (let j = 0; j < 7; j++) pops.push({ x: p.x + rnd(-44, 44), y: p.h, z: p.y, heart: 1, a: -j * 0.1 });
+    pop(p.x, p.h + 26, p.y, 'New heart!', '#ffb7cf', 1.1);
+    sfx.jingle();
+    if (who === 'owl') {
+      const c = rareNow();
+      S.seeds[c] += 2;
+      line += ' Please take 2 ' + CROPS[c].n + ' seeds.';
+    } else if (who === 'cat') {
+      earn(30);
+      line += ' Here is 30 Glow Dust. I was only sleeping on it.';
+    } else if (zoneOpen(2) && S.act > 2) {
+      S.shards += 2;
+      S.shardAll += 2;
+      line += ' I found 2 Moonshards for you!';
+    } else {
+      S.coins += 12;
+      line += ' I found 12 Moon Coins for you!';
+    }
+  }
+  return line;
+}
+
+// five rounded hearts, the next one filling up bit by bit
+function heartRow(i) {
+  const t = el('span', 'hearts');
+  for (let k = 0; k < 5; k++) {
+    const h = el('span', 'ht'),
+      f = el('i');
+    f.style.width = clamp(S.fr[i] / HEART - k, 0, 1) * 100 + '%';
+    h.append(f);
+    t.append(h);
+  }
+  t.setAttribute('role', 'img');
+  t.setAttribute('aria-label', 'Friendship: ' + hearts(i) + ' of 5 hearts');
+  return t;
+}
+
+function giftRow(b, who, again) {
+  const i = FRIENDS.indexOf(who),
+    now = phaseNo(),
+    full = S.fr[i] >= HEART * 5,
+    d = el('div', 'friend');
+  d.append(heartRow(i));
+  for (const r of RECIPES)
+    if (r.love && S.inv[r.k] && !full) {
+      const p = pill(
+        'Give ' + r.n + ' (' + S.inv[r.k] + ')',
+        () => {
+          const line = give(who, i, r);
+          talkS = null;
+          again();
+          talkS.mood = r.love > 2 ? 'wow' : 'happy';
+          talkS.line = line;
+          talkS.n = 0;
+        },
+        'small',
+      );
+      p.disabled = S.giftP[i] === now;
+      d.append(p);
+    }
+  d.append(
+    el(
+      'span',
+      'when',
+      full
+        ? 'Best friends!'
+        : 'This moon phase: ' +
+            (S.chatP[i] === now ? 'chatted' : 'a chat is waiting') +
+            ', ' +
+            (S.giftP[i] === now ? 'gift given.' : 'no gift yet.'),
+    ),
+  );
+  b.append(d);
+}
+
+function give(who, i, r) {
+  S.inv[r.k]--;
+  S.giftP[i] = phaseNo();
+  sfx.jingle();
+  const line = THANKS[who][r.love > 2 ? 0 : 1] + befriend(i, r.love);
+  save();
+  return line;
+}
+
+// --- their stories ---
+let track = -1, // whose story the pink arrow is following
+  questT = 0;
+
+const told = new Set();
+
+// lets you know, once, when a friend has something to ask
+function questTick(dt) {
+  if ((questT -= dt) > 0) return;
+  questT = 0.7;
+  if (open || msgT > 0.4) return;
+  FRIENDS.forEach((w, i) => {
+    const k = i + '-' + S.quest[i];
+    if (told.has(k) || msgT > 0.4 || !questStep(i) || S.qseen[i] > S.quest[i]) return;
+    told.add(k);
+    say(CAST[w].n + ' has something to tell you.');
+    msgT = 4;
+    sfx.chime();
+  });
+}
+
+function questAdvance(i) {
+  const who = FRIENDS[i],
+    q = QUESTS[who];
+  S.quest[i]++;
+  const extra = befriend(i, LOVE_STEP);
+  if (track === i) track = -1;
+  if (S.quest[i] < 3) {
+    save();
+    return extra;
+  }
+  sfx.hybrid();
+  sparkle(S.x, 60, S.y, '#ffb7cf', 80, 2);
+  if (q.gift) S.store[q.gift] = (S.store[q.gift] || 0) + 1;
+  if (q.wear) {
+    S.look.cloth = q.wear;
+    applyLook();
+  }
+  save();
+  return extra;
+}
+
+const rewardText = (q) =>
+  q.gift
+    ? 'Blueprint unlocked: ' + KIND[q.gift].n + '. The first one is free, and waiting in Build Mode.'
+    : 'New outfit: ' +
+      LOOKS.cloth.o[q.wear].n +
+      '. Luna is wearing it now. Change it any time with Nimbus, under Style.';
+
+// opens their card and has them speak
+function speak(who, mood, line) {
+  panel(who);
+  talkS.mood = mood;
+  talkS.line = line;
+  talkS.n = 0;
+  talkS.p.textContent = '';
+}
+
+function questFound(i) {
+  const s = questStep(i),
+    q = questSpot(i);
+  if (!q) return;
+  sparkle(q.x, 24, q.y, '#ffe9ae', 60, 1.6);
+  sfx.big();
+  hop = 1;
+  const extra = questAdvance(i);
+  if (S.quest[i] > 2) speak(FRIENDS[i], 'wow', s.got + ' ' + QUESTS[FRIENDS[i]].done + extra);
+  else {
+    say(s.got);
+    msgT = 6;
+  }
+}
+
+function questCard(b, who, again) {
+  const i = FRIENDS.indexOf(who),
+    q = QUESTS[who];
+  if (!q || (who === 'owl' && !S.stall)) return;
+  const n = S.quest[i],
+    s = questStep(i),
+    d = el('div', 'quest');
+  d.append(el('small', '', n > 2 ? 'Story finished' : 'Story, part ' + (n + 1) + ' of 3'), el('b', '', q.n));
+  if (n > 2) d.append(el('p', '', rewardText(q)));
+  else if (!s) {
+    const h = q.steps[n].h;
+    d.append(
+      el(
+        'p',
+        '',
+        'Reach ' + h + (h > 1 ? ' hearts' : ' heart') + ' to hear ' + (n ? 'the next part.' : 'it.'),
+      ),
+    );
+  } else {
+    d.append(el('p', '', s.t + '.'));
+    const r = el('div', 'bbar');
+    const finish = () => {
+      const extra = questAdvance(i),
+        end = S.quest[i] > 2;
+      if (end) speak(who, 'wow', q.done + extra);
+      else {
+        // the next part follows straight away if you are close enough friends
+        talkS = null;
+        again();
+        const nx = questStep(i);
+        if (!nx) {
+          talkS.mood = 'happy';
+          talkS.line = 'Thank you, Luna! This is just what I needed.' + extra;
+          talkS.n = 0;
+        } else talkS.line += extra;
+      }
+    };
+    if (s.bring) {
+      const { crops = [], dust = 0, shards = 0 } = s.bring;
+      for (const [c, k] of crops) r.append(needChip('crop' + c, CROPS[c].n, S.basket[c], k));
+      if (shards) r.append(needChip('moonshard', 'Moonshards', S.shards, shards));
+      if (dust) r.append(needChip('dust', 'Glow Dust', S.dust, dust));
+      const p = pill(
+        'Hand over',
+        () => {
+          if (!canBring(s.bring)) return;
+          for (const [c, k] of crops) S.basket[c] -= k;
+          S.dust -= dust;
+          S.shards -= shards;
+          finish();
+        },
+        'small gold',
+      );
+      p.disabled = !canBring(s.bring);
+      r.append(p);
+    } else if (s.moon) {
+      const p = pill('Look at the sky together', finish, 'small gold');
+      p.disabled = phase() !== 3;
+      r.append(p);
+      if (p.disabled) r.append(el('small', '', 'It is a ' + PHASES[phase()] + ' tonight.'));
+    } else r.append(showWay(i));
+    d.append(r);
+  }
+  b.append(d);
+}
+
+const showWay = (i) => {
+  const q = questSpot(i),
+    z = wallAt(q.x, q.y),
+    p = pill(
+      'Show me the way',
+      () => {
+        track = i;
+        close();
+      },
+      'small gold',
+    );
+  if (!z) return p;
+  return el('small', '', 'This place is still hidden by mist. The main story will open the way.');
+};
+
+// everyone at a glance, on the task board
+function friendList(b) {
+  b.append(
+    el('h2', 'hyb', 'Friends'),
+    el(
+      'p',
+      'sub',
+      'Chat, gifts and Nightly Tasks earn hearts. A chat and a gift each count once every moon phase.',
+    ),
+  );
+  FRIENDS.forEach((w, i) => {
+    const d = el('div', 'pal'),
+      c = el('canvas'),
+      t = el('div', 'txt'),
+      s = questStep(i),
+      n = S.quest[i];
+    c.width = c.height = 128;
+    c.setAttribute('aria-hidden', 'true');
+    portrait(c, w, 'happy', false);
+    t.append(
+      el('b', '', CAST[w].n),
+      heartRow(i),
+      el(
+        'span',
+        '',
+        n > 2
+          ? QUESTS[w].n + ': finished'
+          : s
+            ? S.qseen[i] > n
+              ? s.t + '.'
+              : 'Has something to tell you!'
+            : w === 'owl' && !S.stall
+              ? 'Help him reopen his stall first.'
+              : 'Story continues at ' +
+                QUESTS[w].steps[n].h +
+                (QUESTS[w].steps[n].h > 1 ? ' hearts.' : ' heart.'),
+      ),
+    );
+    d.append(c, t);
+    if (questSpot(i) && S.qseen[i] > n) {
+      const p = showWay(i);
+      if (p.tagName === 'BUTTON') d.append(p);
+    }
+    b.append(d);
+  });
+}
+
+// the things to find stand in the world only while someone is looking for them
+const questN = new Map();
+
+function drawQuests() {
+  FRIENDS.forEach((w, i) => {
+    const q = questSpot(i),
+      key = q ? i + '-' + S.quest[i] : '',
+      o = questN.get(i);
+    if (o && o.key !== key) {
+      world.splice(world.indexOf(o.n), 1);
+      questN.delete(i);
+    }
+    if (!q) return;
+    let c = questN.get(i);
+    if (!c) {
+      c = { key, n: mk[q.m]() };
+      c.n.s = [q.s, q.s, q.s];
+      if (q.m === 'telescope') c.n.r = [0, 0.6, 1.25];
+      world.push(c.n);
+      questN.set(i, c);
+    }
+    c.n.on = !fogged(q.x, q.y);
+    c.n.p = [q.x, (q.m === 'telescope' ? 9 : 1) + (q.m === 'ember' ? 8 + Math.sin(T * 1.9) * 4 : 0), q.y];
+    if (!c.n.on) return;
+    if (q.m === 'ember') idle.ember(c.n, T);
+    for (let k = 0; k < 4; k++) {
+      const a = (T * 0.4 + k / 4) % 1;
+      spr(
+        q.x + Math.sin(k * 2.4 + T) * 20,
+        10 + a * 48,
+        q.y + Math.cos(k * 2.4 + T) * 12,
+        11,
+        1,
+        0.82,
+        0.5,
+        Math.sin(Math.PI * a),
+      );
+    }
+  });
+}
 
 // --- main menu, pause, settings, gallery ---
 function show(name) {
@@ -2686,7 +4546,12 @@ function show(name) {
     add(el('h2', '', 'How to play'));
     const d = el('dl');
     for (const [k, v] of [
-      ['Move', 'WASD, arrow keys, or click the ground'],
+      ['Move Luna', 'WASD, or click the ground'],
+      [
+        'Look around',
+        'Arrow keys, or drag with the right or middle mouse button. On a phone, drag with two fingers',
+      ],
+      ['Back to Luna', 'L, or the Luna arrow at the edge of the screen'],
       ['Tend a plant', 'E, Space, or click it. Hold to tend every bed you pass'],
       ['Plant All', 'F, fills the garden you are standing in'],
       ['Seeds', 'Click a seed at the bottom, or press 1 to 7'],
@@ -2694,6 +4559,19 @@ function show(name) {
       ['Journal', 'J, or the book button'],
       ['Tasks', 'T, or click the task board'],
       ['Sky events', 'Watch the icon beside the moon. Collect fallen stars with E or a click'],
+      ['Story', 'Follow the gold line at the top left. The task board shows every step'],
+      [
+        'Alchemy',
+        'Craft elixirs, lantern oils and gifts at the table by the cottage, using plants from your basket',
+      ],
+      [
+        'Spirit Critters',
+        'Buy their homes in Build Mode or craft them. The ring shows how far each one reaches',
+      ],
+      [
+        'Friendship',
+        'Chat, give gifts and finish Nightly Tasks to earn hearts. Each friend has a story to share',
+      ],
       ['Hybrids', 'Grow different crops in neighbouring beds. The task board has clues'],
       ['Build Mode', 'B. Click to pick up and place, R to turn, X to put away'],
       ['Photo Mode', 'C, or the camera button'],
@@ -2757,6 +4635,22 @@ function show(name) {
         q.append(b, 'Play crickets, wind and night chords');
         add(q);
       }
+    }
+    for (const [k, t] of [
+      ['edge', 'Move the view when the mouse rests at the edge of the screen'],
+      ['back', 'Bring the view back when Luna walks with WASD'],
+    ]) {
+      const q = el('label', 'check'),
+        b = el('input');
+      b.type = 'checkbox';
+      b.id = 'set-' + k;
+      b.checked = set[k];
+      b.onchange = () => {
+        set[k] = b.checked;
+        saveSet();
+      };
+      q.append(b, t);
+      add(q);
     }
     const two = el('div', 'two'),
       ex = pill('Export Save', () => show('export'));
@@ -2883,12 +4777,16 @@ function play() {
 
 // tidy up after the garden changes completely
 function settle() {
+  attach();
+  syncLayout();
+  zone = openZone(S.x, S.y);
   cam.x = S.x;
   cam.y = S.y - 80;
   fly.x = S.x - 60;
   fly.y = S.y;
-  zone = zoneAt(S.x, S.y);
-  syncLayout();
+  storyT = 1;
+  fogA[1] = zoneOpen(1) ? 0 : 1;
+  fogA[2] = zoneOpen(2) ? 0 : 1;
   plantQ = [];
   queue = [];
   goal = null;
@@ -3125,8 +5023,28 @@ function choose(i) {
   save(true);
 }
 
+// the story line and the tasks share one column
+const quest = el('div'),
+  storyB = el('button'),
+  fxB = el('div');
+
+quest.id = 'quest';
+fxB.id = 'fx';
+storyB.id = 'story';
+storyB.type = 'button';
+storyB.title = 'Your story objective';
+storyB.onclick = () => {
+  storyB.blur();
+  if (mode === 'play' && !open) panel('tasks');
+};
+{
+  const t = $('tasks');
+  t.replaceWith(quest);
+  quest.append(storyB, fxB, t);
+}
+
 function hud() {
-  const z = zoneAt(S.x, S.y),
+  const z = openZone(S.x, S.y),
     ph = phase(),
     now = seedFor(z),
     k = [
@@ -3142,6 +5060,10 @@ function hud() {
       combo,
       S.jr.nw,
       S.sky.k,
+      S.act,
+      storyText(),
+      Math.ceil(S.fx.dewdrop),
+      Math.ceil(S.fx.glimmer),
     ].join();
   $('fill').style.transform = 'scaleX(' + S.lan / 100 + ')';
   if (k === hudKey) return;
@@ -3179,6 +5101,18 @@ function hud() {
   const nj = S.jr.nw.reduce((a, b) => a + b, 0);
   $('jbadge').hidden = !nj;
   $('jbadge').textContent = nj;
+  fxB.innerHTML = '';
+  for (const q in S.fx)
+    if (S.fx[q] > 0) {
+      const d = el('span', '', Math.ceil(S.fx[q]) + 's');
+      d.title = recipeOf(q).n;
+      d.setAttribute('aria-label', recipeOf(q).n + ', ' + Math.ceil(S.fx[q]) + ' seconds left');
+      d.prepend(icon(q));
+      fxB.append(d);
+    }
+  fxB.hidden = !fxB.children.length;
+  storyB.innerHTML = '';
+  storyB.append(el('small', '', 'Act ' + S.act + ': ' + STORY[S.act - 1].n), el('span', '', storyText()));
   const l = $('tasks');
   l.innerHTML = '';
   for (const q of S.q)
@@ -3248,7 +5182,7 @@ function pickUp(o) {
 
 function newItem(k, quiet) {
   const inStore = S.store[k] > 0;
-  if (!inStore && !KIND[k].cost) return false;
+  if (!inStore && (!KIND[k].cost || bpLocked(k))) return false;
   if (!inStore && !canPay(k)) {
     if (!quiet) {
       say(
@@ -3263,7 +5197,12 @@ function newItem(k, quiet) {
     }
     return false;
   }
-  if (k === 'bed' ? S.plots.length >= MAXBEDS : S.objs.length >= MAXOBJ) {
+  if (CRITTERS[k] && !inStore && !homeRoom(k)) {
+    if (!quiet)
+      say('The valley has room for ' + MAXHOMES + ' ' + CRITTERS[k].n + ' homes, and you have them all.');
+    return false;
+  }
+  if (k === 'bed' ? S.plots.filter((p) => !p.w).length >= MAXBEDS : S.objs.length >= MAXOBJ) {
     if (!quiet) say('That is as many as the valley can hold.');
     return false;
   }
@@ -3321,18 +5260,29 @@ function dropHeld() {
     if (S.store[k] > 0) S.store[k]--;
     else S[bld.pay] -= KIND[k].cost;
     (k === 'bed' ? S.plots : S.objs).push(o);
+    if (k === 'beetleHome' && !chestAt()) {
+      addChest(S, o);
+      settleNode(chestAt());
+      say('A Pebble-Beetle moves in, and brings a Harvest Chest!');
+    } else if (CRITTERS[k]) say('A ' + CRITTERS[k].n + ' moves in! ' + homeText(o));
+    if (CRITTERS[k]) {
+      msgT = 5;
+      sfx.jingle();
+    }
   }
   if (k === 'bed') {
-    o.z = zoneAt(o.x, o.y);
+    o.z = openZone(o.x, o.y);
     if (!o.s) o.c = o.z;
   }
-  if (KIND[k].fix && (o.x !== bld.old.x || o.y !== bld.old.y || o.r !== bld.old.r)) S.jr.moved++;
+  if (was || o.x !== bld.old.x || o.y !== bld.old.y || o.r !== bld.old.r) S.sc.build++;
+  if (MOVED.includes(k) && (o.x !== bld.old.x || o.y !== bld.old.y || o.r !== bld.old.r)) S.jr.moved++;
   bld.held = null;
   refresh();
+  syncStory();
   save();
   sfx.plant(o.r + 2);
   sparkle(o.x, 14, o.y, '#ffe08a', 16, 0.8);
-  if (was && !bld.touch && KIND[k].cost) newItem(k, true);
+  if (was && !bld.touch && KIND[k].cost && !CRITTERS[k]) newItem(k, true);
   palette();
 }
 
@@ -3385,6 +5335,7 @@ function pickAt(mx, my) {
     bd = 1;
   const p = ground(mx, my);
   for (const o of things()) {
+    if (o.w || fogged(o.x, o.y)) continue;
     const K = KIND[kindOf(o)],
       q = o.sc || 1,
       a = scr(o.x, 0, o.y);
@@ -3535,9 +5486,17 @@ function buildOverlay() {
     g.lineJoin = 'round';
     g.stroke();
   };
-  const h = bld.held;
+  const h = bld.held,
+    look = h || bld.hover;
+  // critter rings: bright for the one you are placing, faint for the others while you move homes or beds
+  if (look && (CRITTERS[look.k] || !look.k))
+    for (const o of homes()) if (o !== look && !fogged(o.x, o.y)) reachRing(o, false);
+  if (look && CRITTERS[look.k]) {
+    reachRing(look, true);
+    for (const p of bedsNear(look)) shapeOf(p, '#fff3c42e', '#fff3c4aa', 2, 1);
+  }
   for (const o of things()) {
-    if (o === h) continue;
+    if (o === h || fogged(o.x, o.y)) continue;
     const a = scr(o.x, 0, o.y);
     if (a.x > -160 && a.x < vw + 160 && a.y > -80 && a.y < vh + 120)
       shapeOf(o, null, h ? '#fff1d23d' : '#fff1d224', 1.5);
@@ -3562,7 +5521,10 @@ function buildOverlay() {
         ? 0
         : S.plots.filter((p) => p !== h && Math.hypot(p.x - h.x, p.y - h.y) <= NEIGHBOUR).length;
     label(
-      bld.why || 'Fits here' + (near ? ', next to ' + near + (near > 1 ? ' beds' : ' bed') : ''),
+      bld.why ||
+        (CRITTERS[h.k]
+          ? 'Fits here, reaches ' + ((n) => n + (n === 1 ? ' bed' : ' beds'))(bedsNear(h).length)
+          : 'Fits here') + (near ? ', next to ' + near + (near > 1 ? ' beds' : ' bed') : ''),
       q.x,
       Math.min(vh - 190, q.y),
       !bld.why,
@@ -3590,7 +5552,7 @@ function palette() {
   const row = el('div', 'brow');
   for (const q in KIND) {
     const n = S.store[q] || 0;
-    if (!KIND[q].cost && !n) continue;
+    if ((!KIND[q].cost || bpLocked(q)) && !n) continue;
     const c = el('button', 'chip bchip' + (h && bld.isNew && k === q ? ' sel' : ''));
     c.type = 'button';
     c.append(icon(q), el('span', '', n ? 'x' + n : KIND[q].cost));
@@ -3662,6 +5624,146 @@ const FOV = 0.7,
   prA = M4(),
   viA = M4();
 
+/* ===== Looking around: the camera can leave Luna, and an arrow points back to her ===== */
+// free: the camera is on its own. glide: it is on its way back to Luna. soft: seconds of gentle catching up
+const look3 = { free: false, glide: false, soft: 0, vx: 0, vy: 0, drag: null, edge: 0, out: false };
+
+const attach = () => Object.assign(look3, { free: false, glide: false, vx: 0, vy: 0, drag: null });
+
+function snapToLuna() {
+  look3.free = look3.glide = true;
+  look3.vx = look3.vy = 0;
+  look3.drag = null;
+  sfx.tap();
+}
+
+// arrow keys and the edges of the screen. Only runs while you are playing with no card open
+function panTick(dt) {
+  let dx = !!keys.ArrowRight - !!keys.ArrowLeft,
+    dy = !!keys.ArrowDown - !!keys.ArrowUp;
+  if (set.edge && mouse && !look3.drag && !follow && !sweep && !dx && !dy) {
+    const m = 18,
+      ex = (mouse.x > vw - m) - (mouse.x < m),
+      ey = (mouse.y > vh - m) - (mouse.y < m);
+    // a short wait, so passing over the edge does nothing
+    look3.edge = ex || ey ? look3.edge + dt : 0;
+    if (look3.edge > 0.35) {
+      dx = ex * 0.7;
+      dy = ey * 0.7;
+    }
+  } else look3.edge = 0;
+  const n = Math.hypot(dx, dy),
+    v = n ? 720 / Math.sqrt(zoom) / Math.max(1, n) : 0,
+    k = Math.min(1, dt * 9);
+  if (n) {
+    look3.free = true;
+    look3.glide = false;
+  }
+  look3.vx += (dx * v - look3.vx) * k;
+  look3.vy += (dy * v - look3.vy) * k;
+  if (Math.hypot(look3.vx, look3.vy) < 4 && !n) look3.vx = look3.vy = 0;
+  if (look3.free && !look3.glide) {
+    cam.x += look3.vx * dt;
+    cam.y += look3.vy * dt;
+  }
+}
+
+const dragView = (dx, dy) => {
+  look3.free = true;
+  look3.glide = false;
+  cam.x -= dx / scaleAt;
+  cam.y -= dy / scaleAt / 0.7;
+};
+
+// where the camera goes while you play. lx, up and dn say how far Luna may stray from the middle
+function playCam(dt, lx, up, dn) {
+  look3.soft = Math.max(0, look3.soft - dt);
+  if (look3.glide) {
+    const k = 1 - Math.pow(0.02, dt),
+      tx = S.x,
+      ty = S.y - 40;
+    cam.x += (tx - cam.x) * k;
+    cam.y += (ty - cam.y) * k;
+    if (Math.hypot(tx - cam.x, ty - cam.y) < 10) attach();
+    return;
+  }
+  const tx = clamp(cam.x, S.x - lx, S.x + lx),
+    ty = clamp(cam.y, S.y - dn, S.y + up);
+  if (look3.free) {
+    const a = edgeD(cam.x, cam.y);
+    if (a > 0.98) {
+      cam.x = WX + ((cam.x - WX) / a) * 0.98;
+      cam.y = WY + ((cam.y - WY) / a) * 0.98;
+    }
+    // back to normal once Luna is comfortably in view and nobody is moving the camera
+    if (tx === cam.x && ty === cam.y && !look3.drag && !look3.vx && !look3.vy) attach();
+    return;
+  }
+  const k = Math.min(1, dt * (7 - 5 * Math.min(1, look3.soft)));
+  cam.x += (tx - cam.x) * k;
+  cam.y += (ty - cam.y) * k;
+}
+
+// --- the arrow that points to Luna while she is out of view ---
+const lunaB = el('button');
+
+lunaB.id = 'lunaB';
+lunaB.type = 'button';
+lunaB.title = 'Back to Luna (L)';
+lunaB.setAttribute('aria-label', 'Luna is out of view. Go back to her');
+lunaB.append(el('i', 'ptr'), el('span', 'lamp'), el('b', '', 'Luna'));
+lunaB.tabIndex = -1;
+lunaB.onclick = () => {
+  lunaB.blur();
+  if (mode === 'play' && !open) snapToLuna();
+};
+$('hud').append(lunaB);
+
+let lunaRects = [],
+  lunaRT = 0;
+
+function lunaArrow(dt) {
+  const q = scr(S.x, 34, S.y),
+    m = look3.out ? 26 : -6, // a little margin, so it never flickers at the very edge
+    gone = !(q.s > 0) || q.x < m || q.x > vw - m || q.y < m || q.y > vh - m,
+    on = gone && mode === 'play' && !open;
+  look3.out = gone;
+  if (on !== lunaB.classList.contains('on')) {
+    lunaB.classList.toggle('on', on);
+    lunaB.tabIndex = on ? 0 : -1;
+    lunaRT = 0;
+  }
+  if (!on) return;
+  // straight towards her on the screen, or over the ground if she is behind the camera
+  const a = q.s > 0 ? Math.atan2(q.y - vh / 2, q.x - vw / 2) : Math.atan2((S.y - cam.y) * 0.7, S.x - cam.x),
+    c = Math.cos(a),
+    s = Math.sin(a),
+    r = 54,
+    k = Math.min((vw / 2 - r) / Math.max(1e-6, Math.abs(c)), (vh / 2 - r) / Math.max(1e-6, Math.abs(s)));
+  let x = vw / 2 + c * k,
+    y = vh / 2 + s * k;
+  // step aside for the boxes and buttons that are already there
+  if ((lunaRT -= dt) <= 0) {
+    lunaRT = 0.4;
+    lunaRects = ['purse', 'quest', 'sky', 'tools', 'dock'].map((i) => $(i).getBoundingClientRect());
+  }
+  for (let pass = 0; pass < 3; pass++)
+    for (const b of lunaRects) {
+      if (!b.width || x < b.left - r || x > b.right + r || y < b.top - r || y > b.bottom + r) continue;
+      const to = [
+        [b.left - r, y],
+        [b.right + r, y],
+        [x, b.top - r],
+        [x, b.bottom + r],
+      ]
+        .filter(([u, v]) => u >= r && u <= vw - r && v >= r && v <= vh - r)
+        .sort((p, q) => Math.hypot(p[0] - x, p[1] - y) - Math.hypot(q[0] - x, q[1] - y))[0];
+      if (to) [x, y] = to;
+    }
+  lunaB.style.transform = `translate(${x}px,${y}px)`;
+  lunaB.style.setProperty('--turn', (q.s > 0 ? Math.atan2(q.y - y, q.x - x) : a) + 'rad');
+}
+
 function setCam(dt) {
   const title = mode === 'title',
     photo = mode === 'photo',
@@ -3669,8 +5771,24 @@ function setCam(dt) {
     dist = 794 * far,
     hy = dist * Math.tan(FOV / 2),
     hx = (hy * vw) / vh;
-  zoom += ((styling() ? (styleOn === 'roof' ? 1.25 : 2) : set.zoom) - zoom) * Math.min(1, dt * 8);
-  if (styling()) {
+  if (fest || styling() || (mode !== 'play' && mode !== 'pause')) attach();
+  zoom +=
+    ((fest
+      ? vw > 760
+        ? 1.15 - Math.min(0.3, fest.t * 0.02)
+        : 0.8
+      : styling()
+        ? styleOn === 'roof'
+          ? 1.25
+          : 2
+        : set.zoom) -
+      zoom) *
+    Math.min(1, dt * 8);
+  if (fest) {
+    const k = Math.min(1, dt * 2.2);
+    cam.x += (fest.b.x - cam.x) * k;
+    cam.y += (fest.b.y - 34 - cam.y) * k;
+  } else if (styling()) {
     const w = vw > 760,
       o = styleOn === 'roof' ? { x: HOME.x + 20, y: HOME.y + (w ? -20 : 0) } : S,
       k = Math.min(1, dt * 4);
@@ -3692,11 +5810,7 @@ function setCam(dt) {
     const lx = hx * 0.5,
       up = hy * 0.52,
       dn = hy * 0.5;
-    let tx = clamp(cam.x, S.x - lx, S.x + lx),
-      ty = clamp(cam.y, S.y - dn, S.y + up);
-    const k = Math.min(1, dt * 7);
-    cam.x += (tx - cam.x) * k;
-    cam.y += (ty - cam.y) * k;
+    playCam(dt, lx, up, dn);
   }
   const t = [cam.x, 12, cam.y];
   eye = [cam.x, 12 + 510 * far, cam.y + 608 * far];
@@ -3740,6 +5854,23 @@ function hit(mx, my) {
   if (near(fly3.p[0], fly3.p[1], fly3.p[1], fly3.p[2], 20)) return { k: 'fly' };
   for (const f of S.frags) if (near(f.x, 4, 34, f.y, 24)) return { k: 'frag', f };
   if (near(OWL.x, 20, 140, OWL.y + (OWL.r ? 0 : 18), 66)) return { k: 'owl' };
+  {
+    const b = beaconAt();
+    if (near(b.x, 10, 110, b.y, 42)) return { k: 'beacon' };
+    for (let i = 0; i < FRIENDS.length; i++) {
+      const q = questSpot(i);
+      if (q && near(q.x, 6, 34, q.y, 26)) return { k: 'quest', i };
+    }
+    const h = chestAt();
+    if (h && near(h.x, 8, 28, h.y, 26)) return { k: 'chest' };
+    const t = tableAt();
+    if (t && near(t.x, 14, 62, t.y, 38)) return { k: 'alchemy' };
+    for (const [k, , z] of storySites())
+      if (k === 'gate' ? near(WAY[z].x, 6, 70, WAY[z].y, 24) : k === 'pondsite' && near(1015, 6, 6, 358, 50))
+        return { k, z };
+    for (let i = 0; i < SHARDS.length; i++)
+      if (shardUp(i) && near(SHARDS[i].x, 4, 26, SHARDS[i].y, 20)) return { k: 'shard', i };
+  }
   const ct = at(HOME, -2, 40),
     dr = at(HOME, 0, 55);
   if (near(ct.x, 170, 205, ct.y, 42) || near(dr.x, 18, 56, dr.y, 28)) return { k: 'cat' };
@@ -3747,6 +5878,7 @@ function hit(mx, my) {
   let best = null,
     bd = 1e9;
   for (const p of S.plots) {
+    if (fogged(p.x, p.y)) continue;
     const q = scr(p.x, 12, p.y),
       d = Math.hypot(q.x - mx, (q.y - my) * 1.15);
     if (d < Math.max(26, 60 * q.s) && d < bd) {
@@ -3754,7 +5886,10 @@ function hit(mx, my) {
       best = p;
     }
   }
-  return best ? { k: 'plot', p: best } : null;
+  if (best) return { k: 'plot', p: best };
+  for (const o of homes())
+    if (!fogged(o.x, o.y) && near(o.x, 8, KIND[o.k].h * 0.8, o.y, 24)) return { k: 'home', o };
+  return null;
 }
 
 const NEAR = () => [
@@ -3773,6 +5908,20 @@ function target() {
       b = { k, x: d.x, y: d.y };
     }
   }
+  for (const [k, d, z] of storySites()) {
+    const q = Math.hypot(d.x - S.x, d.y - S.y);
+    if (q < Math.min(bd, k === 'pondsite' ? 72 : 52)) {
+      bd = q;
+      b = { k, z, x: d.x, y: d.y };
+    }
+  }
+  SHARDS.forEach((d, i) => {
+    const q = Math.hypot(d.x - S.x, d.y - S.y);
+    if (shardUp(i) && q < Math.min(bd, 62)) {
+      bd = q * 0.7;
+      b = { k: 'shard', i, x: d.x, y: d.y };
+    }
+  });
   for (const f of S.frags) {
     const q = Math.hypot(f.x - S.x, f.y - S.y);
     if (q < Math.min(bd, 64)) {
@@ -3782,12 +5931,33 @@ function target() {
   }
   for (const p of S.plots) {
     const q = Math.hypot(p.x - S.x, p.y - S.y);
-    if (q < bd) {
+    if (q < bd && !fogged(p.x, p.y)) {
       bd = q;
       b = { k: 'plot', p, x: p.x, y: p.y };
     }
   }
+  if (!b)
+    for (const o of homes()) {
+      const d = at(o, 0, 34),
+        q = Math.hypot(d.x - S.x, d.y - S.y);
+      if (q < Math.min(bd, 50)) {
+        bd = q;
+        b = { k: 'home', o, x: d.x, y: d.y };
+      }
+    }
   return b;
+}
+
+function use(o) {
+  if (o.k === 'plot') tend(o.p);
+  else if (o.k === 'frag') collectFrag(o.f);
+  else if (o.k === 'shard') takeShard(o.i);
+  else if (o.k === 'home') visitHome(o.o);
+  else if (o.k === 'quest') questFound(o.i ?? o.z);
+  else {
+    if (o.k === 'gate') gateZ = o.z;
+    panel(o.k);
+  }
 }
 
 function act() {
@@ -3796,7 +5966,7 @@ function act() {
     say('Stand by a soil bed, Hoots, the cottage door or the task board.');
     return;
   }
-  o.k === 'plot' ? tend(o.p) : o.k === 'frag' ? collectFrag(o.f) : panel(o.k);
+  use(o);
 }
 
 function enqueue(p) {
@@ -3819,6 +5989,10 @@ function setZoom(z) {
 addEventListener('keydown', (e) => {
   const c = e.code;
   if (/INPUT|TEXTAREA/.test(e.target.tagName) && c !== 'Escape') return;
+  if (mode === 'fest') {
+    if (c === 'Escape') endFest();
+    return;
+  }
   if (mode === 'build') {
     buildKey(e);
     return;
@@ -3867,6 +6041,11 @@ addEventListener('keydown', (e) => {
     photo(true);
     return;
   }
+  if ((c === 'KeyL' || c === 'Home') && !e.repeat && !e.ctrlKey && !e.metaKey) {
+    e.preventDefault();
+    snapToLuna();
+    return;
+  }
   if (c === 'KeyM' && !e.repeat) {
     toggleMute();
     return;
@@ -3890,9 +6069,14 @@ addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (!e.repeat) {
     keys[c] = true;
-    if (/^(Key[WASD]|Arrow)/.test(c)) {
+    if (/^Key[WASD]$/.test(c)) {
       goal = null;
       queue = [];
+      // walking brings the view back, unless you turned that off in Settings
+      if (look3.free && set.back) {
+        attach();
+        look3.soft = 1.2;
+      }
     }
     if (c === 'KeyE' || c === 'Space') {
       holdT = 0;
@@ -3945,7 +6129,14 @@ cv.addEventListener('pointerdown', (e) => {
     goal = null;
     return;
   }
-  if (e.button) return;
+  if (e.button || e.ctrlKey) {
+    // middle or right button: drag the view
+    look3.drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    try {
+      cv.setPointerCapture(e.pointerId);
+    } catch (_) {}
+    return;
+  }
   const h = hit(e.clientX, e.clientY);
   if (h?.k === 'frag') {
     queue = [];
@@ -3953,8 +6144,22 @@ cv.addEventListener('pointerdown', (e) => {
     mark = { x: h.f.x, y: h.f.y, t: T };
     return;
   }
+  if (h?.k === 'quest') {
+    const q = questSpot(h.i);
+    queue = [];
+    goal = { x: q.x, y: q.y + 18, q: h.i };
+    mark = { x: q.x, y: q.y, t: T };
+    return;
+  }
+  if (h?.k === 'shard') {
+    const p = SHARDS[h.i];
+    queue = [];
+    goal = { x: p.x, y: p.y + 16, s: h.i };
+    mark = { x: p.x, y: p.y, t: T };
+    return;
+  }
   if (h && h.k !== 'plot') {
-    panel(h.k);
+    use(h);
     fingers.clear();
     return;
   }
@@ -4007,8 +6212,20 @@ cv.addEventListener('pointermove', (e) => {
   }
   if (mode !== 'play' || open) return;
   if (fingers.size === 2 && pinch) {
-    const [a, b] = [...fingers.values()];
+    const [a, b] = [...fingers.values()],
+      x = (a.clientX + b.clientX) / 2,
+      y = (a.clientY + b.clientY) / 2;
     setZoom(Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) / pinch);
+    // two fingers also move the view
+    if (look3.two) dragView(x - look3.two.x, y - look3.two.y);
+    look3.two = { x, y };
+    return;
+  }
+  if (look3.drag) {
+    if (look3.drag.id !== e.pointerId) return;
+    dragView(e.clientX - look3.drag.x, e.clientY - look3.drag.y);
+    look3.drag.x = e.clientX;
+    look3.drag.y = e.clientY;
     return;
   }
   if (sweep) {
@@ -4022,13 +6239,18 @@ cv.addEventListener('pointermove', (e) => {
 
 cv.addEventListener('contextmenu', (e) => e.preventDefault());
 
+// stops the browser's own middle-button scrolling
+cv.addEventListener('mousedown', (e) => {
+  if (e.button === 1) e.preventDefault();
+});
+
 const lift = (e) => {
   const mine = fingers.has(e.pointerId);
   if (mode === 'build' && mine && fingers.size === 1)
     e.type === 'pointerup' ? buildPtr.up(e) : (bld.pan = bld.downAt = null);
   fingers.delete(e.pointerId);
   if (fingers.size < 2) pinch = 0;
-  gal.drag = shot.drag = null;
+  gal.drag = shot.drag = look3.drag = look3.two = null;
   follow = sweep = false;
 };
 
@@ -4094,6 +6316,10 @@ tool('all', plantAll);
 function update(dt) {
   T += dt;
   checkJournal(dt);
+  storyTick(dt);
+  craftTick(dt);
+  questTick(dt);
+  critterTick(dt, true);
   skyTick(dt);
   const was = phase();
   S.moon += dt;
@@ -4104,13 +6330,21 @@ function update(dt) {
     say(
       phase() === 3
         ? 'Full Moon! Moon crops burst with double dust tonight.'
-        : PHASES[phase()] + ' rises. Hoots has ' + many(rareNow()) + '.',
+        : PHASES[phase()] +
+            ' rises. Hoots has ' +
+            (S.stall ? many(rareNow()) : 'been counting the stars') +
+            '.',
     );
     sfx.chime();
   }
   for (const p of S.plots)
     if (p.s) {
-      const gd = dt * growRate(),
+      const gd =
+          dt *
+          growRate() *
+          (p.w ? 1.3 : 1) *
+          (S.fx.dewdrop > 0 ? 2 : 1) *
+          (misted.has(p) ? CRITTERS.frogHome.grow : 1),
         near = p.t < CROPS[p.c].time && p.t + gd >= CROPS[p.c].time ? partners(p) : null;
       p.t += gd;
       if (near) ripen(p, near);
@@ -4129,14 +6363,15 @@ function update(dt) {
   let dx = 0,
     dy = 0;
   if (!open) {
-    dx = !!(keys.KeyD || keys.ArrowRight) - !!(keys.KeyA || keys.ArrowLeft);
-    dy = !!(keys.KeyS || keys.ArrowDown) - !!(keys.KeyW || keys.ArrowUp);
+    dx = !!keys.KeyD - !!keys.KeyA;
+    dy = !!keys.KeyS - !!keys.KeyW;
+    panTick(dt);
     if (keys.KeyE || keys.Space) {
       holdT += dt;
       if (holdT > 0.32) {
         holdT -= 0.15;
         const p = S.plots
-          .filter((p) => useful(p) && Math.hypot(p.x - S.x, p.y - S.y) < 86)
+          .filter((p) => useful(p) && !fogged(p.x, p.y) && Math.hypot(p.x - S.x, p.y - S.y) < 86)
           .sort((a, b) => Math.hypot(a.x - S.x, a.y - S.y) - Math.hypot(b.x - S.x, b.y - S.y))[0];
         if (p) tend(p, true);
       }
@@ -4158,8 +6393,15 @@ function update(dt) {
         if (goal.way.length > 1) goal.way.shift();
         else {
           const p = goal.p,
-            f = goal.f;
+            f = goal.f,
+            i = goal.s,
+            qi = goal.q;
           goal = null;
+          if (qi !== undefined) {
+            const q = questSpot(qi);
+            if (q && Math.hypot(q.x - S.x, q.y - S.y) < 95) questFound(qi);
+          }
+          if (i !== undefined && Math.hypot(SHARDS[i].x - S.x, SHARDS[i].y - S.y) < 90) takeShard(i);
           if (f && Math.hypot(f.x - S.x, f.y - S.y) < 90) collectFrag(f);
           if (p) {
             if (Math.hypot(p.x - S.x, p.y - S.y) < 120) tend(p);
@@ -4197,7 +6439,7 @@ function update(dt) {
     if (!l || Math.hypot(l.x - S.x, l.y - S.y) > 13) trail.push({ x: S.x, y: S.y, a: 1 });
   } else face *= Math.pow(0.04, dt);
   luna.moving = m > 0;
-  const z = zoneAt(S.x, S.y);
+  const z = openZone(S.x, S.y);
   zoneT = z === zone ? 0 : zoneT + dt;
   if (zoneT > 0.3) {
     zone = z;
@@ -4227,7 +6469,11 @@ function update(dt) {
     Math.hypot(S.x - HOME.x, S.y - HOME.y) < 270 ||
     lamps.some((l) => Math.hypot(l[0] - S.x, l[2] - S.y) < l[3] * 0.75) ||
     S.plots.some((p) => p.s && Math.hypot(p.x - S.x, p.y - S.y) < 130);
-  S.lan = clamp(S.lan + dt * (warm ? 22 : S.up[2] ? -1 : -2), 0, 100);
+  S.lan = clamp(
+    S.lan + dt * (warm || S.fx.glimmer > 0 ? 22 : (S.up[2] ? -1 : -2) * (1 - 0.25 * S.oil.evergleam)),
+    0,
+    100,
+  );
   const k = 1 - Math.pow(0.08, dt);
   fly.x += (S.x - 62 + Math.cos(T * 1.3) * 16 - fly.x) * k;
   fly.y += (S.y - 22 + Math.sin(T * 1.1) * 14 - fly.y) * k;
@@ -4237,16 +6483,21 @@ function update(dt) {
     const h = [
       S.plots.some(ripe) ? 'Something is ripe! Hold E as you pass.' : 'Crops keep growing while you explore.',
       S.lan < 40 ? 'Your lantern is dim. Rest by a glowing plant.' : 'Glowing plants refill your lantern.',
-      'Hoots has ' +
-        many(rareNow()) +
-        ' this ' +
-        PHASES[phase()].replace(' Moon', '').toLowerCase() +
-        ' moon.',
+      !S.stall
+        ? 'Hoots needs a little Glow Dust to reopen his stall.'
+        : 'Hoots has ' +
+          many(rareNow()) +
+          ' this ' +
+          PHASES[phase()].replace(' Moon', '').toLowerCase() +
+          ' moon.',
       'Check the task board for bonus Glow Dust.',
       'Press F to plant a whole garden at once.',
       'Press B to rearrange the whole valley.',
       'Different crops in neighbouring beds can make secret hybrids.',
       'Follow the paths. There are landmarks to find.',
+      'Critter homes can water, gather and pollinate for you. Look in Build Mode!',
+      'Use the arrow keys to look around. L brings you back to Luna.',
+      'Every plant you harvest also lands in your basket, ready for the alchemy table.',
     ];
     tip = pick(h);
     tipT = 5;
@@ -4361,6 +6612,16 @@ function scene(dt) {
   fly3.p = [fly.x, 88 + Math.sin(T * 2.3) * 9, fly.y + 26];
   fly3.r = [0, -0.25 + Math.sin(T * 0.8) * 0.3, Math.sin(T * 2.3) * 0.08];
   fly3.wings.forEach((w, i) => (w.r[0] = Math.sin(T * 28) * 0.45 * (i ? 1 : -1)));
+  if (fest && mode === 'fest') festTick(dt);
+  drawQuests();
+  {
+    const h = nodes.get(chestAt());
+    if (h) h.full.on = S.chest.dust + S.chest.coins > 0;
+  }
+  shardN.forEach((n, i) => {
+    n.on = shardUp(i);
+    n.p[1] = 2 + Math.sin(T * 1.7 + i) * 1.6;
+  });
   trT += dt;
   if (dt > 0 && trT > 0.035) {
     trT = 0;
@@ -4411,16 +6672,25 @@ function scene(dt) {
       S.x + lp[0] * 1.5,
       40,
       S.y + lp[1] + 26,
-      (S.up[0] ? 390 : 315) * (0.55 + dim * 0.45),
+      (S.up[0] ? 390 : 315) * (0.55 + dim * 0.45) * (1 + 0.15 * S.oil.starlight),
       lampC,
       1.75 * dim * (0.35 + 0.65 * glow),
       1,
     ],
-    [fly3.p[0], fly3.p[1] - 14, fly3.p[2] + 6, 175, [1, 0.86, 0.4], 0.75 * glow, 1],
+    [
+      fly3.p[0],
+      fly3.p[1] - 14,
+      fly3.p[2] + 6,
+      175 + 45 * S.oil.pipoil,
+      [1, 0.86, 0.4],
+      (0.75 + 0.15 * S.oil.pipoil) * glow,
+      1,
+    ],
     [hl.x, 54, hl.y, S.up[0] ? 290 : 205, [1, 0.58, 0.27], (S.up[0] ? 1.25 : 0.7) * (0.4 + 0.6 * glow)],
     ...lit,
   );
   for (const l of lamps) L.push([l[0], l[1], l[2], l[3], l[4], l[5] * (0.3 + 0.7 * glow)]);
+  drawBeacon(L, glow);
   const fogR = [Math.max(700, cm.hx * 1.05), Math.max(1400, cm.hx * 2.1)];
   drawSky(cm, dt, title);
   collect(world, vpm, prA[0], prA[5], cam.x, cam.y, fogR[1]);
@@ -4620,9 +6890,44 @@ function ring(x, y, r, c, w = 3) {
   g.stroke();
 }
 
-let hover = null;
+const SITE_TIP = {
+  frag: 'E: collect the Star Fragment',
+  shard: 'E: gather the Moonshard',
+  gate: 'E: look at the Waylight',
+  pondsite: 'E: set out pond beds',
+  beacon: 'E: visit the Great Lantern',
+  alchemy: 'E: craft something',
+  chest: 'E: open the Harvest Chest',
+  home: 'E: say hello',
+  quest: 'E: look closer',
+};
+
+// a small bouncing arrow over a place
+function spotArrow(x, y) {
+  y += Math.sin(T * 4) * 5 - 14;
+  g.beginPath();
+  g.moveTo(x - 10, y - 9);
+  g.lineTo(x + 10, y - 9);
+  g.lineTo(x, y + 6);
+  g.closePath();
+  g.lineJoin = 'round';
+  g.lineWidth = 5;
+  g.strokeStyle = '#6b3f35';
+  g.stroke();
+  g.fillStyle = '#ffb7cf';
+  g.fill();
+}
+
+let hover = null,
+  questR = { right: 0, bottom: 0 },
+  questRT = -9;
 
 function overlay() {
+  if (Math.abs(T - questRT) > 0.5 || !questR.right) {
+    questRT = T;
+    const r = quest.getBoundingClientRect();
+    questR = { right: r.right, bottom: r.bottom };
+  }
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.clearRect(0, 0, vw, vh);
   g.textAlign = 'center';
@@ -4650,10 +6955,16 @@ function overlay() {
     }
   if (live) {
     const names = {
-      owl: ['Hoots’ stall', OWL.x, 176, OWL.y],
-      cat: ['Nimbus', cat.p[0], 232, cat.p[2]],
+      owl: [S.stall ? 'Hoots’ stall' + bang(0) : 'Hoots’ stall (closed)', OWL.x, 176, OWL.y],
+      cat: ['Nimbus' + bang(1), cat.p[0], 232, cat.p[2]],
       tasks: ['Nightly Tasks', BOARD.x, 118, BOARD.y],
+      beacon: ['Great Lantern', beaconAt().x, S.beacon[0] ? 196 : 88, beaconAt().y],
     };
+    const tb = tableAt();
+    const hc = chestAt();
+    if (hc) names.chest = ['Harvest Chest' + (S.chest.dust ? ': ' + S.chest.dust : ''), hc.x, 62, hc.y];
+    if (tb) names.alchemy = ['Alchemy table', tb.x, 104, tb.y];
+    for (const [k, , z] of storySites()) if (k === 'gate') names.gate = ['Waylight', WAY[z].x, 96, WAY[z].y];
     for (const k in names) {
       const n = names[k],
         q = scr(...n.slice(1));
@@ -4661,18 +6972,20 @@ function overlay() {
         label(n[0], q.x, q.y, hover?.k === k);
     }
     const o = hover?.k === 'plot' ? { k: 'plot', p: hover.p, x: hover.p.x, y: hover.p.y } : target();
-    if (o) {
+    if (o && (!look3.out || hover?.k === 'plot')) {
       const p = o.p,
         q = scr(o.x, 0, o.y + (p ? 46 : 30));
       label(
         o.k === 'owl'
-          ? 'E: trade with Hoots'
+          ? S.stall
+            ? 'E: trade with Hoots'
+            : 'E: help Hoots'
           : o.k === 'cat'
             ? 'E: talk to Nimbus'
             : o.k === 'tasks'
               ? 'E: read the tasks'
-              : o.k === 'frag'
-                ? 'E: collect the Star Fragment'
+              : SITE_TIP[o.k]
+                ? SITE_TIP[o.k]
                 : !p.s
                   ? 'Plant ' + CROPS[seedFor(p.z)].n
                   : ripe(p)
@@ -4681,7 +6994,7 @@ function overlay() {
                       ' ' +
                       Math.floor((p.t / CROPS[p.c].time) * 100) +
                       '%' +
-                      ((n) => (n ? ', ' + Math.round(mixChance(n) * 100) + '% chance of a hybrid' : ''))(
+                      ((n) => (n ? ', ' + Math.round(mixChance(n, p) * 100) + '% chance of a hybrid' : ''))(
                         partners(p).length,
                       ),
         q.x,
@@ -4691,9 +7004,15 @@ function overlay() {
     const lost = (name, hx2, hy2) => {
       const q = scr(hx2, 60, hy2);
       if (q.x < -40 || q.x > vw + 40 || q.y < -60 || q.y > vh + 60) {
-        const a = Math.atan2(hy2 - S.y, hx2 - S.x),
-          X = clamp(vw / 2 + Math.cos(a) * vw, 58, vw - (vw > 760 ? 110 : 100)),
+        const a = look3.free ? Math.atan2(hy2 - cam.y, hx2 - cam.x) : Math.atan2(hy2 - S.y, hx2 - S.x);
+        let X = clamp(
+            vw / 2 + Math.cos(a) * vw,
+            Math.max(58, name.length * 4 + 42),
+            vw - (vw > 760 ? 150 : 140),
+          ),
           Y = clamp(vh / 2 + Math.sin(a) * vh, vw > 760 ? 190 : 120, vh - 130);
+        // keep clear of the story and task boxes
+        if (X < questR.right + 50 && Y < questR.bottom + 24) Y = questR.bottom + 24;
         label(name, X, Y);
         g.save();
         g.translate(X + Math.cos(a) * (name.length * 4 + 27), Y + Math.sin(a) * 27);
@@ -4713,10 +7032,54 @@ function overlay() {
     };
     lost('Home', HOME.x, HOME.y);
     {
+      const q = questSpot(track);
+      if (q) {
+        lost(CAST[FRIENDS[track]].n + '’s story'.replace('’s', track ? '’s' : '’'), q.x, q.y);
+        const a = scr(q.x, 56, q.y);
+        if (a.s > 0) spotArrow(a.x, a.y);
+      } else track = -1;
+    }
+    {
+      const s = storySpot();
+      if (s && Math.hypot(s[1] - HOME.x, s[2] - HOME.y) > 10) lost(s[0], s[1], s[2]);
+      if (s) {
+        // a small bouncing arrow over the place you need
+        const q = scr(
+            s[1],
+            s[0] === 'Moonshard'
+              ? 44
+              : s[0] === 'Pond'
+                ? 40
+                : s[0] === 'Nimbus'
+                  ? 250
+                  : s[0] === 'Waylight'
+                    ? 118
+                    : s[0] === 'Great Lantern'
+                      ? S.beacon[0]
+                        ? 218
+                        : 110
+                      : 198,
+            s[2],
+          ),
+          y = q.y - 14 + Math.sin(T * 4) * 5;
+        g.beginPath();
+        g.moveTo(q.x - 10, y - 9);
+        g.lineTo(q.x + 10, y - 9);
+        g.lineTo(q.x, y + 6);
+        g.closePath();
+        g.lineJoin = 'round';
+        g.lineWidth = 5;
+        g.strokeStyle = '#6b3f35';
+        g.stroke();
+        g.fillStyle = '#ffd98a';
+        g.fill();
+      }
+    }
+    {
       const f = S.frags.map((f) => [Math.hypot(f.x - S.x, f.y - S.y), f]).sort((a, b) => a[0] - b[0])[0];
       if (f && f[0] < 1500) lost('Star Fragment', f[1].x, f[1].y);
     }
-    if (tipT > 0) {
+    if (tipT > 0 && !look3.out) {
       const q = scr(fly3.p[0], fly3.p[1] + 34, fly3.p[2]);
       label(tip, q.x, q.y);
     } else if (hover?.k === 'fly') {
@@ -4803,6 +7166,7 @@ function loop(t) {
   const dt = Math.min(0.05, (t - last) / 1000 || 0);
   last = t;
   if (mode === 'play') update(dt);
+  else if (dt && mode !== 'pause' && mode !== 'gallery') critterTick(dt, false);
   else if (mode !== 'pause') {
     T += dt;
     if (mode === 'title') {
@@ -4816,6 +7180,7 @@ function loop(t) {
     scene(mode === 'pause' ? 0 : dt);
     overlay();
   }
+  lunaArrow(dt);
   if (mode === 'play') {
     hud();
     tickTalk(dt);
@@ -4831,9 +7196,11 @@ function loop(t) {
         ? gal.drag
           ? 'grabbing'
           : 'grab'
-        : (mode === 'build' ? bld.hover || bld.held : hover)
-          ? POINT
-          : ARROW;
+        : look3.drag
+          ? 'grabbing'
+          : (mode === 'build' ? bld.hover || bld.held : hover)
+            ? POINT
+            : ARROW;
   if ((auto += dt) > 8) {
     auto = 0;
     if (mode === 'play') save(true);
@@ -4854,7 +7221,7 @@ zoom = set.zoom;
 
 syncLayout();
 
-zone = zoneAt(S.x, S.y);
+zone = openZone(S.x, S.y);
 
 cam.x = S.x;
 

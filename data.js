@@ -132,6 +132,42 @@ const KIND = {
   post: { n: 'Lantern post', f: [8, 0, 20, 10], h: 72, pr: 22, cost: 12 },
   stone: { n: 'Stepping stone', f: [0, 0, 22, 15], h: 4, pr: 22, cost: 3 },
   fence: { n: 'Garden fence', f: [0, 0, 20.4, 5], h: 28, pr: 20, cost: 4 },
+  // new kinds go at the end, because save codes store each kind by its position in this list
+  pond: { n: 'Pond bed', f: [0, 0, 25, 21], h: 10, pr: 26, fix: 1 },
+  beacon: { n: 'Great Lantern', f: [0, 0, 52, 44], s: [[0, 0, 46, 38]], h: 150, pr: 52, fix: 1 },
+  alchemy: { n: 'Alchemy table', f: [0, 0, 47, 24], s: [[0, 0, 42, 17]], h: 88, pr: 42 },
+  // rad is how far a critter reaches from its home
+  frogHome: {
+    n: 'Dew-Frog home',
+    f: [0, 2, 20, 20],
+    s: [[0, -3, 13, 12]],
+    h: 36,
+    pr: 28,
+    cost: 60,
+    rad: 170,
+  },
+  beetleHome: {
+    n: 'Pebble-Beetle home',
+    f: [0, 1, 20, 16],
+    s: [[0, 0, 17, 12]],
+    h: 34,
+    pr: 28,
+    cost: 90,
+    rad: 220,
+  },
+  mothHome: { n: 'Moth-Sprite home', f: [0, 1, 17, 15], s: 10, h: 82, pr: 24, cost: 80, rad: 170 },
+  chest: { n: 'Harvest Chest', f: [0, 0, 28, 20], s: [[0, 0, 24, 15]], h: 36, pr: 28, fix: 1 },
+  // bp: this blueprint belongs to a friend, and can be built once their story is finished
+  telescope: { n: 'Brass telescope', f: [0, 0, 20, 18], s: 10, h: 66, pr: 26, cost: 45, bp: 'owl' },
+  tower: {
+    n: 'Stargazing tower',
+    f: [0, 0, 31, 26],
+    s: [[0, 0, 24, 19]],
+    h: 160,
+    pr: 40,
+    cost: 150,
+    bp: 'cat',
+  },
 };
 
 const GLOWS = {
@@ -143,6 +179,8 @@ const GLOWS = {
   post: [21, 42, 6, 190, [1, 0.61, 0.29]],
   board: [34, 38, 24, 120, [1, 0.61, 0.29]],
   stall: [66, 92, 62, 215, [1, 0.61, 0.29]],
+  tower: [0, 124, 24, 200, [1, 0.72, 0.4]],
+  alchemy: [8, 60, 22, 170, [0.8, 0.85, 0.7]],
 };
 
 const FREE = ['tree', 'willow', 'pine'],
@@ -155,7 +193,7 @@ const FREE = ['tree', 'willow', 'pine'],
 const UPS = [
   { n: 'Cozy Hearth', k: 'hearth', cost: 30, d: 'Brighter lantern and warm windows' },
   { n: 'Storage Shed', k: 'shed', cost: 120, d: '+2 Glow Dust from every harvest' },
-  { n: 'Attic Observatory', k: 'dome', cost: 350, d: '+6 Glow Dust, lantern dims half as fast' },
+  { n: 'Attic Observatory', k: 'dome', cost: 350, shards: 6, d: '+6 Glow Dust, lantern dims half as fast' },
 ];
 
 const PHASES = ['New Moon', 'Crescent Moon', 'Half Moon', 'Full Moon'],
@@ -164,7 +202,7 @@ const PHASES = ['New Moon', 'Crescent Moon', 'Half Moon', 'Full Moon'],
 
 const EVENT_T = 55,
   MAXFRAG = 6,
-  LOOKN = { roof: 3, cloth: 4, lamp: 3 };
+  LOOKN = { roof: 3, cloth: 5, lamp: 3 };
 
 // S.sky: k which event (0 none), t seconds left, next seconds until one starts, last the previous one. All of it only moves while you are playing
 const SKIES = [
@@ -510,6 +548,15 @@ const LOOKS = {
         bag: '#4c3d78',
         cape: ['#6a4fa0', '#ffd98a'],
       },
+      {
+        n: 'Firefly Keeper',
+        s: ['#ffdf7a', '#5f8f7a'],
+        u: [() => S.quest[2] > 2, 'Finish Pip’s story'],
+        leaf: ['#ffdf7a', '#8fbf6a'],
+        bag: '#a8703f',
+        cape: ['#5f8f7a', '#ffe6a0'],
+        wings: true,
+      },
     ],
   },
   lamp: {
@@ -548,5 +595,462 @@ const LOOKS = {
         c: '#d6ffec',
       },
     ],
+  },
+};
+
+// --- the story: Restoring the Great Lantern ---
+// the names used in the save for each area, in the same order as ZONES
+const ZKEY = ['meadow', 'marsh', 'cavern'];
+
+const STALL_COST = 15, // Glow Dust to reopen Hoots' stall
+  POND_COST = 40, // Glow Dust to set out the pond beds
+  SHARD_T = 75; // seconds before a Moonshard grows back
+
+// what it takes to clear each wall of mist. seeds: [which crop, how many]
+const GATES = [
+  null,
+  {
+    dust: 60,
+    seeds: [0, 4],
+    n: 'The mist over the Marsh',
+    d: 'Plant a trail of Moonflowers around the Waylight, and feed it Glow Dust.',
+  },
+  {
+    dust: 150,
+    seeds: [1, 4],
+    n: 'The mist over the Cavern',
+    d: 'Ring the Waylight with Glowcaps, and feed it Glow Dust.',
+  },
+];
+
+// the three stages of the Grand Beacon
+const BEACON = [
+  { n: 'The frame', d: 'Moonshards and dust, set into brass.', dust: 200, shards: 12 },
+  { n: 'The heart', d: 'Hybrid blooms that never close.', bloom: 4 },
+  { n: 'The flame', d: 'Full Moon essence from all three areas.', ess: 2 },
+];
+
+// Each act: n name, who tells it, lines the opening words, gift the reward for finishing it, and its steps.
+// Each step: t the objective, h a hint, p progress [now, goal], d finished (only if that is not when p is full), at the place its arrow points to (see storySpot in game.js)
+const STORY = [
+  {
+    n: 'The Dimmed Meadow',
+    who: 'fly',
+    line: 'The Great Lantern has gone dark, Luna, and mist has swallowed the valley. Its light comes from living things. Let us wake the meadow first!',
+    gift: 30,
+    steps: [
+      {
+        t: 'Plant 3 Moonflowers',
+        h: 'Stand by a soil bed and press E, or click it.',
+        p: () => [Math.max(S.sc.plant, S.jr.h[0]), 3],
+      },
+      {
+        t: 'Harvest 3 Moonflowers',
+        h: 'They glow when they are ready.',
+        p: () => [S.jr.h[0], 3],
+      },
+      {
+        t: 'Help Hoots reopen his stall',
+        h: 'Bring him ' + STALL_COST + ' Glow Dust for a new lantern.',
+        p: () => [S.stall, 1],
+        at: 'owl',
+      },
+      {
+        t: 'Move or place 2 things in Build Mode',
+        h: 'Press B, or the hammer button. Moving things is free.',
+        p: () => [S.sc.build, 2],
+      },
+      {
+        t: 'Build the Cozy Hearth with Nimbus',
+        h: 'It costs 30 Glow Dust. Look on the cottage roof.',
+        p: () => [S.up[0], 1],
+        at: 'cat',
+      },
+      {
+        t: 'Restore the meadow: harvest 15 Moonflowers',
+        h: 'Press F to plant every bed at once.',
+        p: () => [S.jr.h[0], 15],
+      },
+    ],
+  },
+  {
+    n: 'The Misty Marsh',
+    who: 'owl',
+    line: 'Hoo! The meadow glows again. The mist by the old Waylight looks thinner tonight. My grandmother grew flowers on the water beyond it.',
+    gift: 60,
+    steps: [
+      {
+        t: 'Clear the mist to the Marsh',
+        h: 'Take 60 Glow Dust and 4 Moonflower seeds to the Waylight.',
+        p: () => [S.unlockedZones.marsh ? 1 : 0, 1],
+        at: 'gate1',
+      },
+      {
+        t: 'Harvest 3 Glowcaps',
+        h: 'Glowcaps grow in the Marsh. Hoots sells the seeds.',
+        p: () => [S.jr.h[1], 3],
+      },
+      {
+        t: 'Set out the pond beds',
+        h: 'Take ' + POND_COST + ' Glow Dust to the marsh pond.',
+        p: () => [S.pond, 1],
+        at: 'pondsite',
+      },
+      {
+        t: 'Harvest 4 plants from pond beds',
+        h: 'Plants grow 30% faster on the water.',
+        p: () => [S.sc.pond, 4],
+        at: 'pondsite',
+      },
+      {
+        t: 'Discover your first hybrid',
+        h: 'Grow a Moonflower and a Glowcap side by side on a pond, and keep trying.',
+        p: () => [S.hyb.some((n) => n) ? 1 : 0, 1],
+      },
+    ],
+  },
+  {
+    n: 'The Shattered Cavern',
+    who: 'cat',
+    line: 'I need a better view. For research. The Observatory wants Moonshards, and those only grow in the Cavern. Off you go. I will supervise.',
+    gift: 100,
+    steps: [
+      {
+        t: 'Clear the mist to the Cavern',
+        h: 'Take 150 Glow Dust and 4 Glowcap seeds to the second Waylight.',
+        p: () => [S.unlockedZones.cavern ? 1 : 0, 1],
+        at: 'gate2',
+      },
+      {
+        t: 'Gather 6 Moonshards',
+        h: 'They shine beside the crystal outcrops. Press E or click one.',
+        p: () => [S.shardAll, 6],
+        at: 'shard',
+      },
+      {
+        t: 'Harvest 3 Starcrystals',
+        h: 'They grow in the Cavern. Hoots sells the seeds.',
+        p: () => [S.jr.h[2], 3],
+      },
+      {
+        t: 'Help Nimbus build the Observatory',
+        h: 'It needs 350 Glow Dust and 6 Moonshards.',
+        p: () => [S.up[2], 1],
+        at: 'cat',
+      },
+    ],
+  },
+  {
+    n: 'The Starlight Festival',
+    who: 'fly',
+    line: 'I can see it from up here, Luna. The Great Lantern is ready to become a Grand Beacon! We need shards, rare blooms, and the light of a Full Moon.',
+    gift: 300,
+    steps: [
+      {
+        t: 'Build the frame of the Grand Beacon',
+        h: 'It needs 200 Glow Dust and 12 Moonshards.',
+        p: () => [S.beacon[0], 1],
+        at: 'beacon',
+      },
+      {
+        t: 'Fill its heart with 4 hybrid blooms',
+        h: 'Every hybrid you harvest now also gives you a bloom.',
+        p: () => [S.beacon[1] ? 4 : S.bloom, 4],
+        d: () => S.beacon[1],
+        at: 'beacon',
+      },
+      {
+        t: 'Kindle its flame with 6 Full Moon essences',
+        h: 'You need 2 from each area. Harvest anything there under a Full Moon, or craft Moon Essence.',
+        p: () => [S.beacon[2] ? 6 : 6 - Math.max(0, essShort() - S.inv.moonessence), 6],
+        d: () => S.beacon[2],
+        at: 'beacon',
+      },
+      {
+        t: 'Light the Grand Beacon',
+        h: 'Everyone is waiting for you at the Great Lantern.',
+        p: () => [S.fest, 1],
+        at: 'beacon',
+      },
+    ],
+  },
+];
+
+// what everyone says at the Starlight Festival: when (seconds), who, words
+const FESTIVAL = [
+  [1.5, 'fly', 'It is lit! Luna, look up! Look at all of it!'],
+  [6.5, 'owl', 'I have counted every star over this meadow. Tonight there are more.'],
+  [12, 'cat', 'Structurally perfect. I am not crying. There is dust in my eye.'],
+  [17.5, 'fly', 'There are nine kinds of dark, and you lit a lantern in all of them.'],
+  [23, '', 'The Great Lantern shines again. Thank you for tending the night.'],
+];
+
+// --- Lantern Alchemy ---
+const CRAFT_TABS = ['Elixirs', 'Lantern Oils', 'Gifts', 'Critters'],
+  FX_T = 60, // seconds one elixir lasts
+  FX_MAX = 180, // the most time you can stack
+  HEART = 5; // friendship points in one heart. Everyone has 5 hearts
+
+// Each recipe: k its name in S.inv and in models.js, tab which page, crops: [which crop, how many], dust, shards.
+// do is the button for using it, max is how many times an oil can be used, love is how much friendship a gift gives.
+// New recipes go at the end, because save codes store each one by its position in this list
+const RECIPES = [
+  {
+    k: 'dewdrop',
+    n: 'Dewdrop Elixir',
+    tab: 0,
+    d: 'All crops grow twice as fast for 60 seconds.',
+    crops: [
+      [0, 2],
+      [1, 1],
+    ],
+    dust: 10,
+    do: 'Drink',
+  },
+  {
+    k: 'glimmer',
+    n: 'Glimmer Tonic',
+    tab: 0,
+    d: 'Your lantern stays full for 60 seconds, wherever you roam.',
+    crops: [[0, 3]],
+    dust: 5,
+    do: 'Drink',
+  },
+  {
+    k: 'moonessence',
+    n: 'Moon Essence',
+    tab: 0,
+    d: 'For the Grand Beacon in Act 4. It stands in for any Full Moon essence you are missing.',
+    crops: [
+      [0, 2],
+      [1, 2],
+      [2, 1],
+    ],
+    dust: 40,
+    shards: 2,
+  },
+  {
+    k: 'starlight',
+    n: 'Starlight Oil',
+    tab: 1,
+    d: 'Luna’s lantern shines 15% further, for good. Works 3 times.',
+    crops: [[2, 3]],
+    dust: 60,
+    shards: 1,
+    do: 'Fill lantern',
+    max: 3,
+  },
+  {
+    k: 'evergleam',
+    n: 'Evergleam Oil',
+    tab: 1,
+    d: 'Your lantern dims 25% more slowly, for good. Works twice.',
+    crops: [
+      [0, 3],
+      [1, 3],
+    ],
+    dust: 40,
+    do: 'Fill lantern',
+    max: 2,
+  },
+  {
+    k: 'pipoil',
+    n: 'Firefly Oil',
+    tab: 1,
+    d: 'Pip glows brighter and lights up more of the path, for good. Works twice.',
+    crops: [[0, 5]],
+    dust: 25,
+    do: 'Give to Pip',
+    max: 2,
+  },
+  {
+    k: 'dreamtea',
+    n: 'Dream Tea',
+    tab: 2,
+    d: 'Everyone’s favourite. Worth a whole heart of friendship.',
+    crops: [
+      [0, 2],
+      [1, 2],
+    ],
+    dust: 10,
+    love: 5,
+  },
+  {
+    k: 'posy',
+    n: 'Moonflower Posy',
+    tab: 2,
+    d: 'A small, kind present. Worth nearly half a heart.',
+    crops: [[0, 2]],
+    dust: 3,
+    love: 2,
+  },
+  {
+    k: 'frogHome',
+    n: 'Dew-Frog home',
+    tab: 3,
+    home: 'frogHome',
+    d: 'A Dew-Frog mists the beds around it. Plants there grow 50% faster.',
+    crops: [
+      [0, 6],
+      [1, 3],
+    ],
+    dust: 20,
+  },
+  {
+    k: 'beetleHome',
+    n: 'Pebble-Beetle home',
+    tab: 3,
+    home: 'beetleHome',
+    d: 'A Pebble-Beetle gathers ripe plants and brings the Glow Dust to your Harvest Chest.',
+    crops: [
+      [0, 10],
+      [1, 4],
+    ],
+    dust: 40,
+  },
+  {
+    k: 'mothHome',
+    n: 'Moth-Sprite home',
+    tab: 3,
+    home: 'mothHome',
+    d: 'A Moth-Sprite visits the plants around it. Hybrids there are half as likely again.',
+    crops: [
+      [0, 6],
+      [1, 6],
+    ],
+    dust: 30,
+  },
+];
+
+// what each friend says when you give them something: [their favourite, anything else]
+const THANKS = {
+  owl: [
+    'Hoo! Dream Tea. My grandmother made it just like this.',
+    'For me? I will put it where I can see it.',
+  ],
+  cat: ['I accept this tea. I also accept you.', 'Acceptable. I will sit beside it. Possibly on it.'],
+  fly: [
+    'It tastes like the sky just before the stars come out!',
+    'It is almost as big as I am! Thank you, Luna!',
+  ],
+};
+
+// --- Spirit Critters ---
+// what: the critter's model, n: its name, how it helps and how much, hi: what it says when you visit
+const CRITTERS = {
+  frogHome: { what: 'dewfrog', n: 'Dew-Frog', grow: 1.5, hi: ['Ribbit. Drip.', 'Plip, plop!'] },
+  beetleHome: { what: 'beetle', n: 'Pebble-Beetle', wait: 5, hi: ['Tik tik. Busy!', 'Tik. Shiny!'] },
+  mothHome: { what: 'moth', n: 'Moth-Sprite', luck: 1.5, hi: ['Fwip, fwip...', 'Flutter?'] },
+};
+
+const MAXHOMES = 6; // how many homes of each kind the valley can hold
+
+// --- friendship and personal stories ---
+// Everyone Luna can be friends with. To add someone later (Marsh, Silk), put them at the END of this list,
+// then give them an entry in CAST, CHAT, THANKS and QUESTS, a portrait, a model and a place to stand
+const FRIENDS = ['owl', 'cat', 'fly'];
+
+const LOVE_CHAT = 1, // friendship for the first chat of each moon phase
+  LOVE_TASK = 1, // for collecting a Nightly Task that belongs to a friend
+  LOVE_STEP = 3; // for each step of their story
+
+// which friend each kind of Nightly Task belongs to. 'talk' tasks belong to whoever you talked to
+const TASK_FRIEND = {
+  buy: 'owl',
+  sell: 'owl',
+  rare: 'owl',
+  up: 'cat',
+  plant: 'cat',
+  combo: 'cat',
+  harvest: 'fly',
+  visit: 'fly',
+  fullmoon: 'fly',
+};
+
+// Each story has 3 steps. h: hearts needed first, ask: what they say, t: the objective, and one of
+//   find: [model, x, y, size]   something to walk up to
+//   bring: { crops, dust, shards }   things to hand over
+//   moon: true   visit them under a Full Moon
+// done: what they say at the end. gift: a blueprint for Build Mode, or wear: which of Luna's outfits it unlocks
+const QUESTS = {
+  owl: {
+    n: 'The Lost Telescope',
+    steps: [
+      {
+        h: 1,
+        ask: 'May I ask a favour? My grandmother’s brass telescope rolled away the night the light went out. I last heard it near the old oak, out west.',
+        t: 'Find the telescope near Grandmother Oak',
+        find: ['telescope', -455, 85, 0.62],
+        got: 'A brass telescope, a little scratched. Hoots will be so happy!',
+      },
+      {
+        h: 2,
+        ask: 'Hoo! You found it! But the lens is foggy. Grandmother always polished it with Moonflower petals.',
+        t: 'Bring Hoots what he needs to polish the lens',
+        bring: { crops: [[0, 6]], dust: 25 },
+      },
+      {
+        h: 3,
+        ask: 'It shines! Now we need a good sky. Come and see me under a Full Moon, and we will look through it together.',
+        t: 'Visit Hoots under a Full Moon',
+        moon: true,
+      },
+    ],
+    done: 'There, beside the moon. A small, steady star that nobody has named. I am calling it Luna. Take the drawings, and build a telescope of your own.',
+    gift: 'telescope',
+  },
+  cat: {
+    n: 'The Stargazing Tower',
+    steps: [
+      {
+        h: 1,
+        ask: 'I designed a tower once. Tall. Excellent for naps. The plans blew away to the Lantern Grove, down south. I was busy sleeping.',
+        t: 'Find the plans near the Lantern Grove',
+        find: ['plans', -20, 1225, 1],
+        got: 'Rolled-up plans, with one paw print in the corner. These are Nimbus’s.',
+      },
+      {
+        h: 2,
+        ask: 'My plans! With my paw print, which is the signature. Now the lights. Glowcaps make the best lights.',
+        t: 'Bring Nimbus lights for the tower',
+        bring: { crops: [[1, 5]], dust: 60 },
+      },
+      {
+        h: 3,
+        ask: 'Nearly there. The roof needs something that catches moonlight. Three Moonshards will do. I would fetch them, but I am comfortable.',
+        t: 'Bring Nimbus the last pieces',
+        bring: { dust: 120, shards: 3 },
+      },
+    ],
+    done: 'It is perfect. You can see every lantern in the valley from the top. I left a spot for you. Do not tell anyone I said that.',
+    gift: 'tower',
+  },
+  fly: {
+    n: 'Where Pip Came From',
+    steps: [
+      {
+        h: 1,
+        ask: 'Luna, can I tell you something? I don’t remember where I was born. But some nights I feel a warm light calling, out past the western rocks.',
+        t: 'Find the light that is calling Pip, in the west of the meadow',
+        find: ['ember', -520, 640, 1],
+        got: 'The little light hums the same tune as Pip. It drifts away to the north, over the marsh.',
+      },
+      {
+        h: 2,
+        ask: 'It knew my name! It flew north, to where the Giant Glowcaps grow. Will you come with me?',
+        t: 'Follow the light to the Giant Glowcaps',
+        find: ['ember', 660, -440, 1.15],
+        got: 'It glows brighter now, and points east, to the tallest crystal in the valley.',
+      },
+      {
+        h: 3,
+        ask: 'The Starlight Spire! That is the shape I see in my dreams. I am a bit scared, Luna. Stay close?',
+        t: 'Take Pip to the Starlight Spire',
+        find: ['ember', 2165, 640, 1.4],
+        got: 'Hundreds of tiny lights wake up around the Spire. They all hum Pip’s tune.',
+      },
+    ],
+    done: 'I was a spark from the Spire! I floated off to see the world, and the first thing I found was your lantern. I know where I came from now. And I know where home is.',
+    wear: 5,
   },
 };
