@@ -439,9 +439,11 @@ const house = mk.cottage();
 
 house.wide = 240;
 
-const shed = G(house, 142, 0, 8);
+const shed = G(house, 148, 0, 8); // clear of the cottage's roof
 
 shed.k = [mk.shed()];
+
+shed.s = [0.86, 0.86, 0.86];
 
 const dome = G(house, -52, 112, 18, [0, 0, 0.3]);
 
@@ -1613,8 +1615,8 @@ function settleNode(o) {
     Object.assign(HOME, { x: o.x, y: o.y, rot: o.rot || 0, door: at(o, 0, 99) });
     house.p = [o.x, 0, o.y];
     house.r[1] = y;
-    const c = at(o, -2, 40);
-    cat.p = [c.x, 158, c.y];
+    const c = at(o, 0, 33);
+    cat.p = [c.x, 146.5, c.y]; // his tummy rests on the roof ridge
     cat.r[1] = y;
     return;
   }
@@ -1703,7 +1705,7 @@ function refresh() {
         box(o, b);
         solids[solids.length - 1].water = o.k === 'lilypond';
       }
-    if (o.k === 'home' && S.up[1]) box(o, [146, 8, 50, 42]);
+    if (o.k === 'home' && S.up[1]) box(o, [148, 14, 46, 46]);
   }
   for (const n of NATURE)
     solids.push({ x: n.x, y: n.y, a: n.a, w: n.w * 0.9, d: n.d * 0.88, R: n.R, water: n.k === 'pool' });
@@ -1771,7 +1773,7 @@ const bridgeAt = (x, y, pad = 0) =>
     }),
   bridgeY = (x, y) => {
     const b = bridgeAt(x, y);
-    return b ? 6 + 13 * Math.cos((local(b, x, y)[0] / 74) * 1.45) : 0;
+    return b ? 19.4 * Math.cos((local(b, x, y)[0] / 74) * 1.45) - 0.4 : 0;
   };
 
 function pushOut(p) {
