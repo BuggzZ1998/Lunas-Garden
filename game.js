@@ -468,7 +468,7 @@ fly3.s = [0.8, 0.8, 0.8];
 world.push(house, cat, stall, owl, board, luna, fly3);
 
 /* ===== Garden Journal: crop log, Nightcrew memories and milestone stamps ===== */
-// S.jr: h harvests per crop, chat talks with [Owl, Cinder, Firefly], dust ever earned, moved buildings, full moon bursts, best combo,
+// S.jr: h harvests per crop, chat talks with [Hoots, Nimbus, Pip], dust ever earned, moved buildings, full moon bursts, best combo,
 // mem and st unlocked memory and stamp numbers, nw new things not yet looked at in each tab
 const freshJr = () => ({
   h: CROPS.map(() => 0),
@@ -555,7 +555,7 @@ function checkJournal(dt) {
     const q = MEM[m[0]];
     j.mem.push(m[0]);
     j.nw[1]++;
-    say('New memory from ' + CAST[q[0]].n.replace('The', 'the') + ': ' + q[1] + '.');
+    say('New memory from ' + CAST[q[0]].n + ': ' + q[1] + '.');
     sfx.chime();
   }
   msgT = 4;
@@ -631,7 +631,7 @@ function journal(b) {
               ? c.hint
               : c.moon === undefined
                 ? 'Something glows in the ' + ZONES[c.z].n + '.'
-                : 'The Owl only has this seed under a ' + PHASES[c.moon] + '.',
+                : 'Hoots only has this seed under a ' + PHASES[c.moon] + '.',
           ),
         );
       G2.append(d);
@@ -646,7 +646,9 @@ function journal(b) {
       c.width = c.height = 128;
       c.setAttribute('aria-hidden', 'true');
       portrait(c, w, 'happy', false);
-      h.append(c, el('h3', '', CAST[w].n));
+      const who = el('div');
+      who.append(el('h3', '', CAST[w].n), el('small', 'role', CAST[w].t));
+      h.append(c, who);
       page.append(h);
       MEM.forEach((m, i) => {
         if (m[0] !== w) return;
@@ -1071,7 +1073,7 @@ function tend(p, quiet) {
     const c = seedFor(p.z);
     if (S.seeds[c] < 1) {
       if (!quiet) {
-        say('No ' + CROPS[c].n + ' seeds. The Owl sells them.');
+        say('No ' + CROPS[c].n + ' seeds. Hoots sells them.');
         sfx.no();
       }
       return false;
@@ -1203,7 +1205,7 @@ function plantAll() {
   }
   const have = S.seeds[z] + (S.sel > 2 ? S.seeds[S.sel] : 0);
   if (!have) {
-    say('No ' + CROPS[z].n + ' seeds. The Owl sells them.');
+    say('No ' + CROPS[z].n + ' seeds. Hoots sells them.');
     sfx.no();
     return;
   }
@@ -1381,6 +1383,9 @@ function syncLayout() {
   refresh();
 }
 
+// 'the soil bed', but 'Hoots’ stall'
+const theName = (k) => (k === 'stall' ? KIND[k].n : 'the ' + KIND[k].n.toLowerCase());
+
 // '' when an object fits, otherwise the reason it does not
 function whyNot(o) {
   const b = foot(o),
@@ -1403,9 +1408,7 @@ function whyNot(o) {
     if (Math.abs(p) < b.w + 12 && Math.abs(q) < b.d + 12) return 'A Star Fragment is here';
   }
   for (const n of NATURE) if (overlap(b, n)) return 'Too close to ' + n.n;
-  for (const q of things())
-    if (q !== o && overlap(b, foot(q)))
-      return 'Too close to the ' + KIND[kindOf(q)].n.toLowerCase().replace('owl', 'Owl');
+  for (const q of things()) if (q !== o && overlap(b, foot(q))) return 'Too close to ' + theName(kindOf(q));
   return '';
 }
 
@@ -2246,7 +2249,7 @@ function hello(who) {
               UPS[S.up.indexOf(0)].cost +
               ' Glow Dust.',
         ];
-  // the Firefly gathers every hint that is true right now and gives the next one each time you visit
+  // Pip gathers every hint that is true right now and gives the next one each time you visit
   const tips = [],
     up = S.up.indexOf(0),
     task = S.q.find((q) => q.h >= q.n),
@@ -2259,12 +2262,12 @@ function hello(who) {
           ? ['wow', 'Full Moon tonight! If your moon crops ripen before it passes, they give double dust.']
           : S.seeds.slice(3).some((n) => n)
             ? ['wow', 'Full Moon tonight! Plant your rare seeds soon. Moon crops give double dust.']
-            : ['wow', 'Full Moon tonight! Moon crops give double dust, and the Owl has Moonpearl Roses.'],
+            : ['wow', 'Full Moon tonight! Moon crops give double dust, and Hoots has Moonpearl Roses.'],
     );
   if (task)
     tips.push(['proud', 'You finished a task: ' + qText(task) + '. Collect your reward at the task board!']);
   if (up >= 0 && S.dust >= UPS[up].cost)
-    tips.push(['wink', 'You have enough dust for the ' + UPS[up].n + '. Cinder can build it right now!']);
+    tips.push(['wink', 'You have enough dust for the ' + UPS[up].n + '. Nimbus can build it right now!']);
   if (S.sky.k) tips.push(['wow', SKIES[S.sky.k].n + '! ' + SKIES[S.sky.k].d]);
   if (S.plots.some(ripe)) tips.push(['wow', 'Something is glowing! A plant is ready to harvest.']);
   if (S.found.length < LAND.length && S.done > 0)
@@ -2288,7 +2291,7 @@ function hello(who) {
     ]);
   if (S.lan < 40) tips.push(['sleepy', 'Your lantern is getting low. Come stand by a glowing plant.']);
   if (!S.seeds.some((n) => n) && !S.plots.some((p) => p.s))
-    tips.push(['happy', 'You are out of seeds. The Owl can help with that!']);
+    tips.push(['happy', 'You are out of seeds. Hoots can help with that!']);
   return tips.length
     ? tips[flyTip++ % tips.length]
     : ['happy', 'Hi Luna! Click me any time you want a hint.'];
@@ -2302,7 +2305,7 @@ function talkBox(who) {
   const m = el('div', 'say'),
     p = el('p');
   p.setAttribute('aria-live', 'polite');
-  m.append(el('b', '', CAST[who].n), p);
+  m.append(el('b', '', CAST[who].n), el('small', 'role', CAST[who].t), p);
   d.append(c, m);
   if (!talkS || talkS.who !== who) {
     const [mood, line] = hello(who);
@@ -2701,8 +2704,8 @@ function show(name) {
     add(
       d,
       ...lines([
-        'The Owl sells seeds and buys Glow Dust. A different rare seed arrives with each moon phase.',
-        'Cinder, on the cottage roof, builds upgrades. The Firefly gives hints.',
+        'Hoots the owl sells seeds and buys Glow Dust. A different rare seed arrives with each moon phase.',
+        'Nimbus the cat, on the cottage roof, builds upgrades. Pip the firefly gives hints.',
         'Stay near home or glowing plants to keep your lantern bright.',
       ]),
       pill('Back', back, 'gold'),
@@ -3355,7 +3358,7 @@ function stash() {
   }
   const k = kindOf(o);
   if (KIND[k].fix) {
-    say('The ' + KIND[k].n.replace('Owl', 'Owl') + ' can move, but it cannot be put away.');
+    say((k === 'stall' ? '' : 'The ') + KIND[k].n + ' can move, but it cannot be put away.');
     sfx.no();
     return;
   }
@@ -3790,7 +3793,7 @@ function target() {
 function act() {
   const o = target();
   if (!o) {
-    say('Stand by a soil bed, the Owl, the cottage door or the task board.');
+    say('Stand by a soil bed, Hoots, the cottage door or the task board.');
     return;
   }
   o.k === 'plot' ? tend(o.p) : o.k === 'frag' ? collectFrag(o.f) : panel(o.k);
@@ -4101,7 +4104,7 @@ function update(dt) {
     say(
       phase() === 3
         ? 'Full Moon! Moon crops burst with double dust tonight.'
-        : PHASES[phase()] + ' rises. The Owl has ' + many(rareNow()) + '.',
+        : PHASES[phase()] + ' rises. Hoots has ' + many(rareNow()) + '.',
     );
     sfx.chime();
   }
@@ -4234,7 +4237,7 @@ function update(dt) {
     const h = [
       S.plots.some(ripe) ? 'Something is ripe! Hold E as you pass.' : 'Crops keep growing while you explore.',
       S.lan < 40 ? 'Your lantern is dim. Rest by a glowing plant.' : 'Glowing plants refill your lantern.',
-      'The Owl has ' +
+      'Hoots has ' +
         many(rareNow()) +
         ' this ' +
         PHASES[phase()].replace(' Moon', '').toLowerCase() +
@@ -4287,7 +4290,7 @@ let trI = 0,
   trT = 0,
   owlNear = 0,
   owlTurn = 0,
-  shimmer = 0; // the Firefly's glitter, the Owl's attention, Cinder's bell
+  shimmer = 0; // Pip's glitter, Hoots' attention, Nimbus's bell
 
 const LAMP = [1, 0.61, 0.29],
   DECOLIGHT = [
@@ -4331,7 +4334,7 @@ function scene(dt) {
   shutEyes(fly3, (T + 0.6) % 3.1 < 0.12);
   owl.s = [0.95 - Math.sin(T * 2) * 0.012, 0.95 + Math.sin(T * 2) * 0.022, 0.95];
   owl.wings.forEach((w, i) => (w.r[2] = (i ? 1 : -1) * Math.max(0, Math.sin(T * 0.9)) * 0.1));
-  // the Owl turns and gently tilts its head when Luna comes near
+  // Hoots turns and gently tilts its head when Luna comes near
   const rel = Math.atan2(S.x - OWL.x, S.y - OWL.y) - OWL.r * A8,
     od = Math.hypot(S.x - OWL.x, S.y - OWL.y),
     want = title ? 0 : clamp((215 - od) / 80, 0, 1),
@@ -4351,7 +4354,7 @@ function scene(dt) {
   cat.s[1] = 1.15 * (1 + Math.sin(T * 1.7) * 0.02);
   cat.tail.r = [0, Math.sin(T * 1.3) * 0.3, -0.12 + Math.sin(T * 1.9) * 0.2];
   cat.head.r = [0, Math.sin(T * 0.5) * 0.16, Math.sin(T * 0.8) * 0.05];
-  // Cinder's bell shimmers while the upgrade menu is open
+  // Nimbus's bell shimmers while the upgrade menu is open
   shimmer += ((open === 'cat' ? 1 : 0) - shimmer) * Math.min(1, dt * 4);
   cat.bellGlow.g.e = 0.35 + shimmer * (0.9 + 0.6 * Math.sin(T * 7));
   cat.bell.r[2] = Math.sin(T * 2.4) * 0.08 + Math.sin(T * 13) * 0.2 * shimmer;
@@ -4647,8 +4650,8 @@ function overlay() {
     }
   if (live) {
     const names = {
-      owl: ['Owl’s stall', OWL.x, 176, OWL.y],
-      cat: ['Cinder', cat.p[0], 232, cat.p[2]],
+      owl: ['Hoots’ stall', OWL.x, 176, OWL.y],
+      cat: ['Nimbus', cat.p[0], 232, cat.p[2]],
       tasks: ['Nightly Tasks', BOARD.x, 118, BOARD.y],
     };
     for (const k in names) {
@@ -4663,9 +4666,9 @@ function overlay() {
         q = scr(o.x, 0, o.y + (p ? 46 : 30));
       label(
         o.k === 'owl'
-          ? 'E: trade with the Owl'
+          ? 'E: trade with Hoots'
           : o.k === 'cat'
-            ? 'E: talk to Cinder'
+            ? 'E: talk to Nimbus'
             : o.k === 'tasks'
               ? 'E: read the tasks'
               : o.k === 'frag'
@@ -4718,7 +4721,7 @@ function overlay() {
       label(tip, q.x, q.y);
     } else if (hover?.k === 'fly') {
       const q = scr(fly3.p[0], fly3.p[1] + 34, fly3.p[2]);
-      label('The Firefly', q.x, q.y, true);
+      label('Pip', q.x, q.y, true);
     }
   }
   for (const p of pops) {

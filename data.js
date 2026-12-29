@@ -116,7 +116,7 @@ const PATHS = [
 const KIND = {
   bed: { n: 'Soil bed', f: [0, 0, 43, 34], h: 6, pr: 42, cost: 20 },
   home: { n: 'Cottage', f: [39, 16, 151, 74], s: [[0, 2, 88, 62]], h: 170, pr: 92, fix: 1 },
-  stall: { n: 'Owl’s stall', f: [-14, 20, 98, 48], s: [[-12, 16, 94, 42]], h: 150, pr: 74, fix: 1 },
+  stall: { n: 'Hoots’ stall', f: [-14, 20, 98, 48], s: [[-12, 16, 94, 42]], h: 150, pr: 74, fix: 1 },
   board: { n: 'Task board', f: [0, 4, 54, 18], s: [[0, 4, 44, 12]], h: 92, pr: 46, fix: 1 },
   tree: { n: 'Meadow tree', f: [0, 0, 21, 17], s: 12, h: 92, pr: 34 },
   willow: { n: 'Glow willow', f: [0, 0, 21, 17], s: 12, h: 98, pr: 40 },
@@ -192,9 +192,9 @@ const SKIES = [
 // --- the Nightcrew ---
 
 const CAST = {
-  owl: { n: 'The Owl', p: 330 },
-  cat: { n: 'Cinder', p: 440 },
-  fly: { n: 'The Firefly', p: 760 },
+  owl: { n: 'Hoots', t: 'The Owl Merchant', p: 330 },
+  cat: { n: 'Nimbus', t: 'The Cat Architect', p: 440 },
+  fly: { n: 'Pip', t: 'The Firefly Guide', p: 760 },
 };
 
 const CHAT = {
@@ -261,10 +261,10 @@ const qText = (q) =>
     plant: () => 'Plant ' + q.n + ' seeds',
     visit: () => 'Visit the ' + ZONES[q.a].n,
     up: () => 'Build the ' + UPS[q.a].n,
-    sell: () => 'Sell ' + q.n + ' Glow Dust to the Owl',
-    buy: () => 'Buy ' + q.n + ' seeds from the Owl',
+    sell: () => 'Sell ' + q.n + ' Glow Dust to Hoots',
+    buy: () => 'Buy ' + q.n + ' seeds from Hoots',
     combo: () => 'Harvest 5 plants in a row',
-    talk: () => 'Chat with ' + ['the Owl', 'Cinder', 'the Firefly'][q.a],
+    talk: () => 'Chat with ' + ['Hoots', 'Nimbus', 'Pip'][q.a],
     rare: () => 'Plant a rare moon seed',
     fullmoon: () => 'Harvest a moon crop under a Full Moon',
   })[q.t]();
@@ -306,14 +306,14 @@ const MEM = [
   [
     'owl',
     'The first perch',
-    'Chat with the Owl',
+    'Chat with Hoots',
     () => S.jr.chat[0] >= 1,
     'Before the stall there was only a fence post. I sat on it for one whole winter, waiting for someone to ask me what I was selling. I was not selling anything. It seemed rude to say so.',
   ],
   [
     'owl',
     'Moon Coins',
-    'Chat with the Owl 4 times',
+    'Chat with Hoots 4 times',
     () => S.jr.chat[0] >= 4,
     'The coins are pressed from moonlight that falls in the pond. You have to be quick. By morning it is only water again.',
   ],
@@ -341,7 +341,7 @@ const MEM = [
   [
     'cat',
     'Paw prints in the plans',
-    'Chat with Cinder',
+    'Chat with Nimbus',
     () => S.jr.chat[1] >= 1,
     'The blueprints are correct. The paw prints are also correct. They show where the sun lands at noon, in case there is ever a noon.',
   ],
@@ -376,14 +376,14 @@ const MEM = [
   [
     'fly',
     'A borrowed light',
-    'Chat with the Firefly',
+    'Chat with Pip',
     () => S.jr.chat[2] >= 1,
     'I was very small and very lost. Then a lantern came over the hill, humming. I have followed it ever since.',
   ],
   [
     'fly',
     'Names for the dark',
-    'Chat with the Firefly 4 times',
+    'Chat with Pip 4 times',
     () => S.jr.chat[2] >= 4,
     'There are nine kinds of dark. My favourite is the kind just before you open the cottage door.',
   ],
@@ -406,7 +406,7 @@ const MEM = [
     'Everyone together',
     'Finish 10 Nightly Tasks',
     () => S.done >= 10,
-    'Tonight the Owl laughed, Cinder purred, and you sat down for once. I made my light as big as it would go, so I could remember it.',
+    'Tonight Hoots laughed, Nimbus purred, and you sat down for once. I made my light as big as it would go, so I could remember it.',
   ],
 ];
 

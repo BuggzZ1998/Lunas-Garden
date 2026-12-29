@@ -479,6 +479,15 @@ button {
   font: 700 19px var(--title);
   color: #ffe7a8;
 }
+.role {
+  display: block;
+  font-size: 14px;
+  font-weight: 800;
+  color: #d9c8f2;
+}
+.say .role {
+  margin-bottom: 4px;
+}
 .say p {
   min-height: 4.2em;
 }
