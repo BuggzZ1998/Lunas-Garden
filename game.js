@@ -1,0 +1,4864 @@
+/* Luna's Garden: game.js (load last, needs all the others)
+   Contents: world, journal, saving, farming, tasks, layout, sky events, styles, menus, Build Mode, camera, input, main loop. */
+
+/* ===== The world: a wide valley with soft forest edges, painted ground, ponds, outcrops and landmarks ===== */
+// the valley is a rounded, wobbly shape. edgeD is 0 at the middle, 1 at the tree line
+const WX = 850,
+  WY = 520,
+  WRX = 1760,
+  WRY = 1400;
+
+const edgeD = (x, y) => {
+  const u = (x - WX) / WRX,
+    v = (y - WY) / WRY,
+    a = Math.atan2(v, u);
+  return (
+    Math.cbrt(Math.abs(u) ** 3 + Math.abs(v) ** 3) /
+    (1 + 0.045 * Math.sin(3 * a + 1) + 0.035 * Math.sin(5 * a + 2.4) + 0.02 * Math.sin(9 * a))
+  );
+};
+
+// the three areas fan out and curve once you leave the old garden
+const zoneF = (x, y) => {
+  const k = clamp((Math.abs(y - 490) - 400) / 420, 0, 1),
+    w = k * (70 * Math.sin(y * 0.006) + 40 * Math.sin(y * 0.013 + 1)),
+    a = 560 - 230 * k + w,
+    b = 1120 + 250 * k + w * 0.8;
+  return x < a ? -(a - x) : x < b ? Math.min(x - a, b - x) : b - x - 1e4;
+};
+
+const zoneAt = (x, y) => {
+  const f = zoneF(x, y);
+  return f < -9000 ? 2 : f < 0 ? 0 : 1;
+};
+
+const A8 = Math.PI / 8; // everything turns in steps of 22.5 degrees
+
+const at = (o, lx, lz) => {
+  const c = Math.cos(o.r * A8),
+    s = Math.sin(o.r * A8);
+  return { x: o.x + c * lx + s * lz, y: o.y - s * lx + c * lz };
+};
+
+// filled in from the saved layout, so they follow wherever you move them
+const HOME = { x: 160, y: 215, r: 0, door: { x: 160, y: 312 } },
+  OWL = { x: 470, y: 225, r: 0, door: { x: 470, y: 300 } },
+  BOARD = { x: 640, y: 262, r: 0, door: { x: 640, y: 308 } };
+
+const plotsFor = () =>
+  ZONES.flatMap((z, i) =>
+    Array.from({ length: 12 }, (_, k) => ({
+      x: i * 560 + 85 + (k % 4) * 130,
+      y: 510 + Math.floor(k / 4) * 118,
+      r: 0,
+      z: i,
+      c: i,
+      s: 0,
+      t: 0,
+    })),
+  );
+
+const PPT = PATHS.flat(),
+  pathD = (x, y) => {
+    let m = 1e9;
+    for (const q of PPT) {
+      const d = (q[0] - x) * (q[0] - x) + (q[1] - y) * (q[1] - y);
+      if (d < m) m = d;
+    }
+    return Math.sqrt(m);
+  };
+
+const GA = [-1900, -2100, 5500, 5000];
+
+function paintGround() {
+  const cw = Math.min(innerWidth < 800 ? 2816 : 4096, gl.getParameter(gl.MAX_TEXTURE_SIZE)),
+    k = cw / GA[2],
+    c = document.createElement('canvas');
+  c.width = cw;
+  c.height = Math.round(GA[3] * k);
+  const x = c.getContext('2d');
+  // soft colour of each area, blended where they meet
+  const s = document.createElement('canvas');
+  s.width = 220;
+  s.height = 200;
+  const sx = s.getContext('2d'),
+    im = sx.createImageData(220, 200),
+    rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)),
+    B = ['#5f9187', '#4a8b92', '#76709f'].map(rgb);
+  for (let j = 0; j < 200; j++)
+    for (let i = 0; i < 220; i++) {
+      const px = GA[0] + ((i + 0.5) / 220) * GA[2],
+        py = GA[1] + ((j + 0.5) / 200) * GA[3];
+      let r = 0,
+        g = 0,
+        b = 0;
+      for (let q = -3; q < 4; q++) {
+        const z = B[zoneAt(px + q * 38, py)];
+        r += z[0] / 7;
+        g += z[1] / 7;
+        b += z[2] / 7;
+      }
+      const o = (j * 220 + i) * 4;
+      im.data[o] = r;
+      im.data[o + 1] = g;
+      im.data[o + 2] = b;
+      im.data[o + 3] = 255;
+    }
+  sx.putImageData(im, 0, 0);
+  x.imageSmoothingQuality = 'high';
+  x.drawImage(s, 0, 0, c.width, c.height);
+  x.scale(k, k);
+  x.translate(-GA[0], -GA[1]);
+  const dabs = {
+    0: ['#6fa391', '#558577', '#7bab91'],
+    1: ['#57a0a0', '#3f7c88', '#4f9a90'],
+    2: ['#857fb0', '#665f90', '#8a78b4'],
+  };
+  const blob = (a, b, s, h, al) => {
+    x.globalAlpha = al;
+    x.fillStyle = h;
+    x.beginPath();
+    x.ellipse(a, b, s, s * sr(0.35, 0.6), sr(-0.3, 0.3), 0, TAU);
+    x.fill();
+  };
+  for (let i = 0; i < 5200; i++) {
+    const a = sr(GA[0], GA[0] + GA[2]),
+      b = sr(GA[1], GA[1] + GA[3]);
+    blob(a, b, sr(14, 72), dabs[zoneAt(a + sr(-60, 60), b)][i % 3], sr(0.05, 0.17));
+  }
+  for (const l of LAND)
+    for (let i = 0; i < 9; i++)
+      blob(
+        l.x + sr(-60, 60),
+        l.y + 30 + sr(-40, 40),
+        sr(110, 210),
+        ['#8fc0a4', '#7fc4bc', '#a59bd0'][zoneAt(l.x, l.y)],
+        0.07,
+      ); // clearings
+  x.lineCap = x.lineJoin = 'round';
+  const run = (p, w, c, a) => {
+    x.globalAlpha = a;
+    x.strokeStyle = c;
+    x.lineWidth = w;
+    x.beginPath();
+    p.forEach((q, i) => (i ? x.lineTo(...q) : x.moveTo(...q)));
+    x.stroke();
+  };
+  for (const [w, col, a] of [
+    [66, '#4f5f74', 0.28],
+    [56, '#8a6d6e', 0.75],
+    [48, '#b08d80', 1],
+    [34, '#c4a18e', 0.7],
+  ])
+    for (const p of PATHS) run(p, w, col, a);
+  for (const p of PATHS)
+    for (let i = 0; i < p.length * 7; i++) {
+      const q = p[sr(0, p.length) | 0],
+        a = q[0] + sr(-26, 26),
+        b = q[1] + sr(-22, 22);
+      x.globalAlpha = sr(0.2, 0.5);
+      x.fillStyle = i % 2 ? '#d9b9a2' : '#94756f';
+      x.beginPath();
+      x.ellipse(a, b, sr(2, 7), sr(1.4, 3.5), 0, 0, TAU);
+      x.fill();
+    }
+  x.globalAlpha = 1;
+  setGround(c, GA);
+}
+
+paintGround();
+
+const foot = (o, k = o.k || 'bed') => {
+  const [cx, cz, w, d] = KIND[k].f,
+    q = o.sc && !KIND[k].fix ? o.sc : 1,
+    c = at(o, cx * q, cz * q);
+  return { x: c.x, y: c.y, a: o.r * A8, w: w * q, d: d * q, R: Math.hypot(w, d) * q };
+};
+
+const local = (b, x, y) => {
+  const c = Math.cos(b.a),
+    s = Math.sin(b.a),
+    dx = x - b.x,
+    dy = y - b.y;
+  return [c * dx - s * dy, s * dx + c * dy];
+};
+
+function overlap(a, b) {
+  const dx = b.x - a.x,
+    dy = b.y - a.y;
+  if (Math.hypot(dx, dy) > a.R + b.R) return false;
+  for (const [p, q] of [
+    [a, b],
+    [b, a],
+  ]) {
+    const c = Math.cos(p.a),
+      s = Math.sin(p.a),
+      k = Math.abs(Math.cos(q.a - p.a)),
+      l = Math.abs(Math.sin(q.a - p.a));
+    if (
+      Math.abs(c * dx - s * dy) > p.w + q.w * k + q.d * l - 1.5 ||
+      Math.abs(s * dx + c * dy) > p.d + q.w * l + q.d * k - 1.5
+    )
+      return false;
+  }
+  return true;
+}
+
+// --- nature that stays put: ponds, crystal outcrops, rocks and landmarks ---
+const NATURE = [],
+  nat = (k, x, y, r, s, w, d, n) =>
+    NATURE.push({ k, s, r, n, x, y, a: r, w: w * s, d: d * s, R: Math.hypot(w, d) * s });
+
+for (const [x, y, s] of [
+  [730, 180, 1],
+  [1015, 350, 1],
+  [-240, 640, 1.3],
+  [90, -300, 1.15],
+  [980, -250, 1.35],
+  [420, 960, 1.2],
+  [1290, 1010, 1.25],
+  [1900, -110, 1],
+])
+  nat('pool', x, y, 0, s, 66, 41, 'the pond');
+
+for (const [x, y, r, s] of [
+  [1200, 170, 0.4, 1],
+  [1420, 190, -0.4, 1],
+  [1560, 180, 0.9, 1],
+  [1470, 345, 0.2, 1],
+  [1244, 330, 1.2, 1],
+  [1840, 150, 0, 1.5],
+  [1990, 240, 0.6, 1.1],
+  [2280, 60, 0.3, 1.7],
+  [1560, -150, 1, 1.4],
+  [1330, -260, 0.2, 1.1],
+  [2020, -560, 0.5, 1.5],
+  [1640, 960, 0.2, 1.6],
+  [1900, 700, 0.8, 1.3],
+  [2330, 840, 0.4, 1.5],
+  [1560, 1480, 0.7, 1.4],
+])
+  nat('crystals', x, y, r, s, 32, 21, 'the crystals');
+
+for (const [x, y, r, s] of [
+  [-700, 330, 0, 1.5],
+  [-210, 60, 0.5, 1.1],
+  [-600, 760, 1, 1.4],
+  [-130, 900, 0.3, 1.2],
+  [-300, -300, 0.8, 1.4],
+  [240, 1420, 0.2, 1.3],
+  [330, -240, 0.6, 1],
+  [620, 1010, 0.1, 1.1],
+  [1130, -60, 0.9, 1],
+  [1000, 1130, 0, 1],
+  [-560, 1130, 0.4, 1.3],
+  [1180, -760, 0.4, 1.3],
+])
+  nat('rocks', x, y, r, s, 36, 24, 'the rocks');
+
+for (const l of LAND) nat(l.k, l.x, l.y, 0, 1, l.hw, l.hd, l.n);
+
+// --- the layout a new garden starts with. You can move all of it in Build Mode ---
+const LAYOUT = [
+  { k: 'home', x: 160, y: 215, r: 0 },
+  { k: 'stall', x: 470, y: 225, r: 0 },
+  { k: 'board', x: 640, y: 262, r: 0 },
+];
+
+{
+  const put = (k, x, y, r = 0, sc) =>
+    LAYOUT.push(
+      sc ? { k, x: Math.round(x), y: Math.round(y), r, sc: Math.round(sc * 100) / 100 } : { k, x, y, r },
+    );
+  for (let i = 0; i < 11; i++) if (i !== 6 && i !== 7) put('fence', 62 + i * 41, 462);
+  for (const [x, y] of [
+    [160, 322],
+    [176, 358],
+    [204, 391],
+    [470, 322],
+    [466, 360],
+    [640, 332],
+    [638, 372],
+  ])
+    put('stone', x, y);
+  for (const [x, y] of [
+    [60, 400],
+    [560, 350],
+    [904, 385],
+    [1190, 392],
+    [1540, 392],
+    [-250, 418],
+    [-400, 560],
+    [330, 1130],
+    [1180, 1150],
+    [-90, -510],
+    [960, -420],
+    [1800, 430],
+    [2170, 250],
+    [1700, 1140],
+  ])
+    put('post', x, y);
+  const beds = plotsFor().map((p) => foot(p)),
+    deco = DECOR.map(([k, , x, y, r]) => foot({ k, x, y, r })),
+    tree = (x, y, gap) => {
+      const z = zoneAt(x, y),
+        k = ['tree', 'willow', 'pine'][z],
+        o = {
+          k,
+          x: Math.round(x),
+          y: Math.round(y),
+          r: sr(0, 16) | 0,
+          sc: Math.round(sr(0.9, 1.25) * 100) / 100,
+        },
+        b = foot(o);
+      b.w += gap;
+      b.d += gap;
+      b.R += gap * 1.5;
+      if (
+        edgeD(x, y) > 0.93 ||
+        pathD(x, y) < 58 ||
+        [...beds, ...deco, ...NATURE].some((q) => overlap(q, b)) ||
+        LAYOUT.some((q) => overlap(foot(q), b))
+      )
+        return;
+      LAYOUT.push(o);
+    };
+  for (let i = 0; i < 19; i++) tree(-70 + i * 98 + sr(-14, 14), 34 + sr(-16, 16), 6);
+  for (let c = 0; c < 46; c++) {
+    const a = c * 2.399,
+      q = 0.24 + 0.7 * Math.sqrt((c + 0.5) / 46),
+      cx = WX + Math.cos(a) * q * WRX * 0.95,
+      cy = WY + Math.sin(a) * q * WRY * 0.95,
+      n = 3 + (sr(0, 4) | 0);
+    if (cx > -130 && cx < 1720 && cy > 70 && cy < 900) continue;
+    for (let i = 0; i < n; i++) tree(cx + sr(-95, 95), cy + sr(-75, 75), 12);
+  }
+}
+
+// --- scenery that is never moved ---
+const world = [],
+  still = (k, x, z, ry = 0, s = 1, arg) => {
+    lowPoly = true;
+    const n = mk[k](arg);
+    lowPoly = false;
+    n.p = [x, 0, z];
+    n.r[1] = ry;
+    n.s = [s, s, s];
+    n.still = true;
+    n.wide = 130 * s;
+    world.push(n);
+    return n;
+  };
+
+for (const n of NATURE) {
+  const q = still(n.k, n.x, n.y, n.r, n.s);
+  if (LAND.some((l) => l.k === n.k)) q.wide = 330;
+}
+
+// the forest edge: loose, uneven rows of trees and rocks that melt into the mist
+const MIST = [];
+
+for (let row = 0; row < 4; row++) {
+  const n = [104, 96, 84, 74][row];
+  for (let i = 0; i < n; i++) {
+    const a = ((i + (row % 2) * 0.5 + sr(-0.28, 0.28)) / n) * TAU;
+    let r = 1;
+    for (let q = 0; q < 14; q++) {
+      const d = edgeD(WX + Math.cos(a) * r * WRX, WY + Math.sin(a) * r * WRY);
+      r *= (1.02 + row * 0.075 + sr(-0.004, 0.004)) / d;
+    }
+    r += sr(-0.018, 0.022);
+    const x = WX + Math.cos(a) * r * WRX,
+      y = WY + Math.sin(a) * r * WRY;
+    if (row === 0 && i % 9 === 4) {
+      still('rocks', x, y, a, sr(1.3, 2));
+      continue;
+    }
+    still(['tree', 'willow', 'pine'][zoneAt(x, y)], x, y, sr(0, 6), sr(1, 1.45) + row * 0.06);
+    if (row === 1 && i % 2) MIST.push([x, y, sr(0, TAU)]);
+  }
+}
+
+// grass, flowers, reeds and mushrooms. They tuck themselves away under anything you build
+const tufts = [],
+  tuft = (k, x, y, s, arg) => tufts.push({ n: still(k, x, y, 0, s, arg), x, y });
+
+for (const [k, x, y] of [
+  ['reeds', 648, 165],
+  ['reeds', 815, 205],
+  ['reeds', 930, 330],
+  ['reeds', 1090, 375],
+  ['reeds', 1088, 190],
+  ['mushroom', 30, 350],
+  ['mushroom', 370, 130],
+  ['mushroom', 560, 170],
+  ['mushroom', 830, 140],
+])
+  tuft(k, x, y, 1);
+
+for (const n of NATURE)
+  if (n.k === 'pool')
+    for (let i = 0; i < 4; i++) {
+      const a = i * 1.7 + n.x;
+      tuft('reeds', n.x + Math.cos(a) * n.w * 1.25, n.y + Math.sin(a) * n.d * 1.3, sr(0.9, 1.2));
+    }
+
+for (let i = 0, t = 0; i < 2100 && t < 9000; t++) {
+  const x = sr(WX - WRX, WX + WRX),
+    z = sr(WY - WRY, WY + WRY);
+  if (
+    edgeD(x, z) > 1.03 ||
+    pathD(x, z) < 34 ||
+    NATURE.some(
+      (n) => Math.hypot(n.x - x, n.y - z) < n.R && Math.abs(n.x - x) < n.w + 8 && Math.abs(n.y - z) < n.d + 8,
+    )
+  )
+    continue;
+  const q = zoneAt(x, z);
+  if (i % 6 === 5) tuft('flower', x, z, sr(0.8, 1.1), ZONES[q].fl[i % 3]);
+  else if (i % 37 === 7) tuft('mushroom', x, z, sr(0.8, 1.3));
+  else tuft('grass', x, z, sr(0.75, 1.3), i % 2 ? ZONES[q].leaf : ['#8cc0a0', '#74c9b8', '#a59ad8'][q]);
+  i++;
+}
+
+// living things and buildings that change
+const house = mk.cottage();
+
+house.wide = 240;
+
+const shed = G(house, 142, 0, 8);
+
+shed.k = [mk.shed()];
+
+const dome = G(house, -52, 112, 18, [0, 0, 0.3]);
+
+dome.k = [mk.dome()];
+
+dome.s = [0.95, 0.95, 0.95];
+
+const pile = G(house, -118, 0, 38);
+
+pile.k = [mk.woodpile()];
+
+pile.s = [0.72, 0.72, 0.72];
+
+const cat = mk.cat();
+
+cat.s = [1.15, 1.15, 1.15];
+
+const stall = mk.stall();
+
+stall.still = true;
+
+stall.wide = 160;
+
+const owl = mk.owl();
+
+owl.s = [0.95, 0.95, 0.95];
+
+const board = mk.board();
+
+board.still = true;
+
+const luna = mk.luna(),
+  fly3 = mk.fly();
+
+fly3.s = [0.8, 0.8, 0.8];
+
+world.push(house, cat, stall, owl, board, luna, fly3);
+
+/* ===== Garden Journal: crop log, Nightcrew memories and milestone stamps ===== */
+// S.jr: h harvests per crop, chat talks with [Owl, Cinder, Firefly], dust ever earned, moved buildings, full moon bursts, best combo,
+// mem and st unlocked memory and stamp numbers, nw new things not yet looked at in each tab
+const freshJr = () => ({
+  h: CROPS.map(() => 0),
+  chat: [0, 0, 0],
+  dust: 0,
+  moved: 0,
+  full: 0,
+  combo: 0,
+  frag: 0,
+  sky: [0, 0, 0],
+  mem: [],
+  st: [],
+  nw: [0, 0, 0],
+});
+
+const up3 = () => S.up.filter((u) => u).length,
+  grown = () => CROPS.filter((c, i) => known(i)).length,
+  known = (i) => S.jr.h[i] > 0 || (i >= FIRST_HYB && S.hyb[i - FIRST_HYB] > 0);
+
+function tidyJr(v, g) {
+  const n = (x, hi) => {
+      x = Math.floor(Number(x));
+      return x > 0 ? Math.min(x, hi) : 0;
+    },
+    A = (x) => (Array.isArray(x) ? x : []),
+    j = freshJr(),
+    pickN = (l, m) => [...new Set(A(l).filter((i) => Number.isInteger(i) && i >= 0 && i < m))];
+  const o =
+    v && typeof v === 'object'
+      ? v
+      : { dust: g.dust + [30, 120, 350].reduce((a, c, i) => a + (g.up[i] ? c : 0), 0) };
+  j.h = j.h.map((_, i) => n(A(o.h)[i], 1e7));
+  j.chat = j.chat.map((_, i) => n(A(o.chat)[i], 1e6));
+  j.sky = j.sky.map((_, i) => n(A(o.sky)[i], 1e6));
+  for (const k of ['dust', 'moved', 'full', 'combo', 'frag']) j[k] = n(o[k], 1e9);
+  j.mem = pickN(o.mem, MEM.length);
+  j.st = pickN(o.st, STAMPS.length);
+  j.nw = j.nw.map((_, i) => n(A(o.nw)[i], 99));
+  if (
+    !j.moved &&
+    g.objs.some(
+      (q) => KIND[q.k].fix && !LAYOUT.some((l) => l.k === q.k && l.x === q.x && l.y === q.y && l.r === q.r),
+    )
+  )
+    j.moved = 1;
+  return j;
+}
+
+const earn = (n) => {
+  S.dust += n;
+  S.jr.dust += n;
+};
+
+// runs twice a second: adds anything newly earned, one at a time so each gets its moment
+let jrT = 0,
+  jTab = 0;
+
+function checkJournal(dt) {
+  if ((jrT -= dt) > 0) return;
+  jrT = 0.5;
+  const j = S.jr,
+    m = MEM.map((_, i) => i).filter((i) => !j.mem.includes(i) && MEM[i][3]()),
+    s = STAMPS.map((_, i) => i).filter((i) => !j.st.includes(i) && (([a, b]) => a >= b)(STAMPS[i][3]()));
+  if (!m.length && !s.length) return;
+  if (m.length + s.length > 3) {
+    j.mem.push(...m);
+    j.st.push(...s);
+    j.nw[1] += m.length;
+    j.nw[2] += s.length;
+    say(m.length + s.length + ' new pages in your Garden Journal!');
+    msgT = 4;
+    sfx.chime();
+    save(true);
+    return;
+  }
+  if (msgT > 0.6 || open) return;
+  if (s.length) {
+    j.st.push(s[0]);
+    j.nw[2]++;
+    say('New stamp: ' + STAMPS[s[0]][1] + '! See it in your journal.');
+    pop(S.x, 112, S.y, 'New stamp!', '#ffd0dc', 1.05);
+    sfx.big();
+  } else {
+    const q = MEM[m[0]];
+    j.mem.push(m[0]);
+    j.nw[1]++;
+    say('New memory from ' + CAST[q[0]].n.replace('The', 'the') + ': ' + q[1] + '.');
+    sfx.chime();
+  }
+  msgT = 4;
+  save(true);
+}
+
+function journal(b) {
+  const T = ['Crop Log', 'Nightcrew Memories', 'Milestone Stamps'],
+    j = S.jr;
+  b.append(el('h2', 'jh', 'Garden Journal'));
+  const bar = el('div', 'tabs');
+  bar.setAttribute('role', 'tablist');
+  T.forEach((t, i) => {
+    const q = el('button', 'tab' + (i === jTab ? ' on' : ''), t);
+    q.type = 'button';
+    q.id = 'tab' + i;
+    q.setAttribute('role', 'tab');
+    q.setAttribute('aria-selected', i === jTab);
+    q.tabIndex = i === jTab ? 0 : -1;
+    if (j.nw[i] && i !== jTab) q.append(el('i', 'dot', j.nw[i]));
+    const go = (k) => {
+      jTab = k;
+      sfx.tap();
+      $('shop').scrollTop = 0;
+      panel('journal');
+      $('tab' + k).focus();
+    };
+    q.onclick = () => go(i);
+    q.onkeydown = (e) => {
+      const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? 2 : 0;
+      if (d) {
+        e.preventDefault();
+        go((i + d) % 3);
+      }
+    };
+    bar.append(q);
+  });
+  b.append(bar);
+  j.nw[jTab] = 0;
+  const page = el('div', 'page');
+  page.setAttribute('role', 'tabpanel');
+  page.setAttribute('aria-labelledby', 'tab' + jTab);
+  b.append(page);
+  if (jTab === 0) {
+    page.append(
+      el('p', 'sub', 'Discovered ' + grown() + ' of ' + CROPS.length + '. Harvest a crop once to log it.'),
+    );
+    const G2 = el('div', 'jgrid');
+    CROPS.forEach((c, i) => {
+      const k = known(i),
+        d = el('div', 'jc' + (k ? '' : ' secret'));
+      d.append(icon('crop' + i), el('b', '', k ? c.n : '???'));
+      if (k)
+        d.append(
+          el('span', 'big', S.jr.h[i] + ' harvested'),
+          el('span', '', c.give + ' Glow Dust' + (c.coins ? ', ' + c.coins + ' Moon Coins' : '')),
+          el(
+            'span',
+            'dim',
+            c.mix
+              ? CROPS[c.mix[0]].n + ' + ' + CROPS[c.mix[1]].n
+              : c.moon === undefined
+                ? ZONES[c.z].n
+                : PHASES[c.moon] + ', double when full',
+          ),
+        );
+      else
+        d.append(
+          el(
+            'span',
+            'dim',
+            c.mix
+              ? c.hint
+              : c.moon === undefined
+                ? 'Something glows in the ' + ZONES[c.z].n + '.'
+                : 'The Owl only has this seed under a ' + PHASES[c.moon] + '.',
+          ),
+        );
+      G2.append(d);
+    });
+    page.append(G2);
+  }
+  if (jTab === 1) {
+    page.append(el('p', 'sub', j.mem.length + ' of ' + MEM.length + ' memories collected.'));
+    for (const w of ['owl', 'cat', 'fly']) {
+      const h = el('div', 'jwho'),
+        c = el('canvas');
+      c.width = c.height = 128;
+      c.setAttribute('aria-hidden', 'true');
+      portrait(c, w, 'happy', false);
+      h.append(c, el('h3', '', CAST[w].n));
+      page.append(h);
+      MEM.forEach((m, i) => {
+        if (m[0] !== w) return;
+        const k = j.mem.includes(i),
+          d = el('div', 'note1' + (k ? '' : ' shut'));
+        d.append(
+          el('b', '', k ? m[1] : 'A memory yet to come'),
+          el('p', '', k ? m[4] : m[2] + ' to unlock.'),
+        );
+        page.append(d);
+      });
+    }
+  }
+  if (jTab === 2) {
+    page.append(el('p', 'sub', j.st.length + ' of ' + STAMPS.length + ' stamps collected.'));
+    const G2 = el('div', 'jgrid');
+    STAMPS.forEach(([k, n, t, f], i) => {
+      const on = j.st.includes(i),
+        [a, z] = f(),
+        d = el('div', 'jc st' + (on ? ' on' : '')),
+        r = el('div', 'seal');
+      r.append(icon(k));
+      d.append(r, el('b', '', n), el('span', 'dim', t));
+      if (!on && z > 1) {
+        const q = el('div', 'bar'),
+          x = el('i');
+        x.style.width = Math.min(100, (a / z) * 100) + '%';
+        q.append(x);
+        d.append(q, el('span', '', Math.min(a, z) + ' of ' + z));
+      }
+      G2.append(d);
+    });
+    page.append(G2);
+  }
+}
+
+/* ===== Your garden: saving, farming, moon phases and Nightly Tasks ===== */
+
+const copyLayout = () => LAYOUT.map((o) => ({ ...o }));
+
+const fresh = () => ({
+  v: 3,
+  started: false,
+  dust: 0,
+  coins: 6,
+  seeds: [4, 0, 0, 0, 0, 0, 0],
+  sel: -1,
+  up: [0, 0, 0],
+  x: 300,
+  y: 430,
+  lan: 100,
+  plots: plotsFor(),
+  objs: copyLayout(),
+  store: {},
+  found: [],
+  hyb: [0, 0, 0, 0],
+  jr: freshJr(),
+  sky: { k: 0, t: 0, next: 40, last: 0 },
+  frags: [],
+  look: { roof: 0, cloth: 0, lamp: 0 },
+  moon: 0,
+  stock: STOCK,
+  q: [],
+  done: 0,
+  past: [],
+  seen: [1, 0, 0],
+});
+
+let S = fresh(),
+  hasSave = false,
+  mode = 'title',
+  set = { music: 0.4, sfx: 0.6, amb: 0.5, ambOn: true, mute: false, glow: 1, zoom: 1 };
+
+/* Checks any saved garden, old or new, and returns a safe version 3 one.
+   Version 3 keeps every object: plots [{x,y,r,z,c,s,t}] and objs [{k,x,y,r,sc}], where r counts 22.5 degree turns.
+   Older gardens had fixed places, so their beds, crops and decorations start in the standard layout. */
+function tidy(v) {
+  const n = (x, lo, hi, d = lo) => {
+      x = Number(x);
+      return Number.isFinite(x) ? clamp(x, lo, hi) : d;
+    },
+    w = (x, hi) => Math.floor(n(x, 0, hi)),
+    A = (x) => (Array.isArray(x) ? x : []),
+    g = fresh();
+  g.started =
+    v.v >= 2
+      ? !!v.started
+      : !!(
+          v.dust ||
+          v.coins !== 6 ||
+          A(v.up).some((u) => u) ||
+          A(v.plots).some((p) => p?.s) ||
+          A(v.seeds)[0] !== 4
+        );
+  g.dust = w(v.dust, 1e9);
+  g.coins = w(v.coins, 1e9);
+  g.seeds = g.seeds.map((_, i) => w(A(v.seeds)[i], 1e6));
+  g.sel = Math.floor(n(v.sel, -1, 6));
+  g.up = g.up.map((_, i) => w(A(v.up)[i], 1));
+  g.lan = n(v.lan, 0, 100, 100);
+  g.moon = n(v.moon, 0, 1e9);
+  g.stock = w(v.stock ?? STOCK, STOCK);
+  g.done = w(v.done, 1e6);
+  g.hyb = g.hyb.map((_, i) => w(A(v.hyb)[i], 1e6));
+  g.past = A(v.past).slice(-5).map(String);
+  g.seen = [0, 1, 2].map((i) => w(A(v.seen)[i], 1));
+  g.q = A(v.q)
+    .filter((q) => q && Object.hasOwn(TASKS, q.t))
+    .slice(0, 3)
+    .map((o) => {
+      const q = { t: o.t, n: Math.max(1, w(o.n, 1e4)), r: w(o.r, 1e4), h: 0 };
+      if (o.a !== undefined || TASKS[o.t]) q.a = w(o.a, TASKS[o.t]);
+      q.h = w(o.h, q.n);
+      return q;
+    });
+  if (v.v >= 2) {
+    g.x = n(v.x, WX - WRX, WX + WRX, 300);
+    g.y = n(v.y, WY - WRY, WY + WRY, 430);
+  }
+  const crop = (p, o) => {
+      if (o?.s) {
+        p.s = 1;
+        p.t = n(o.t, 0, 1e6);
+        p.c = w(o.c ?? p.z, CROPS.length - 1);
+        if (CROPS[p.c].mix) p.t = Math.max(p.t, CROPS[p.c].time);
+      }
+      return p;
+    },
+    pos = (o) => ({
+      x: Math.round(n(o.x, WX - WRX * 1.1, WX + WRX * 1.1, WX)),
+      y: Math.round(n(o.y, WY - WRY * 1.1, WY + WRY * 1.1, WY)),
+      r: w(o.r, 15),
+    });
+  if (v.v === 3) {
+    g.plots = A(v.plots)
+      .slice(0, 80)
+      .filter((p) => p)
+      .map((p) => {
+        const q = { ...pos(p), z: 0, c: 0, s: 0, t: 0 };
+        q.z = q.c = zoneAt(q.x, q.y);
+        return crop(q, p);
+      });
+    const one = new Set();
+    g.objs = [];
+    for (const o of A(v.objs).slice(0, 460)) {
+      if (!o || !Object.hasOwn(KIND, o.k) || o.k === 'bed') continue;
+      const d = DECOR.findIndex((q) => q[0] === o.k);
+      if (KIND[o.k].fix || d >= 0) {
+        if (one.has(o.k) || d >= g.done) continue;
+        one.add(o.k);
+      }
+      const q = { k: o.k, ...pos(o) };
+      if (o.sc) q.sc = n(o.sc, 0.6, 1.6, 1);
+      g.objs.push(q);
+    }
+    for (const o of LAYOUT) if (KIND[o.k].fix && !one.has(o.k)) g.objs.push({ ...o });
+    for (const k in KIND)
+      if (!KIND[k].fix) {
+        const c = w(v.store?.[k], 999);
+        if (c) g.store[k] = c;
+      }
+    DECOR.forEach(([k], i) => {
+      delete g.store[k];
+      if (i < g.done && !one.has(k)) g.store[k] = 1;
+    });
+    g.found = LAND.map((l) => l.k).filter((k) => A(v.found).includes(k));
+  } else {
+    g.plots.forEach((p, i) => crop(p, A(v.plots)[i]));
+    DECOR.forEach(([k, , x, y, r], i) => {
+      if (i < g.done) g.objs.push({ k, x, y, r });
+    });
+  }
+  g.jr = tidyJr(v.jr, g);
+  const k = v.sky || {};
+  g.sky = { k: w(k.k, 3), t: n(k.t, 0, EVENT_T), next: v.sky ? n(k.next, 0, 200) : 40, last: w(k.last, 3) };
+  if (!g.sky.t) g.sky.k = 0;
+  g.frags = A(v.frags)
+    .slice(0, MAXFRAG)
+    .filter((f) => f && Number.isFinite(f.x) && Number.isFinite(f.y))
+    .map((f) => ({ x: f.x, y: f.y }));
+  for (const q in g.look) g.look[q] = w(v.look?.[q], LOOKN[q]);
+  return g;
+}
+
+try {
+  Object.assign(set, JSON.parse(localStorage.getItem('luna1set')) || {});
+} catch (e) {}
+
+try {
+  const v = JSON.parse(localStorage.getItem('luna1'));
+  if (v && Array.isArray(v.plots)) {
+    if (v.v !== 3) localStorage.setItem('luna1-before-world', JSON.stringify(v));
+    S = tidy(v);
+    hasSave = S.started;
+  }
+} catch (e) {
+  S = fresh();
+}
+
+let savedT = 0;
+
+function save(quiet) {
+  if (!S.started) return;
+  try {
+    localStorage.setItem('luna1', JSON.stringify(S));
+    hasSave = true;
+    if (!quiet) savedT = 1.6;
+  } catch (e) {}
+}
+
+function saveSet() {
+  try {
+    localStorage.setItem('luna1set', JSON.stringify(set));
+  } catch (e) {}
+  mixer();
+  save();
+}
+
+// --- save codes: the whole garden packed into one line of text, with a check number to catch typing mistakes ---
+const sum = (t) => {
+    let h = 7;
+    for (const c of t) h = (h * 31 + c.charCodeAt(0)) % 1679616;
+    return h.toString(36).padStart(4, '0');
+  },
+  KN = Object.keys(KIND),
+  STD = () => [...copyLayout(), ...DECOR.map(([k, , x, y, r]) => ({ k, x, y, r }))],
+  oKey = (o) => [o.k, o.x, o.y, o.r, o.sc || 1].join();
+
+// only the differences from the standard layout go in the code, which keeps it short
+function diffFrom(std, list, pack) {
+  const left = new Map();
+  list.forEach((o) => {
+    const k = oKey(o);
+    left.set(k, [...(left.get(k) || []), o]);
+  });
+  const gone = [],
+    same = [];
+  std.forEach((o, i) => {
+    const m = left.get(oKey(o));
+    m?.length ? same.push(m.shift()) : gone.push(i);
+  });
+  const extra = [...left.values()].flat();
+  return { gone, extra: extra.map(pack), order: [...same, ...extra] };
+}
+
+function exportCode() {
+  const r = Math.round,
+    o = diffFrom(STD(), S.objs, (o) => [KN.indexOf(o.k), o.x, o.y, o.r, r((o.sc || 1) * 100)]),
+    b = diffFrom(plotsFor(), S.plots, (p) => [p.x, p.y, p.r]),
+    d = [
+      3,
+      S.dust,
+      S.coins,
+      S.seeds,
+      S.sel,
+      S.up,
+      r(S.x),
+      r(S.y),
+      r(S.lan),
+      r(S.moon),
+      S.stock,
+      S.q.map((q) => [q.t, q.a ?? -1, q.n, q.r, q.h]),
+      S.done,
+      S.past,
+      S.seen,
+      b.order.flatMap((p, i) => (p.s ? [[i, p.c, r(p.t)]] : [])),
+      o.gone,
+      o.extra,
+      b.gone,
+      b.extra,
+      S.store,
+      S.found,
+      S.hyb,
+      ((j) => [j.h, j.chat, j.dust, j.moved, j.full, j.combo, j.mem, j.st, j.frag, j.sky])(S.jr),
+      [S.sky.k, r(S.sky.t), r(S.sky.next), S.sky.last],
+      S.frags.map((f) => [f.x, f.y]),
+      [S.look.roof, S.look.cloth, S.look.lamp],
+    ];
+  const t = btoa(JSON.stringify(d)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
+  return 'LUNA-' + sum(t) + '-' + t;
+}
+
+function readCode(text) {
+  // returns a checked garden, or null if the code is damaged. Codes from before the wider world still work
+  try {
+    const m = /^LUNA-([0-9a-z]{4})-([\w-]+)$/.exec(text.replace(/\s+/g, ''));
+    if (!m || sum(m[2]) !== m[1]) return null;
+    const d = JSON.parse(atob(m[2].replace(/-/g, '+').replace(/_/g, '/')));
+    if (d[0] !== 2 && d[0] !== 3) return null;
+    const minus = (l, g) => {
+      const s = new Set(g);
+      return l.filter((_, i) => !s.has(i));
+    };
+    const plots =
+      d[0] === 3 ? [...minus(plotsFor(), d[18]), ...d[19].map(([x, y, r]) => ({ x, y, r }))] : plotsFor();
+    for (const [i, c, t] of d[15]) if (plots[i]) Object.assign(plots[i], { s: 1, c, t });
+    return tidy({
+      v: d[0],
+      started: true,
+      dust: d[1],
+      coins: d[2],
+      seeds: d[3],
+      sel: d[4],
+      up: d[5],
+      x: d[6],
+      y: d[7],
+      lan: d[8],
+      moon: d[9],
+      stock: d[10],
+      q: d[11].map(([t, a, n, r, h]) => (a >= 0 ? { t, a, n, r, h } : { t, n, r, h })),
+      done: d[12],
+      past: d[13],
+      seen: d[14],
+      plots,
+      objs:
+        d[0] === 3
+          ? [
+              ...minus(STD(), d[16]),
+              ...d[17].map(([k, x, y, r, c]) =>
+                c === 100 ? { k: KN[k], x, y, r } : { k: KN[k], x, y, r, sc: c / 100 },
+              ),
+            ]
+          : [],
+      store: d[20],
+      found: d[21],
+      hyb: d[22],
+      jr:
+        d[23] &&
+        (([h, chat, dust, moved, full, combo, mem, st, frag, sky]) => ({
+          h,
+          chat,
+          dust,
+          moved,
+          full,
+          combo,
+          mem,
+          st,
+          frag,
+          sky,
+        }))(d[23]),
+      sky: d[24] && { k: d[24][0], t: d[24][1], next: d[24][2], last: d[24][3] },
+      frags: (d[25] || []).map(([x, y]) => ({ x, y })),
+      look: d[26] && { roof: d[26][0], cloth: d[26][1], lamp: d[26][2] },
+    });
+  } catch (e) {
+    return null;
+  }
+}
+
+const phase = () => Math.floor(S.moon / PHASE_T) % 4,
+  ripe = (p) => p.s && p.t >= CROPS[p.c].time,
+  rareNow = () => CROPS.findIndex((c) => c.moon === phase());
+
+const seedFor = (z) => (S.sel > 2 && S.seeds[S.sel] > 0 ? S.sel : z);
+
+// --- play state ---
+let keys = {},
+  goal = null,
+  queue = [],
+  plantQ = [],
+  parts = [],
+  pops = [],
+  trail = [],
+  mark = null,
+  mouse = null,
+  open = false,
+  T = 0,
+  cam = { x: 300, y: 380 },
+  zoom = 1,
+  face = 0,
+  walk = 0,
+  stepN = 0,
+  hop = 0,
+  combo = 0,
+  comboT = 0,
+  holdT = 0,
+  sweep = false,
+  follow = false,
+  zone = 0,
+  zoneT = 0,
+  routeT = 0,
+  tint = [...ZONES[0].sky],
+  vw = 1,
+  vh = 1,
+  dpr = 1;
+
+let fly = { x: 330, y: 380 },
+  tip = 'Hi Luna! Plant your Moonflower seeds in the soil below.',
+  tipT = 8,
+  msgT = 0;
+
+function say(t) {
+  $('msg').textContent = t;
+  $('msg').classList.add('on');
+  msgT = 3.2;
+}
+
+function sparkle(x, y, z, c, n, pow = 1) {
+  for (let i = 0; i < n; i++) {
+    const a = rnd(0, TAU),
+      v = rnd(20, 95) * pow;
+    parts.push({
+      x,
+      y,
+      z,
+      vx: Math.cos(a) * v,
+      vy: rnd(50, 170) * pow,
+      vz: Math.sin(a) * v,
+      l: rnd(0.6, 1.4),
+      m: 1.4,
+      c: C(c),
+      s: rnd(9, 20),
+    });
+  }
+}
+
+const pop = (x, y, z, t, c = '#ffe9ae', k = 1) => pops.push({ x, y, z, t, c, k, a: 0 });
+
+function tend(p, quiet) {
+  // plant or harvest one bed
+  if (!p.s) {
+    const c = seedFor(p.z);
+    if (S.seeds[c] < 1) {
+      if (!quiet) {
+        say('No ' + CROPS[c].n + ' seeds. The Owl sells them.');
+        sfx.no();
+      }
+      return false;
+    }
+    S.seeds[c]--;
+    Object.assign(p, { s: 1, t: 0, c });
+    sparkle(p.x, 14, p.y, '#c9b8ff', 9, 0.6);
+    sfx.plant(S.plots.indexOf(p));
+    hop = 1;
+    ev('plant', c);
+    if (c > 2) ev('rare', c);
+    save(true);
+    return true;
+  }
+  const c = CROPS[p.c];
+  if (!ripe(p)) {
+    if (!quiet) say(c.n + ' is still growing: ' + Math.ceil(c.time - p.t) + 's left.');
+    return false;
+  }
+  combo = comboT > 0 ? combo + 1 : 1;
+  comboT = 3.5;
+  const full = c.moon !== undefined && phase() === 3,
+    n = (c.give + (S.up[1] ? 2 : 0) + (S.up[2] ? 6 : 0)) * (full ? 2 : 1);
+  const mix = c.mix,
+    coins = c.coins || 0,
+    got = p.c;
+  const J = S.jr;
+  earn(n);
+  if (!known(got)) J.nw[0]++;
+  J.h[got]++;
+  J.combo = Math.max(J.combo, combo);
+  if (full) J.full++;
+  S.coins += coins;
+  p.s = 0;
+  p.t = 0;
+  if (mix) {
+    p.c = p.z;
+    pop(p.x, 86, p.y, '+' + coins + ' Moon Coins', '#d9e4ff', 0.85);
+    sfx.chime();
+  }
+  sparkle(p.x, 26, p.y, c.col, full ? 46 : 22, full ? 1.5 : 1);
+  if (full) sparkle(p.x, 30, p.y, '#fff3c4', 30, 1.8);
+  pop(p.x, 52, p.y, '+' + n + ' Dust', full ? '#fff6d2' : '#ffe08a', full ? 1.35 : 1);
+  if (full) pop(p.x, 86, p.y, 'Full Moon burst!', '#d9e4ff', 0.8);
+  if (combo > 2) pop(p.x + 34, 30, p.y, 'x' + combo, '#ffb7cf', 0.85);
+  for (let i = 0; i < 3; i++) pops.push({ x: p.x + rnd(-24, 24), y: 34, z: p.y, heart: 1, a: -i * 0.08 });
+  sfx.harvest(combo - 1);
+  if (full) sfx.chime();
+  hop = 1;
+  for (const k of mix || [got]) ev('harvest', k);
+  if (full) ev('fullmoon', 0);
+  if (combo >= 5) ev('combo', 0, 5);
+  save();
+  return true;
+}
+
+// --- cross-pollination: different crops in neighbouring beds may ripen into a secret hybrid ---
+const neighbours = (p) =>
+  S.plots.filter((q) => q !== p && q.s && Math.hypot(q.x - p.x, q.y - p.y) <= NEIGHBOUR);
+
+const partners = (p) =>
+  p.s && !ripe(p)
+    ? neighbours(p)
+        .map((q) => ({ q, h: recipe(p.c, q.c) }))
+        .filter((o) => o.h >= 0)
+    : [];
+
+const mixChance = (n) =>
+  n
+    ? Math.min(0.95, Math.min(0.8, 0.3 + 0.15 * (n - 1) + (phase() === 3 ? 0.2 : 0)) * (skyIs(3) ? 2 : 1))
+    : 0; // 30%, more with extra partners and under a Full Moon
+
+let links = [],
+  linkT = 0;
+
+function findLinks() {
+  links = [];
+  const done = new Set();
+  S.plots.forEach((p, i) => {
+    for (const { q, h } of partners(p)) {
+      const j = S.plots.indexOf(q),
+        k = Math.min(i, j) + '-' + Math.max(i, j);
+      if (!done.has(k)) {
+        done.add(k);
+        links.push({ p, q, h });
+      }
+    }
+  });
+}
+
+function ripen(p, mates) {
+  if (!mates.length || Math.random() >= mixChance(mates.length)) return;
+  const h = pick(mates).h,
+    c = CROPS[h],
+    i = h - FIRST_HYB,
+    first = !S.hyb[i];
+  S.hyb[i]++;
+  if (first) S.jr.nw[0]++;
+  p.c = h;
+  p.t = c.time;
+  sparkle(p.x, 34, p.y, c.col, 60, 1.7);
+  sparkle(p.x, 40, p.y, '#ffffff', 26, 1.2);
+  pop(p.x, 74, p.y, c.n + '!', '#fff3c4', 1.45);
+  pop(p.x, 112, p.y, first ? 'New hybrid discovered!' : 'Cross-pollinated!', c.col, 0.95);
+  for (let k = 0; k < 6; k++) pops.push({ x: p.x + rnd(-40, 40), y: 40, z: p.y, heart: 1, a: -k * 0.09 });
+  sfx.hybrid();
+  say(
+    (first ? 'New hybrid discovered: ' : 'Your crops made a hybrid: ') +
+      c.n +
+      '! Harvest it for ' +
+      c.give +
+      ' Glow Dust and ' +
+      c.coins +
+      ' Moon Coins.',
+  );
+  msgT = 5.5;
+  links = links.filter((l) => l.p !== p || !ripe(l.q));
+  save();
+}
+
+function plantAll() {
+  const z = zoneAt(S.x, S.y),
+    e = S.plots
+      .filter((p) => p.z === z && !p.s)
+      .sort((a, b) => Math.hypot(a.x - S.x, a.y - S.y) - Math.hypot(b.x - S.x, b.y - S.y));
+  if (!e.length) {
+    say('Every bed in the ' + ZONES[z].n + ' is planted.');
+    return;
+  }
+  const have = S.seeds[z] + (S.sel > 2 ? S.seeds[S.sel] : 0);
+  if (!have) {
+    say('No ' + CROPS[z].n + ' seeds. The Owl sells them.');
+    sfx.no();
+    return;
+  }
+  plantQ = e.slice(0, have).map((p, i) => ({ p, t: i * 0.11 }));
+  say('Planting ' + plantQ.length + (plantQ.length > 1 ? ' seeds' : ' seed') + ' in the ' + ZONES[z].n + '.');
+}
+
+function newTask() {
+  const pool = taskPool();
+  const ok = pool.filter((q) => !S.q.some((o) => qKey(o) === qKey(q)) && !S.past.includes(qKey(q)));
+  return { ...pick(ok.length ? ok : pool), h: 0 };
+}
+
+function fillTasks() {
+  if (!S.q.length && !S.done) {
+    S.q = [
+      { t: 'harvest', a: 0, n: 5, r: 15, h: 0 },
+      S.up[0] ? newTask() : { t: 'up', a: 0, n: 1, r: 25, h: 0 },
+      { t: 'visit', a: 2, n: 1, r: 12, h: 0 },
+    ];
+  }
+  while (S.q.length < 3) S.q.push(newTask());
+}
+
+function ev(t, a, n = 1) {
+  for (const q of S.q)
+    if (q.t === t && (q.a === undefined || q.a === a) && q.h < q.n) {
+      q.h = Math.min(q.n, q.h + n);
+      if (q.h >= q.n) {
+        say('Task done: ' + qText(q) + '. Collect it at the task board.');
+        sfx.chime();
+        pop(S.x, 100, S.y, 'Task done!', '#bdf5dc', 0.95);
+      }
+    }
+}
+
+function claim(i) {
+  const q = S.q[i];
+  if (!q || q.h < q.n) return;
+  earn(q.r);
+  S.done++;
+  S.past = [...S.past, qKey(q)].slice(-5);
+  S.q.splice(i, 1);
+  S.q.splice(i, 0, newTask());
+  sfx.big();
+  const d = DECOR[S.done - 1];
+  if (d) {
+    const o = { k: d[0], x: d[2], y: d[3], r: d[4] },
+      fits = !whyNot(o);
+    if (fits) {
+      S.objs.push(o);
+      settleNode(o);
+      refresh();
+      sparkle(o.x, 40, o.y, '#ffe9ae', 50, 1.4);
+    } else S.store[d[0]] = 1;
+    say('+' + q.r + ' Glow Dust. New decoration: ' + d[1] + (fits ? '!' : ', ready to place in Build Mode!'));
+  } else say('+' + q.r + ' Glow Dust. Lovely work!');
+  pop(S.x, 90, S.y, '+' + q.r + ' Dust');
+  save();
+}
+
+/* ===== Your layout: puts every saved object into the world, and works out what is in the way ===== */
+const nodes = new Map(),
+  lamps = [],
+  kindOf = (o) => o.k || 'bed',
+  things = () => [...S.objs, ...S.plots];
+
+let solids = [],
+  nav = null;
+
+// place one object's model where its saved position says
+function settleNode(o) {
+  const k = kindOf(o),
+    y = o.r * A8;
+  if (k === 'home') {
+    Object.assign(HOME, { x: o.x, y: o.y, r: o.r, door: at(o, 0, 99) });
+    house.p = [o.x, 0, o.y];
+    house.r[1] = y;
+    const c = at(o, -2, 40);
+    cat.p = [c.x, 158, c.y];
+    cat.r[1] = y;
+    return;
+  }
+  if (k === 'stall') {
+    Object.assign(OWL, { x: o.x, y: o.y, r: o.r, door: at(o, 0, 77) });
+    stall.p = [o.x, 0, o.y];
+    stall.r[1] = y;
+    stall.cache = null;
+    const c = at(o, 0, 12);
+    owl.p = [c.x, 45, c.y];
+    return;
+  }
+  if (k === 'board') {
+    Object.assign(BOARD, { x: o.x, y: o.y, r: o.r, door: at(o, 0, 48) });
+    board.p = [o.x, 0, o.y];
+    board.r[1] = y;
+    board.cache = null;
+    return;
+  }
+  let n = nodes.get(o);
+  if (!n) {
+    lowPoly = /tree|willow|pine/.test(k);
+    n = mk[k]();
+    lowPoly = false;
+    n.still = !idle[k];
+    n.wide = 130;
+    if (k === 'bed') {
+      n.crop = new Node();
+      n.crop.wide = 110;
+      n.key = '';
+      world.push(n.crop);
+    }
+    nodes.set(o, n);
+    world.push(n);
+  }
+  n.p = [o.x, 0, o.y];
+  n.r[1] = y;
+  const s = o.sc || 1;
+  n.s = [s, s, s];
+  n.cache = null;
+  if (n.crop) n.crop.p = [o.x, 5, o.y];
+}
+
+function dropNode(o) {
+  const n = nodes.get(o);
+  if (!n) return;
+  nodes.delete(o);
+  for (const q of [n, n.crop]) {
+    const i = world.indexOf(q);
+    if (q && i >= 0) world.splice(i, 1);
+  }
+}
+
+function relight() {
+  lamps.length = 0;
+  for (const o of S.objs) {
+    const g = GLOWS[o.k];
+    if (g) {
+      const p = at(o, g[0], g[2]);
+      lamps.push([p.x, g[1], p.y, g[3], g[4], o.k === 'board' ? 0.7 : 0.9]);
+    }
+  }
+  for (const l of LAND) lamps.push([l.x, l.h, l.y + l.hd * 0.8, 330, l.l, 0.85]);
+}
+
+// after anything has moved: tuck grass away, and note what Luna has to walk around
+function refresh() {
+  relight();
+  const F = things().map((o) => foot(o));
+  for (const t of tufts)
+    t.n.on = !F.some((b) => {
+      if (Math.abs(b.x - t.x) > b.R || Math.abs(b.y - t.y) > b.R) return false;
+      const [u, v] = local(b, t.x, t.y);
+      return Math.abs(u) < b.w + 3 && Math.abs(v) < b.d + 3;
+    });
+  solids = [];
+  const box = (o, [cx, cz, w, d]) => {
+    const c = at(o, cx, cz);
+    solids.push({ x: c.x, y: c.y, a: o.r * A8, w, d, R: Math.hypot(w, d) });
+  };
+  for (const o of S.objs) {
+    const s = KIND[o.k].s;
+    if (typeof s === 'number') solids.push({ x: o.x, y: o.y, c: s * (o.sc || 1), R: s * (o.sc || 1) });
+    else if (s) for (const b of s) box(o, b);
+    if (o.k === 'home' && S.up[1]) box(o, [146, 8, 50, 42]);
+  }
+  for (const n of NATURE) solids.push({ x: n.x, y: n.y, a: n.a, w: n.w * 0.9, d: n.d * 0.88, R: n.R });
+  nav = null;
+}
+
+function syncLayout() {
+  applyLook();
+  for (const o of [...nodes.keys()]) dropNode(o);
+  for (const o of things()) settleNode(o);
+  refresh();
+}
+
+// '' when an object fits, otherwise the reason it does not
+function whyNot(o) {
+  const b = foot(o),
+    c = Math.cos(b.a),
+    s = Math.sin(b.a);
+  for (const [u, v] of [
+    [0, 0],
+    [1, 1],
+    [1, -1],
+    [-1, 1],
+    [-1, -1],
+  ])
+    if (edgeD(b.x + c * u * b.w + s * v * b.d, b.y - s * u * b.w + c * v * b.d) > 0.955)
+      return 'Too close to the forest edge';
+  const [u, v] = local(b, S.x, S.y);
+  if (Math.hypot(Math.max(0, Math.abs(u) - b.w), Math.max(0, Math.abs(v) - b.d)) < 15)
+    return 'Luna is standing here';
+  for (const f of S.frags) {
+    const [p, q] = local(b, f.x, f.y);
+    if (Math.abs(p) < b.w + 12 && Math.abs(q) < b.d + 12) return 'A Star Fragment is here';
+  }
+  for (const n of NATURE) if (overlap(b, n)) return 'Too close to ' + n.n;
+  for (const q of things())
+    if (q !== o && overlap(b, foot(q)))
+      return 'Too close to the ' + KIND[kindOf(q)].n.toLowerCase().replace('owl', 'Owl');
+  return '';
+}
+
+// --- walking: slide around solid things, and find a way round when something is between Luna and her goal ---
+const PAD = 12;
+
+function pushOut(p) {
+  for (const b of solids) {
+    const dx = p.x - b.x,
+      dy = p.y - b.y;
+    if (Math.abs(dx) > b.R + PAD || Math.abs(dy) > b.R + PAD) continue;
+    if (b.c) {
+      const d = Math.hypot(dx, dy),
+        r = b.c + PAD;
+      if (d < r) {
+        const k = r / (d || 1);
+        p.x = b.x + (d ? dx : 1) * k;
+        p.y = b.y + dy * k;
+      }
+      continue;
+    }
+    const [u, v] = local(b, p.x, p.y),
+      w = b.w + PAD,
+      h = b.d + PAD;
+    if (Math.abs(u) < w && Math.abs(v) < h) {
+      let U = u,
+        V = v;
+      if (w - Math.abs(u) < h - Math.abs(v)) U = Math.sign(u || 1) * w;
+      else V = Math.sign(v || 1) * h;
+      const c = Math.cos(b.a),
+        s = Math.sin(b.a);
+      p.x = b.x + c * U + s * V;
+      p.y = b.y - s * U + c * V;
+    }
+  }
+  for (let i = 0; i < 8 && edgeD(p.x, p.y) > 0.965; i++) {
+    p.x += (WX - p.x) * 0.006;
+    p.y += (WY - p.y) * 0.006;
+  }
+}
+
+const CS = 26,
+  NX = Math.ceil((WRX * 2.2) / CS),
+  NY = Math.ceil((WRY * 2.2) / CS),
+  OX = WX - WRX * 1.1,
+  OY = WY - WRY * 1.1,
+  cellOf = (x, y) => clamp(((y - OY) / CS) | 0, 0, NY - 1) * NX + clamp(((x - OX) / CS) | 0, 0, NX - 1),
+  midOf = (i) => ({ x: OX + ((i % NX) + 0.5) * CS, y: OY + (((i / NX) | 0) + 0.5) * CS });
+
+let rim = null;
+
+function buildNav() {
+  if (!rim) {
+    rim = new Uint8Array(NX * NY);
+    for (let i = 0; i < rim.length; i++) {
+      const m = midOf(i);
+      rim[i] = edgeD(m.x, m.y) > 0.96 ? 1 : 0;
+    }
+  }
+  nav = rim.slice();
+  for (const b of solids) {
+    const R = b.R + PAD + CS;
+    for (let y = b.y - R; y <= b.y + R; y += CS)
+      for (let x = b.x - R; x <= b.x + R; x += CS) {
+        const i = cellOf(x, y),
+          m = midOf(i);
+        if (
+          b.c
+            ? Math.hypot(m.x - b.x, m.y - b.y) < b.c + PAD + 3
+            : (([u, v]) => Math.abs(u) < b.w + PAD + 3 && Math.abs(v) < b.d + PAD + 3)(local(b, m.x, m.y))
+        )
+          nav[i] = 1;
+      }
+  }
+}
+
+const openLine = (a, b) => {
+  const d = Math.hypot(b.x - a.x, b.y - a.y),
+    n = Math.ceil(d / 11);
+  for (let i = 0; i <= n; i++)
+    if (nav[cellOf(a.x + ((b.x - a.x) * i) / n, a.y + ((b.y - a.y) * i) / n)]) return false;
+  return true;
+};
+
+function freeNear(p) {
+  const c = cellOf(p.x, p.y);
+  if (!nav[c]) return c;
+  let best = -1,
+    bd = 1e9;
+  for (let r = 1; r < 9 && best < 0; r++)
+    for (let y = -r; y <= r; y++)
+      for (let x = -r; x <= r; x++) {
+        const i = c + y * NX + x;
+        if (i < 0 || i >= nav.length || nav[i]) continue;
+        const m = midOf(i),
+          d = Math.hypot(m.x - p.x, m.y - p.y);
+        if (d < bd) {
+          bd = d;
+          best = i;
+        }
+      }
+  return best;
+}
+
+function route(a, b) {
+  if (!nav) buildNav();
+  const e0 = freeNear(b);
+  if (e0 < 0) return [b];
+  if (nav[cellOf(b.x, b.y)]) b = midOf(e0);
+  if (openLine(a, b)) return [b];
+  const s0 = freeNear(a);
+  if (s0 < 0) return [b];
+  const g = new Float32Array(nav.length).fill(1e9),
+    from = new Int32Array(nav.length).fill(-1),
+    E = midOf(e0),
+    H = [],
+    h = (i) => Math.hypot((i % NX) - (e0 % NX), ((i / NX) | 0) - ((e0 / NX) | 0));
+  const up = (f, i) => {
+      let k = H.push([f, i]) - 1;
+      while (k) {
+        const p = (k - 1) >> 1;
+        if (H[p][0] <= H[k][0]) break;
+        [H[p], H[k]] = [H[k], H[p]];
+        k = p;
+      }
+    },
+    down = () => {
+      const t = H[0],
+        l = H.pop();
+      if (H.length) {
+        H[0] = l;
+        let k = 0;
+        for (;;) {
+          let c = k * 2 + 1;
+          if (c >= H.length) break;
+          if (c + 1 < H.length && H[c + 1][0] < H[c][0]) c++;
+          if (H[k][0] <= H[c][0]) break;
+          [H[c], H[k]] = [H[k], H[c]];
+          k = c;
+        }
+      }
+      return t;
+    };
+  g[s0] = 0;
+  up(h(s0), s0);
+  while (H.length) {
+    const [f, i] = down();
+    if (i === e0) break;
+    if (f > g[i] + h(i) + 0.01) continue;
+    const x = i % NX;
+    for (const [dx, dy] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+      [1, 1],
+      [1, -1],
+      [-1, 1],
+      [-1, -1],
+    ]) {
+      if (x + dx < 0 || x + dx >= NX) continue;
+      const j = i + dx + dy * NX;
+      if (j < 0 || j >= nav.length || nav[j] || (dx && dy && (nav[i + dx] || nav[i + dy * NX]))) continue;
+      const q = g[i] + (dx && dy ? 1.414 : 1);
+      if (q < g[j] - 1e-4) {
+        g[j] = q;
+        from[j] = i;
+        up(q + h(j), j);
+      }
+    }
+  }
+  if (from[e0] < 0) return [b];
+  const P = [b];
+  for (let i = from[e0]; i >= 0 && i !== s0; i = from[i]) P.push(midOf(i));
+  P.reverse();
+  const out = [];
+  let c = a,
+    i = 0;
+  while (i < P.length) {
+    let j = P.length - 1;
+    while (j > i && !openLine(c, P[j])) j--;
+    out.push(P[j]);
+    c = P[j];
+    i = j + 1;
+  }
+  return out;
+}
+
+/* ===== Nightly weather and rare sky events ===== */
+
+const wx = [0, 0, 0, 0];
+
+const skyIs = (k) => S.sky.k === k,
+  growRate = () => (skyIs(2) ? 1.25 : 1);
+
+let falls = [],
+  streaks = [],
+  fallT = 0;
+
+const fragNodes = new Map();
+
+function skyPhase() {
+  if (!S.sky.k && Math.random() < 0.6) S.sky.next = rnd(5, 28);
+} // each new moon phase may bring something
+
+function startSky(k) {
+  S.sky = { k, t: EVENT_T, next: 0, last: k };
+  S.jr.sky[k - 1]++;
+  say(SKIES[k].n + '! ' + SKIES[k].d);
+  msgT = 6;
+  sfx.chime();
+  fallT = 2.5;
+  save(true);
+}
+
+function skyTick(dt) {
+  const s = S.sky;
+  if (s.k) {
+    if ((s.t -= dt) <= 0) {
+      say('The ' + SKIES[s.k].n.toLowerCase() + ' fades away.');
+      S.sky = { k: 0, t: 0, next: 0, last: s.k };
+    } else if (s.k === 1 && (fallT -= dt) <= 0) {
+      fallT = rnd(6, 10);
+      const p = S.frags.length + falls.length < MAXFRAG && landing();
+      if (p) falls.push({ ...p, t: 1.25 });
+    }
+  } else if (s.next > 0 && (s.next -= dt) <= 0) startSky(pick([1, 2, 3].filter((k) => k !== s.last)));
+  for (const f of falls)
+    if ((f.t -= dt) <= 0) {
+      f.done = 1;
+      S.frags.push({ x: f.x, y: f.y });
+      sparkle(f.x, 16, f.y, '#ffe9ae', 44, 1.4);
+      sfx.land();
+      say('A Star Fragment landed nearby!');
+      save(true);
+    }
+  falls = falls.filter((f) => !f.done);
+}
+
+function landing() {
+  for (let i = 0; i < 40; i++) {
+    const a = rnd(0, TAU),
+      r = rnd(150, 480),
+      x = Math.round(S.x + Math.cos(a) * r),
+      y = Math.round(S.y + Math.sin(a) * r);
+    if (fragFits(x, y)) return { x, y };
+  }
+  return null;
+}
+
+function fragFits(x, y) {
+  if (edgeD(x, y) > 0.9) return false;
+  const b = { x, y, a: 0, w: 20, d: 18, R: 27 };
+  if (!nav) buildNav();
+  return (
+    !nav[cellOf(x, y)] && !NATURE.some((n) => overlap(b, n)) && !things().some((o) => overlap(b, foot(o)))
+  );
+}
+
+function collectFrag(f) {
+  const i = S.frags.indexOf(f);
+  if (i < 0) return;
+  S.frags.splice(i, 1);
+  S.jr.frag++;
+  sparkle(f.x, 20, f.y, '#fff3c4', 50, 1.6);
+  hop = 1;
+  sfx.big();
+  if (Math.random() < 0.35) {
+    const k = 3 + ((Math.random() * 4) | 0);
+    S.seeds[k]++;
+    pop(f.x, 60, f.y, '+1 ' + CROPS[k].n + ' seed', CROPS[k].col, 1.1);
+    say('The Star Fragment held a rare ' + CROPS[k].n + ' seed!');
+  } else {
+    const n = 10 + ((Math.random() * 11) | 0);
+    S.coins += n;
+    pop(f.x, 60, f.y, '+' + n + ' Moon Coins', '#d9e4ff', 1.1);
+    say('The Star Fragment turned into ' + n + ' Moon Coins!');
+  }
+  save();
+}
+
+const syncFrags = () => {
+  for (const [f, n] of fragNodes)
+    if (!S.frags.includes(f)) {
+      world.splice(world.indexOf(n), 1);
+      fragNodes.delete(f);
+    }
+  for (const f of S.frags) {
+    let n = fragNodes.get(f);
+    if (!n) {
+      n = mk.fragment();
+      fragNodes.set(f, n);
+      world.push(n);
+    }
+    n.p = [f.x, 4 + Math.sin(T * 2 + f.x) * 3, f.y];
+    n.r[1] = T * 0.9 + f.x;
+  }
+};
+
+// how each event looks. wx fades each one in and out
+function skyColour(sky) {
+  const a = wx[3],
+    s = 0.5 + 0.5 * Math.sin(T * 0.22),
+    d = wx[2];
+  return sky.map((v, i) => {
+    v += ([0.16 + 0.22 * s, 0.46 - 0.14 * s, 0.6 + 0.08 * s][i] - v) * 0.85 * a;
+    return v + ([0.3, 0.42, 0.56][i] - v) * 0.45 * d;
+  });
+}
+
+function drawSky(cm, dt, title) {
+  for (let k = 1; k < 4; k++) wx[k] += ((!title && S.sky.k === k ? 1 : 0) - wx[k]) * Math.min(1, dt * 1.1);
+  const g = Math.max(0.35, set.glow);
+  syncFrags();
+  if (wx[2] > 0.02)
+    for (let i = 0; i < 26; i++) {
+      const W2 = cm.hx * 3.2 + 300,
+        D2 = cm.hy * 4 + 300,
+        x = ((((i * 0.618 * W2 + T * (7 + (i % 5) * 3) - cam.x) % W2) + W2) % W2) - W2 / 2 + cam.x,
+        z = (((((i / 26) * D2 + Math.sin(T * 0.1 + i) * 50 - cam.y) % D2) + D2) % D2) - D2 / 2 + cam.y;
+      spr(
+        x,
+        15,
+        z,
+        250 + (i % 4) * 70,
+        0.55,
+        0.72,
+        0.86,
+        (0.24 * wx[2] * (0.75 + 0.25 * Math.sin(T * 0.4 + i))) / g,
+      );
+    }
+  if (wx[3] > 0.02)
+    for (let r = 0; r < 3; r++)
+      for (let i = 0; i < 24; i++) {
+        const u = i / 23 - 0.5,
+          x = cam.x + u * cm.hx * 3.4,
+          z = cam.y - cm.hy * (1.5 - r * 1.0) + Math.sin(u * 7 + T * 0.32 + r * 2) * cm.hy * 0.34,
+          v = 0.5 + 0.5 * Math.sin(u * 5 + T * 0.25 + r * 1.7);
+        spr(
+          x,
+          150 + 30 * Math.sin(u * 9 + T * 0.5 + r),
+          z,
+          cm.hy * 0.62,
+          0.1 + 0.62 * v,
+          0.95 - 0.7 * v,
+          0.62 + 0.33 * v,
+          (0.34 * wx[3] * (0.7 + 0.3 * Math.sin(T * 0.9 + i * 0.8 + r))) / g,
+        );
+      }
+  veilN = sprN;
+  const tail = (x, y, z, dx, dy, dz, n, s, a) => {
+    for (let i = 0; i < n; i++) {
+      const k = 1 - i / n;
+      spr(
+        x + dx * i,
+        y + dy * i,
+        z + dz * i,
+        s * (0.25 + 0.75 * k),
+        1,
+        0.86 + 0.1 * k,
+        0.55 + 0.4 * k,
+        a * k * k,
+      );
+    }
+  };
+  if (wx[1] > 0.05) {
+    if (dt && streaks.length < 5 && Math.random() < dt * 1.5)
+      streaks.push({
+        x: cam.x + rnd(-0.4, 1.4) * cm.hx,
+        z: cam.y + rnd(-1.6, 0.5) * cm.hy,
+        y: rnd(170, 300),
+        l: 1,
+      });
+  }
+  for (const q of streaks) {
+    q.l -= dt * 1.05;
+    q.x -= dt * 560;
+    q.z += dt * 170;
+    q.y -= dt * 60;
+    if (q.l > 0) tail(q.x, q.y, q.z, 13, 1.6, -4, 16, 30, 1.1 * Math.sin(Math.PI * q.l));
+  }
+  streaks = streaks.filter((q) => q.l > 0);
+  for (const f of falls) tail(f.x + f.t * 330, 14 + f.t * 520, f.y - f.t * 90, 9, 14, -2.4, 20, 54, 1.3);
+}
+
+/* ===== Styles: cottage themes, Luna's outfits and lantern colours ===== */
+
+const lookOf = (k) => {
+  const o = LOOKS[k].o,
+    i = S.look[k];
+  return o[i] && o[i].u[0]() ? o[i] : o[0];
+};
+
+// remember which parts of the models each colour belongs to
+const partsOf = (root, hex) => {
+  const out = [],
+    c = C(hex),
+    w = (n) => {
+      if (n.g && n.g.c === c) out.push(n.g);
+      n.k.forEach(w);
+    };
+  w(root);
+  return out;
+};
+
+const RP = LOOKS.roof.o[0].c.map((h, i) => partsOf(i > 3 ? shed : house, h)),
+  LP = [...LOOKS.cloth.o[0].leaf, LOOKS.cloth.o[0].bag].map((h) => partsOf(luna, h)),
+  LG = partsOf(luna.lan, '#ffe6a0'),
+  LS = [];
+
+((w) => w(luna.lan))(function w(n) {
+  if (n.glow) LS.push(n);
+  n.k.forEach(w);
+});
+
+// extra touches for each theme, hidden until chosen
+const trimG = [null, G(house), G(house), G(house)],
+  onRoof = (s, t, z) => {
+    const i = clamp(Math.round((s < 0 ? t : 1 - t) * (roofC.length - 1)), 0, roofC.length - 1),
+      [x, y] = roofC[i];
+    return [x * 99, 90 + y * 58, z];
+  };
+
+for (let i = 0; i < 16; i++) {
+  const p = onRoof(i % 2 ? 1 : -1, 0.1 + 0.36 * hz(i, 1), -52 + hz(i, 2) * 108);
+  P(trimG[1], Star, ['#ffcf6a', '#e8703f', '#f5a04c'][i % 3], p[0], p[1] + 5, p[2], 5, 5, 1.6, {
+    r: 1,
+    o: 0.6,
+    rot: [-1.2, hz(i) * 3, 0],
+  });
+}
+
+for (const [x, z, s] of [
+  [-46, 78, 1],
+  [-62, 72, 0.7],
+  [48, 80, 0.85],
+]) {
+  P(trimG[1], Ball, '#f08a3c', x, 9 * s, z, 12 * s, 9.5 * s, 11 * s);
+  P(trimG[1], Cyl, '#7fa06a', x, 19 * s, z, 1.8 * s, 3.4 * s, 1.8 * s, { o: 0.5 });
+}
+
+for (let i = 0; i < 13; i++) {
+  const p = onRoof(i % 2 ? 1 : -1, 0.08 + 0.38 * hz(i, 3), -50 + hz(i, 4) * 104);
+  P(trimG[2], Ball, i % 3 ? '#8fc47f' : '#a9d68c', p[0], p[1] + 2, p[2], 9 + hz(i) * 7, 5, 8 + hz(i, 5) * 6, {
+    o: 0.7,
+  });
+  if (i % 2)
+    P(trimG[2], Ball, ['#ffc3d4', '#fff0c4'][i % 4 > 1 ? 1 : 0], p[0], p[1] + 8, p[2] + 3, 2.6, 2.4, 2.6, {
+      e: 0.25,
+      o: 0.4,
+    });
+}
+
+for (const s of [-1, 1])
+  for (let i = 0; i < 5; i++)
+    P(trimG[2], Ball, i % 2 ? '#7fb07a' : '#96c987', s * (88 - i * 1.5), 42 - i * 8, 66, 5.4, 6, 4, {
+      o: 0.6,
+    });
+
+for (let i = 0; i < 9; i++) {
+  const s = i % 2 ? 1 : -1,
+    z = -54 + i * 11,
+    p = i % 3 ? onRoof(s, 0.2 + 0.18 * hz(i), z) : [0, 148, Math.min(-14, z - 30)];
+  P(trimG[3], Gem, ['#d9b8ff', '#a9d8ff', '#ffc0ee'][i % 3], p[0], p[1] + 9, p[2], 5, 14 + hz(i, 2) * 6, 5, {
+    e: 0.55,
+    r: 1,
+    sp: 0.95,
+    rot: [0, 0, i % 3 ? -s * 0.6 : 0],
+  });
+}
+
+for (const s of [-1, 1])
+  P(trimG[3], Gem, '#c9b0ff', s * 98, 48, 62, 4.4, 12, 4.4, { e: 0.6, r: 1, sp: 0.95 });
+
+shine(trimG[3], '#b79cff', 210, 0.2, 0, 120, 30);
+
+const cape = G(luna.body);
+
+const capeA = P(cape, Cone, '#c4603f', 0, 31.5, -0.5, 24, 14.5, 21, { r: 4 }),
+  capeB = P(cape, RingF, '#f3c06a', 0, 39, 0, 11, 9, 10, { o: 0.6 }),
+  capeC = P(cape, Star, '#f3c06a', 0, 34, 15.6, 4, 4, 1.6, { r: 1, e: 0.4, o: 0.6 }),
+  hem = [];
+
+for (let i = 0; i < 14; i++) {
+  const a = ((i + 0.5) * TAU) / 14;
+  hem.push(
+    P(cape, Ball, '#f3c06a', Math.sin(a) * 22.8, 19.6, Math.cos(a) * 19.8 - 0.5, 1.8, 1.8, 1.8, { o: 0.3 }),
+  );
+}
+
+let lampC = LOOKS.lamp.o[0].l;
+
+function applyLook() {
+  const r = lookOf('roof'),
+    c = lookOf('cloth'),
+    l = lookOf('lamp');
+  RP.forEach((g, i) =>
+    g.forEach((q) => {
+      q.c = C(r.c[i]);
+      if (i !== 3) q.e = r.e || 0;
+    }),
+  );
+  trimG.forEach((n, i) => {
+    if (n) n.on = LOOKS.roof.o[i] === r;
+  });
+  [...c.leaf, c.bag].forEach((h, i) => LP[i].forEach((q) => (q.c = C(h))));
+  cape.on = !!c.cape;
+  if (c.cape) {
+    capeA.g.c = C(c.cape[0]);
+    for (const n of [capeB, capeC, ...hem]) n.g.c = C(c.cape[1]);
+  }
+  LG.forEach((q) => (q.c = C(l.c)));
+  LS.forEach((n) => (n.glow[1] = C(l.g)));
+  lampC = l.l;
+}
+
+// the Style page, beside the real cottage and the real Luna
+let catTab = 0,
+  styleOn = 'roof';
+
+const styling = () => mode === 'play' && open === 'cat' && catTab === 1;
+
+function catTabs(b, again) {
+  const bar = el('div', 'tabs');
+  bar.setAttribute('role', 'tablist');
+  ['Upgrades', 'Style'].forEach((t, i) => {
+    const q = el('button', 'tab' + (i === catTab ? ' on' : ''), t);
+    q.type = 'button';
+    q.setAttribute('role', 'tab');
+    q.setAttribute('aria-selected', i === catTab);
+    q.onclick = () => {
+      catTab = i;
+      sfx.tap();
+      again();
+    };
+    bar.append(q);
+  });
+  b.append(bar);
+}
+
+function stylePage(b, again) {
+  b.append(
+    el(
+      'p',
+      'sub',
+      S.up.some((u) => u)
+        ? 'Pick a look and see it straight away.'
+        : 'Build a cottage upgrade and I can start decorating!',
+    ),
+  );
+  for (const k in LOOKS) {
+    const L = LOOKS[k];
+    b.append(el('h3', 'lkh', L.n));
+    const row = el('div', 'lk');
+    L.o.forEach((o, i) => {
+      const ok = !!o.u[0](),
+        on = lookOf(k) === o,
+        q = el('button', 'sw' + (on ? ' on' : '') + (ok ? '' : ' shut'));
+      q.type = 'button';
+      q.setAttribute('aria-pressed', on);
+      const c = el('i');
+      c.style.background = `linear-gradient(135deg,${o.s[0]} 50%,${o.s[1]} 50%)`;
+      q.append(c, el('b', '', o.n));
+      if (!ok) {
+        q.append(el('span', '', o.u[1]));
+        q.setAttribute('aria-disabled', 'true');
+      }
+      q.onclick = () => {
+        styleOn = k;
+        if (!ok) {
+          sfx.no();
+          say(o.n + ': ' + o.u[1] + ' to unlock.');
+          return;
+        }
+        S.look[k] = i;
+        applyLook();
+        sfx.chime();
+        if (k === 'roof') sparkle(HOME.x, 120, HOME.y + 50, o.s[0], 40, 1.4);
+        else sparkle(S.x, 40, S.y, o.s[0], 24, 1);
+        save();
+        again();
+      };
+      row.append(q);
+    });
+    b.append(row);
+  }
+}
+
+/* ===== Menus, shop, dialogue and portraits ===== */
+const el = (tag, cls, text) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+};
+
+const icons = {},
+  icon = (k) => {
+    if (!icons[k]) icons[k] = snap(k, 96).toDataURL();
+    const i = el('img');
+    i.src = icons[k];
+    i.alt = '';
+    return i;
+  };
+
+const pill = (text, fn, cls = '') => {
+  const b = el('button', 'pill ' + cls, text);
+  b.type = 'button';
+  b.onclick = () => {
+    wake();
+    if (performance.now() - openedAt < 260) return;
+    fn(b);
+  };
+  b.onpointerenter = () => {
+    const a = document.activeElement;
+    if (a && a !== b && a.classList.contains('pill')) a.blur();
+  };
+  return b;
+};
+
+let openedAt = 0;
+
+// --- portraits, drawn live so faces can blink, talk and change mood ---
+const LINE = '#6b3f35';
+
+function portrait(cv2, who, mood, talk) {
+  const x = cv2.getContext('2d'),
+    t = performance.now() / 1000,
+    k = cv2.width / 100,
+    mv = talk ? Math.abs(Math.sin(t * 15)) : 0,
+    blink = t % 3.6 < 0.13;
+  x.setTransform(k, 0, 0, k, 0, 0);
+  x.clearRect(0, 0, 100, 100);
+  x.lineCap = x.lineJoin = 'round';
+  const E = (a, b, rx, ry, f, ln = 3, r = 0) => {
+      x.beginPath();
+      x.ellipse(a, b, rx, ry, r, 0, TAU);
+      x.fillStyle = f;
+      x.fill();
+      if (ln) {
+        x.strokeStyle = LINE;
+        x.lineWidth = ln;
+        x.stroke();
+      }
+    },
+    L = (p, w = 3, c = LINE, f) => {
+      x.beginPath();
+      x.moveTo(p[0], p[1]);
+      for (let i = 2; i < p.length; i += 4) x.quadraticCurveTo(p[i], p[i + 1], p[i + 2], p[i + 3]);
+      if (f) {
+        x.closePath();
+        x.fillStyle = f;
+        x.fill();
+      }
+      x.strokeStyle = c;
+      x.lineWidth = w;
+      x.stroke();
+    };
+  x.save();
+  x.beginPath();
+  x.arc(50, 50, 47, 0, TAU);
+  x.clip();
+  const g = x.createLinearGradient(0, 0, 0, 100);
+  g.addColorStop(0, '#2f2f62');
+  g.addColorStop(1, '#6a4f8a');
+  x.fillStyle = g;
+  x.fillRect(0, 0, 100, 100);
+  for (const [a, b, r] of [
+    [16, 24, 1.4],
+    [82, 18, 1.7],
+    [88, 44, 1.1],
+    [10, 52, 1.1],
+    [66, 9, 1.2],
+  ]) {
+    x.globalAlpha = 0.5 + 0.5 * Math.sin(t * 2 + a);
+    E(a, b, r, r, '#fff3c9', 0);
+  }
+  x.globalAlpha = 1;
+  const y = Math.sin(t * 2) * 1.2 + (mood === 'wow' ? -2 : 0);
+  x.translate(0, y);
+  const eye = (a, b, n, side) => {
+      const shut = blink && mood !== 'wow';
+      if (mood === 'happy' || (mood === 'wink' && side > 0)) {
+        L([a - n, b + n * 0.4, a, b - n * 1.1, a + n, b + n * 0.4], 3.4);
+      } else if (shut || mood === 'sleepy') {
+        L([a - n, b, a, b + n * 0.9, a + n, b], 3.2);
+      } else {
+        const q = mood === 'wow' ? 1.22 : 1;
+        E(a, b, n * 0.85 * q, n * 1.1 * q, '#43292f', 0);
+        E(a - n * 0.25, b - n * 0.4, n * 0.32 * q, n * 0.36 * q, '#fff', 0);
+        E(a + n * 0.3, b + n * 0.45, n * 0.16, n * 0.16, '#fff', 0);
+      }
+    },
+    cheek = (a, b) => {
+      x.globalAlpha = 0.65;
+      E(a, b, 6, 3.8, '#ff9c9c', 0);
+      x.globalAlpha = 1;
+    },
+    shade = (a, b, rx, ry) => {
+      x.globalAlpha = 0.16;
+      E(a, b, rx, ry, '#3c235a', 0);
+      x.globalAlpha = 1;
+    };
+  if (who === 'owl') {
+    E(50, 104, 33, 30, '#b18a70');
+    E(50, 106, 21, 24, '#f4e3cd', 0);
+    L([26, 34, 14, 22, 17, 8, 32, 16, 42, 22], 3.4, LINE, '#b18a70');
+    L([74, 34, 86, 22, 83, 8, 68, 16, 58, 22], 3.4, LINE, '#b18a70');
+    E(50, 49, 33, 30, '#b18a70');
+    shade(56, 66, 28, 12);
+    E(36, 49, 15.5, 16, '#fbeedb', 2.4);
+    E(64, 49, 15.5, 16, '#fbeedb', 2.4);
+    eye(37, 49, 8, -1);
+    eye(63, 49, 8, 1);
+    L([50, 57, 44, 58, 45, 62, 50, 70 + mv * 3, 55, 62], 2.6, LINE, '#f3b04f');
+    if (mv > 0.3) L([46, 64, 50, 66, 54, 64], 2);
+    cheek(24, 64);
+    cheek(76, 64);
+    x.globalAlpha = 0.5;
+    E(38, 28, 8, 3.4, '#fff', 0, -0.35);
+    x.globalAlpha = 1;
+    if (mood === 'proud') {
+      L([28, 33, 36, 29, 44, 34], 3);
+      L([72, 33, 64, 29, 56, 34], 3);
+    }
+  } else if (who === 'cat') {
+    E(52, 106, 30, 28, '#a3979c');
+    for (const s of [-1, 1]) {
+      L(
+        [50 + s * 13, 32, 50 + s * 20, 10, 50 + s * 31, 12, 50 + s * 37, 20, 50 + s * 32, 44],
+        3.4,
+        LINE,
+        '#a3979c',
+      );
+      L(
+        [50 + s * 20, 29, 50 + s * 24, 18, 50 + s * 28, 20, 50 + s * 31, 26, 50 + s * 28, 34],
+        0.1,
+        '#f0a7a0',
+        '#f0a7a0',
+      );
+    }
+    E(50, 53, 34, 28, '#a3979c');
+    shade(56, 70, 28, 10);
+    for (const a of [-9, 0, 9]) L([50 + a, 27, 50 + a * 0.9, 33, 50 + a * 0.8, 37], 3.6, '#82757e');
+    E(50, 66, 13, 9.5, '#d6cccd', 0);
+    eye(35, 53, 7.5, -1);
+    eye(65, 53, 7.5, 1);
+    E(50, 61, 3, 2.2, '#e88f88', 2);
+    L([42, 67, 46, 71, 50, 66, 54, 71, 58, 67], 2.4);
+    if (mv > 0.25) E(50, 71 + mv, 3, 2.4 * mv + 1, '#a0504e', 1.6);
+    cheek(24, 64);
+    cheek(76, 64);
+    for (const s of [-1, 1])
+      for (const a of [0, 5])
+        L([50 + s * 30, 62 + a, 50 + s * 38, 60 + a * 1.3, 50 + s * 46, 60 + a * 1.8], 1.6, '#82757e');
+    x.save();
+    L([28, 81, 50, 92, 72, 81], 7);
+    L([28, 81, 50, 92, 72, 81], 4, '#ff9a5a');
+    E(50, 89, 4.6, 4.6, '#ffd98a', 2.2);
+    if (open === 'cat') {
+      const s = 0.55 + 0.45 * Math.sin(t * 6);
+      x.globalAlpha = 0.55 * s;
+      E(50, 89, 9, 9, '#ffe9a0', 0);
+      x.globalAlpha = 1;
+      for (let i = 0; i < 4; i++) {
+        const k = Math.max(0, Math.sin(t * 5 + i * 1.7)),
+          a = t + i * 1.57,
+          X = 50 + Math.cos(a) * 10,
+          Y = 87 + Math.sin(a) * 7,
+          q = 3.6 * k;
+        x.beginPath();
+        x.moveTo(X, Y - q);
+        x.quadraticCurveTo(X, Y, X + q, Y);
+        x.quadraticCurveTo(X, Y, X, Y + q);
+        x.quadraticCurveTo(X, Y, X - q, Y);
+        x.quadraticCurveTo(X, Y, X, Y - q);
+        x.fillStyle = '#fff8dc';
+        x.fill();
+      }
+    }
+    x.restore();
+  } else {
+    const q = x.createRadialGradient(50, 82, 4, 50, 82, 46);
+    q.addColorStop(0, '#ffe48acc');
+    q.addColorStop(1, '#ffe48a00');
+    x.fillStyle = q;
+    x.fillRect(0, 0, 100, 100);
+    const f = Math.sin(t * 22) * 0.12;
+    x.globalAlpha = 0.75;
+    E(18, 48, 13, 25, '#d6efff', 2.4, -0.7 + f);
+    E(82, 48, 13, 25, '#d6efff', 2.4, 0.7 - f);
+    x.globalAlpha = 1;
+    E(50, 96, 22, 21, '#ffe27a');
+    for (const s of [-1, 1]) {
+      L([50 + s * 8, 30, 50 + s * 10, 16, 50 + s * 19, 11], 3);
+      E(50 + s * 20, 10, 4.2, 4.2, '#ffd98a', 2.4);
+    }
+    E(50, 54, 29, 27, '#fbe3b0');
+    shade(55, 70, 23, 9);
+    eye(38, 54, 7, -1);
+    eye(62, 54, 7, 1);
+    L([44, 65, 50, 70 + mv * 4, 56, 65], 2.6, LINE, mv > 0.25 ? '#a0504e' : undefined);
+    cheek(27, 65);
+    cheek(73, 65);
+    x.globalAlpha = 0.55;
+    E(40, 37, 7, 3, '#fff', 0, -0.35);
+    x.globalAlpha = 1;
+  }
+  x.restore();
+  x.beginPath();
+  x.arc(50, 50, 47, 0, TAU);
+  x.strokeStyle = '#e0b071';
+  x.lineWidth = 3.4;
+  x.stroke();
+}
+
+let talkS = null,
+  flyTip = 0;
+
+function hello(who) {
+  const ph = phase(),
+    r = CROPS[rareNow()];
+  if (who === 'owl')
+    return [
+      ['sleepy', 'wink', 'proud', 'wow'][ph],
+      PHASES[ph] + ' tonight, so I have ' + many(rareNow()) + '. They leave when the moon turns.',
+    ];
+  if (who === 'cat')
+    return S.up.every((u) => u)
+      ? ['happy', 'Purrfect. The cottage is finished. Now I nap professionally.']
+      : [
+          'wink',
+          S.dust >= UPS[S.up.indexOf(0)].cost
+            ? 'You have enough dust for the ' + UPS[S.up.indexOf(0)].n + '. Shall we build?'
+            : 'Next up: the ' +
+              UPS[S.up.indexOf(0)].n +
+              '. Bring me ' +
+              UPS[S.up.indexOf(0)].cost +
+              ' Glow Dust.',
+        ];
+  // the Firefly gathers every hint that is true right now and gives the next one each time you visit
+  const tips = [],
+    up = S.up.indexOf(0),
+    task = S.q.find((q) => q.h >= q.n),
+    moonPlant = S.plots.filter((p) => p.s && CROPS[p.c].moon !== undefined);
+  if (ph === 3)
+    tips.push(
+      moonPlant.some(ripe)
+        ? ['wow', 'Full Moon! Your moon crop is ripe, so harvest it now for double dust!']
+        : moonPlant.length
+          ? ['wow', 'Full Moon tonight! If your moon crops ripen before it passes, they give double dust.']
+          : S.seeds.slice(3).some((n) => n)
+            ? ['wow', 'Full Moon tonight! Plant your rare seeds soon. Moon crops give double dust.']
+            : ['wow', 'Full Moon tonight! Moon crops give double dust, and the Owl has Moonpearl Roses.'],
+    );
+  if (task)
+    tips.push(['proud', 'You finished a task: ' + qText(task) + '. Collect your reward at the task board!']);
+  if (up >= 0 && S.dust >= UPS[up].cost)
+    tips.push(['wink', 'You have enough dust for the ' + UPS[up].n + '. Cinder can build it right now!']);
+  if (S.sky.k) tips.push(['wow', SKIES[S.sky.k].n + '! ' + SKIES[S.sky.k].d]);
+  if (S.plots.some(ripe)) tips.push(['wow', 'Something is glowing! A plant is ready to harvest.']);
+  if (S.found.length < LAND.length && S.done > 0)
+    tips.push([
+      'happy',
+      'There is more valley to see! You have found ' +
+        S.found.length +
+        ' of ' +
+        LAND.length +
+        ' landmarks. Follow the paths.',
+    ]);
+  if (links.length)
+    tips.push([
+      'wow',
+      'See the sparkles between your beds? Those crops might make a hybrid when they ripen!',
+    ]);
+  else if (!S.hyb.some((n) => n) && S.done > 1)
+    tips.push([
+      'wink',
+      'Psst. Put a soil bed on each side of the line between the meadow and the marsh, close together, and plant both.',
+    ]);
+  if (S.lan < 40) tips.push(['sleepy', 'Your lantern is getting low. Come stand by a glowing plant.']);
+  if (!S.seeds.some((n) => n) && !S.plots.some((p) => p.s))
+    tips.push(['happy', 'You are out of seeds. The Owl can help with that!']);
+  return tips.length
+    ? tips[flyTip++ % tips.length]
+    : ['happy', 'Hi Luna! Click me any time you want a hint.'];
+}
+
+function talkBox(who) {
+  const d = el('div', 'talk'),
+    c = el('canvas');
+  c.width = c.height = 200;
+  c.setAttribute('aria-hidden', 'true');
+  const m = el('div', 'say'),
+    p = el('p');
+  p.setAttribute('aria-live', 'polite');
+  m.append(el('b', '', CAST[who].n), p);
+  d.append(c, m);
+  if (!talkS || talkS.who !== who) {
+    const [mood, line] = hello(who);
+    talkS = { who, mood, line, n: 0, at: 0 };
+  }
+  talkS.c = c;
+  talkS.p = p;
+  p.textContent = talkS.line.slice(0, talkS.n);
+  return d;
+}
+
+function chat(who) {
+  const L = CHAT[who];
+  talkS.i = (talkS.i ?? ((Math.random() * L.length) | 0) - 1) + 1;
+  [talkS.mood, talkS.line] = L[talkS.i % L.length];
+  talkS.n = 0;
+  S.jr.chat[['owl', 'cat', 'fly'].indexOf(who)]++;
+  ev('talk', ['owl', 'cat', 'fly'].indexOf(who));
+  save(true);
+}
+
+function tickTalk(dt) {
+  if (!talkS || !open) return;
+  if (talkS.n < talkS.line.length) {
+    talkS.at += dt * 42;
+    while (talkS.at > 1 && talkS.n < talkS.line.length) {
+      talkS.at--;
+      talkS.n++;
+      if (talkS.n % 3 === 0 && /\w/.test(talkS.line[talkS.n - 1])) sfx.talk(CAST[talkS.who].p);
+    }
+    talkS.p.textContent = talkS.line.slice(0, talkS.n);
+  }
+  portrait(talkS.c, talkS.who, talkS.mood, talkS.n < talkS.line.length);
+}
+
+// --- shop, upgrades, tasks, firefly ---
+function row(k, name, note, ...btns) {
+  const r = el('div', 'row'),
+    t = el('div', 'txt');
+  t.append(el('b', '', name), el('span', '', note));
+  const b = el('div', 'btns');
+  b.append(...btns);
+  r.append(icon(k), t, b);
+  return r;
+}
+
+function panel(kind) {
+  const was = open,
+    at = was ? [...$('shop').querySelectorAll('button')].indexOf(document.activeElement) : -1,
+    top = was === kind ? $('shop').scrollTop : 0;
+  if (!was) {
+    openedAt = performance.now();
+    kind === 'cat' ? sfx.jingle() : sfx.tap();
+  }
+  if (was !== kind) talkS = null;
+  open = kind;
+  keys = {};
+  goal = null;
+  queue = [];
+  follow = sweep = false;
+  $('wrap').hidden = false;
+  const b = $('shop');
+  b.classList.toggle('wide', kind === 'journal');
+  $('wrap').classList.toggle('side', kind === 'cat' && catTab === 1);
+  if (kind === 'cat' && was !== kind) styleOn = 'roof';
+  b.innerHTML = '';
+  const again = () => panel(kind),
+    x = el('button', 'x', '×');
+  x.setAttribute('aria-label', 'Close');
+  x.onclick = close;
+  b.append(x);
+  if (kind === 'tasks') {
+    b.append(
+      el('h2', '', 'Nightly Tasks'),
+      el('p', 'sub', 'Finish a task for Glow Dust. Each one you collect also unlocks a garden decoration.'),
+    );
+    S.q.forEach((q, i) => {
+      const d = el('div', 'task' + (q.h >= q.n ? ' done' : '')),
+        bar = el('div', 'bar'),
+        f = el('i');
+      f.style.width = (q.h / q.n) * 100 + '%';
+      bar.append(f);
+      const t = el('div', 'txt');
+      t.append(
+        el('b', '', qText(q)),
+        bar,
+        el('span', '', q.h + ' of ' + q.n + ', reward ' + q.r + ' Glow Dust'),
+      );
+      d.append(t);
+      if (q.h >= q.n)
+        d.append(
+          pill(
+            'Collect',
+            () => {
+              claim(i);
+              again();
+            },
+            'small gold',
+          ),
+        );
+      b.append(d);
+    });
+    const n = DECOR[S.done];
+    b.append(
+      n
+        ? row(n[0], 'Next decoration: ' + n[1], S.done + ' of ' + DECOR.length + ' unlocked')
+        : el(
+            'p',
+            'sub',
+            'All ' + DECOR.length + ' decorations are unlocked. Arrange them any way you like in Build Mode!',
+          ),
+    );
+    b.append(
+      el('h2', 'hyb', 'Hybrids'),
+      el(
+        'p',
+        'sub',
+        'Grow two different crops in neighbouring beds. When one ripens, it may cross into something secret.',
+      ),
+    );
+    CROPS.forEach((c, i) => {
+      if (!c.mix) return;
+      const n = S.hyb[i - FIRST_HYB],
+        r = row(
+          'crop' + i,
+          n ? c.n : '???',
+          n
+            ? CROPS[c.mix[0]].n +
+                ' and ' +
+                CROPS[c.mix[1]].n +
+                '. ' +
+                c.give +
+                ' dust and ' +
+                c.coins +
+                ' coins. Grown ' +
+                n +
+                (n > 1 ? ' times.' : ' time.')
+            : c.hint,
+        );
+      if (!n) r.classList.add('secret');
+      b.append(r);
+    });
+  } else if (kind === 'journal') journal(b);
+  else {
+    b.append(talkBox(kind));
+    const bar = el('div', 'bar2');
+    if (kind === 'owl') {
+      const money = el('p', 'sub', 'You have ' + S.dust + ' Glow Dust and ' + S.coins + ' Moon Coins.');
+      b.append(money);
+      const buy = (i, n) => {
+        S.coins -= CROPS[i].cost * n;
+        S.seeds[i] += n;
+        if (i > 2) S.stock -= n;
+        ev('buy', 0, n);
+        sfx.chime();
+        save();
+        again();
+      };
+      const line = (i) => {
+        const c = CROPS[i],
+          max = i > 2 ? S.stock : 99,
+          one = pill(c.cost + ' coins', () => buy(i, 1), 'small'),
+          five = pill('5 for ' + c.cost * 5, () => buy(i, 5), 'small');
+        one.disabled = S.coins < c.cost || max < 1;
+        five.disabled = S.coins < c.cost * 5 || max < 5;
+        one.setAttribute('aria-label', 'Buy 1 ' + c.n + ' seed for ' + c.cost + ' coins');
+        five.setAttribute('aria-label', 'Buy 5 ' + c.n + ' seeds for ' + c.cost * 5 + ' coins');
+        return row(
+          'crop' + i,
+          c.n + (i > 2 ? ' (rare)' : ''),
+          c.give +
+            ' dust, ' +
+            c.time +
+            's' +
+            (i > 2 ? ', grows anywhere, ' + S.stock + ' left' : ', ' + ['Meadow', 'Marsh', 'Cavern'][i]) +
+            '. You have ' +
+            S.seeds[i] +
+            '.',
+          one,
+          five,
+        );
+      };
+      b.append(line(rareNow()), line(0), line(1), line(2));
+      const s5 = pill(
+          'Sell 5 dust',
+          () => {
+            S.dust -= 5;
+            S.coins += 5;
+            ev('sell', 0, 5);
+            sfx.chime();
+            save();
+            again();
+          },
+          'small',
+        ),
+        sa = pill(
+          'Sell all ' + S.dust + ' dust',
+          () => {
+            const n = S.dust;
+            S.coins += n;
+            S.dust = 0;
+            ev('sell', 0, n);
+            sfx.chime();
+            save();
+            again();
+          },
+          'small',
+        );
+      s5.disabled = S.dust < 5;
+      sa.disabled = !S.dust;
+      bar.append(s5, sa);
+      if (S.coins + S.dust < 2 && !S.seeds.some((n) => n) && !S.plots.some((p) => p.s))
+        bar.append(
+          pill(
+            'Take a free seed',
+            () => {
+              S.seeds[0]++;
+              save();
+              again();
+            },
+            'small gold',
+          ),
+        );
+    }
+    if (kind === 'cat') catTabs(b, again);
+    if (kind === 'cat' && catTab === 1) stylePage(b, again);
+    else if (kind === 'cat') {
+      b.append(el('p', 'sub', 'You have ' + S.dust + ' Glow Dust.'));
+      UPS.forEach((u, i) => {
+        const p = pill(
+          S.up[i] ? 'Built' : u.cost + ' dust',
+          () => {
+            S.dust -= u.cost;
+            S.up[i] = 1;
+            refresh();
+            sfx.big();
+            ev('up', i);
+            sparkle(HOME.x, 90, HOME.y + 60, '#ffd27a', 70, 1.6);
+            talkS = null;
+            save();
+            again();
+            talkS.mood = 'wow';
+            talkS.line =
+              'The ' +
+              u.n +
+              ' is ready! ' +
+              [
+                'Feel that glow in the windows?',
+                'So. Many. Shelves.',
+                'You can see the whole sky from up there.',
+              ][i];
+            talkS.n = 0;
+          },
+          'small',
+        );
+        p.disabled = !!S.up[i] || S.dust < u.cost;
+        b.append(row(u.k, u.n, u.d, p));
+      });
+    }
+    bar.append(
+      pill(
+        'Chat',
+        () => {
+          chat(kind);
+          again();
+        },
+        'small',
+      ),
+      pill('Goodbye', close, 'small'),
+    );
+    b.append(bar);
+  }
+  b.scrollTop = top;
+  const bs = [...b.querySelectorAll('button')],
+    f = bs[at];
+  if (f && !f.disabled) f.focus({ preventScroll: true });
+}
+
+function close() {
+  open = false;
+  talkS = null;
+  $('wrap').hidden = true;
+  document.activeElement?.blur();
+  keys = {};
+}
+
+$('wrap').addEventListener('pointerdown', (e) => {
+  if (e.target === $('wrap') && performance.now() - openedAt > 260) {
+    e.preventDefault();
+    close();
+  }
+});
+
+function showMute() {
+  const b = $('mu'),
+    t = set.mute ? 'Unmute sound' : 'Mute sound';
+  b.classList.toggle('muted', set.mute);
+  b.setAttribute('aria-pressed', set.mute);
+  b.setAttribute('aria-label', t);
+  b.title = t + ' (M)';
+}
+
+function toggleMute() {
+  set.mute = !set.mute;
+  saveSet();
+  showMute();
+  if (!set.mute) sfx.tap();
+  say(set.mute ? 'Sound off' : 'Sound on');
+}
+
+showMute();
+
+// --- main menu, pause, settings, gallery ---
+function show(name) {
+  const m = $('menu'),
+    c = $('card');
+  m.className = mode + (name === 'title' ? ' home' : '');
+  m.hidden = false;
+  $('hud').hidden = mode === 'title';
+  c.innerHTML = '';
+  const back = () => show(mode),
+    add = (...n) => c.append(...n);
+  const settings = () => show('settings'),
+    gal = () => gallery(true),
+    lines = (t) => t.map((s) => el('p', '', s));
+  if (name === 'title') {
+    if (hasSave)
+      add(
+        pill('Continue', () => play(), 'gold'),
+        pill('New Garden', () => show('fresh')),
+      );
+    else add(pill('Play', () => startFresh(), 'gold'));
+    add(
+      pill('How to Play', () => show('how')),
+      pill('Settings', settings),
+      pill('Model Gallery', gal),
+    );
+  }
+  if (name === 'fresh') {
+    add(
+      el('h2', '', 'Start a new garden?'),
+      el(
+        'p',
+        '',
+        'Your current garden has ' +
+          S.dust +
+          ' Glow Dust, ' +
+          S.coins +
+          ' Moon Coins and ' +
+          ((k) => k + (k === 1 ? ' cottage upgrade' : ' cottage upgrades'))(S.up.filter((u) => u).length) +
+          '. A new garden replaces it for good.',
+      ),
+      pill('Keep my garden', back, 'gold'),
+      pill('Start fresh', startFresh),
+    );
+  }
+  if (name === 'pause')
+    add(
+      el('h2', '', 'Paused'),
+      pill('Resume', () => play(), 'gold'),
+      pill('Controls and Nightcrew Tips', () => show('how')),
+      pill('Settings', settings),
+      pill('Photo Mode', () => photo(true)),
+      pill('Style', () => {
+        play();
+        catTab = 1;
+        panel('cat');
+      }),
+      pill('Model Gallery', gal),
+      pill('Return to Title', () => {
+        save(true);
+        mode = 'title';
+        mixer();
+        show('title');
+      }),
+    );
+  if (name === 'how') {
+    add(el('h2', '', 'How to play'));
+    const d = el('dl');
+    for (const [k, v] of [
+      ['Move', 'WASD, arrow keys, or click the ground'],
+      ['Tend a plant', 'E, Space, or click it. Hold to tend every bed you pass'],
+      ['Plant All', 'F, fills the garden you are standing in'],
+      ['Seeds', 'Click a seed at the bottom, or press 1 to 7'],
+      ['Zoom', 'Mouse wheel, + and -, or pinch'],
+      ['Journal', 'J, or the book button'],
+      ['Tasks', 'T, or click the task board'],
+      ['Sky events', 'Watch the icon beside the moon. Collect fallen stars with E or a click'],
+      ['Hybrids', 'Grow different crops in neighbouring beds. The task board has clues'],
+      ['Build Mode', 'B. Click to pick up and place, R to turn, X to put away'],
+      ['Photo Mode', 'C, or the camera button'],
+      ['Sound', 'M, or the speaker button'],
+      ['Pause', 'Esc or P'],
+    ])
+      d.append(el('dt', '', k), el('dd', '', v));
+    add(
+      d,
+      ...lines([
+        'The Owl sells seeds and buys Glow Dust. A different rare seed arrives with each moon phase.',
+        'Cinder, on the cottage roof, builds upgrades. The Firefly gives hints.',
+        'Stay near home or glowing plants to keep your lantern bright.',
+      ]),
+      pill('Back', back, 'gold'),
+    );
+  }
+  if (name === 'settings') {
+    add(el('h2', '', 'Settings'));
+    for (const [k, t, max] of [
+      ['music', 'Music', 1],
+      ['sfx', 'Sound effects', 1],
+      ['amb', 'Night ambience', 1],
+      ['glow', 'Glow', 1.6],
+    ]) {
+      const l = el('label', '', t),
+        i = el('input');
+      i.type = 'range';
+      i.id = 'set-' + k;
+      i.min = 0;
+      i.max = max;
+      i.step = 0.05;
+      i.value = set[k];
+      i.oninput = () => {
+        wake();
+        set[k] = +i.value;
+        if (k !== 'glow' && set.mute) {
+          set.mute = false;
+          showMute();
+        }
+        saveSet();
+        if (k === 'sfx') sfx.tap();
+      };
+      l.append(i);
+      add(l);
+      if (k === 'amb') {
+        const q = el('label', 'check'),
+          b = el('input');
+        b.type = 'checkbox';
+        b.id = 'set-ambon';
+        b.checked = set.ambOn;
+        b.onchange = () => {
+          wake();
+          set.ambOn = b.checked;
+          if (b.checked && set.mute) {
+            set.mute = false;
+            showMute();
+          }
+          saveSet();
+        };
+        q.append(b, 'Play crickets, wind and night chords');
+        add(q);
+      }
+    }
+    const two = el('div', 'two'),
+      ex = pill('Export Save', () => show('export'));
+    ex.disabled = !hasSave && !S.started;
+    two.append(
+      ex,
+      pill('Import Save', () => show('import')),
+    );
+    add(two, pill('Back', back, 'gold'));
+  }
+  if (name === 'export') {
+    save(true);
+    const t = el('textarea'),
+      n = el('p', 'note'),
+      cp = pill(
+        'Copy code',
+        async () => {
+          t.focus();
+          t.select();
+          let ok = false;
+          try {
+            await navigator.clipboard.writeText(t.value);
+            ok = true;
+          } catch (e) {
+            try {
+              ok = document.execCommand('copy');
+            } catch (_) {}
+          }
+          n.textContent = ok
+            ? 'Copied! Paste it somewhere safe.'
+            : 'The code is selected. Press Ctrl+C or Cmd+C to copy it.';
+        },
+        'gold',
+      );
+    t.id = 'code-out';
+    t.readOnly = true;
+    t.setAttribute('aria-label', 'Your save code');
+    t.value = exportCode();
+    n.setAttribute('role', 'status');
+    add(
+      el('h2', '', 'Export Save'),
+      el(
+        'p',
+        '',
+        'This code holds your whole garden as it is now. Keep it in a note or a message to yourself.',
+      ),
+      t,
+      n,
+      cp,
+      pill('Back', settings),
+    );
+  }
+  if (name === 'import') {
+    const t = el('textarea'),
+      n = el('p', 'note');
+    t.id = 'code-in';
+    t.placeholder = 'LUNA-...';
+    t.spellcheck = false;
+    t.setAttribute('aria-label', 'Paste your save code');
+    n.setAttribute('role', 'status');
+    let got = null;
+    const go = pill(
+      'Check code',
+      () => {
+        if (got) {
+          S = got;
+          settle();
+          save(true);
+          sfx.big();
+          play();
+          say('Welcome back! Your garden is loaded.');
+          return;
+        }
+        got = readCode(t.value);
+        if (!got) {
+          sfx.no();
+          n.textContent = t.value.trim()
+            ? 'That code is not complete. Copy all of it and try again.'
+            : 'Paste your code in the box first.';
+          return;
+        }
+        n.textContent =
+          'Found a garden with ' +
+          got.dust +
+          ' Glow Dust, ' +
+          got.coins +
+          ' Moon Coins and ' +
+          ((k) => k + (k === 1 ? ' upgrade.' : ' upgrades.'))(got.up.filter((u) => u).length) +
+          (hasSave ? ' Loading it replaces the garden you have now.' : '');
+        go.textContent = 'Load this garden';
+      },
+      'gold',
+    );
+    t.oninput = () => {
+      got = null;
+      go.textContent = 'Check code';
+      n.textContent = '';
+    };
+    add(
+      el('h2', '', 'Import Save'),
+      el('p', '', 'Paste a code from Export Save.'),
+      t,
+      n,
+      go,
+      pill('Back', settings),
+    );
+  }
+  c.scrollTop = 0;
+  c.querySelector('button,input,textarea')?.focus({ preventScroll: true });
+}
+
+function play() {
+  wake();
+  mode = 'play';
+  mixer();
+  keys = {};
+  fillTasks();
+  S.started = true;
+  save(true);
+  $('menu').hidden = true;
+  $('hud').hidden = false;
+  document.activeElement?.blur();
+}
+
+// tidy up after the garden changes completely
+function settle() {
+  cam.x = S.x;
+  cam.y = S.y - 80;
+  fly.x = S.x - 60;
+  fly.y = S.y;
+  zone = zoneAt(S.x, S.y);
+  syncLayout();
+  plantQ = [];
+  queue = [];
+  goal = null;
+  falls = [];
+  streaks = [];
+  parts = [];
+  pops = [];
+  trail = [];
+  combo = comboT = 0;
+  S.started = true;
+}
+
+function startFresh() {
+  S = fresh();
+  settle();
+  tip = 'Hi Luna! Plant your Moonflower seeds in the soil below.';
+  tipT = 9;
+  play();
+}
+
+function pause() {
+  if (mode !== 'play') return;
+  if (open) close();
+  keys = {};
+  goal = null;
+  queue = [];
+  follow = sweep = false;
+  save(true);
+  mode = 'pause';
+  mixer();
+  show('pause');
+}
+
+// --- Photo Mode: hides everything but the garden. Crops and the moon wait until you come back ---
+let shot = { from: 'play', zoom: 1, t: 0, drag: null };
+
+function photoHint() {
+  shot.t = 3.2;
+  $('shot').classList.add('on');
+}
+
+function photo(on) {
+  if (on) {
+    if (mode !== 'play' && mode !== 'pause') return;
+    if (open) close();
+    shot = { from: mode, zoom: set.zoom, t: 0, drag: null };
+    goal = null;
+    queue = [];
+    keys = {};
+    follow = sweep = false;
+    mode = 'photo';
+    $('menu').hidden = $('hud').hidden = true;
+    $('shot').hidden = false;
+    photoHint();
+    document.activeElement?.blur();
+  } else {
+    set.zoom = shot.zoom;
+    mode = shot.from;
+    $('shot').hidden = true;
+    $('shot').classList.remove('on');
+    mode === 'pause' ? show('pause') : ($('hud').hidden = false);
+  }
+  mixer();
+}
+
+$('shotx').onclick = () => photo(false);
+
+let gal = {
+  i: 0,
+  yaw: 0.4,
+  pitch: 0.34,
+  spin: 0,
+  zoom: 1,
+  z: 1,
+  rest: 9,
+  old: false,
+  drag: null,
+  from: 'title',
+  todo: [],
+};
+
+const resetView = () => {
+  gal.yaw = 0.4;
+  gal.pitch = 0.34;
+  gal.spin = 0;
+  gal.zoom = 1;
+  gal.rest = 9;
+};
+
+function gallery(on) {
+  if (on) {
+    gal.from = mode;
+    mode = 'gallery';
+    $('menu').hidden = true;
+    $('hud').hidden = true;
+    $('gal').hidden = false;
+    if (!$('thumbs').children.length) {
+      MODELS.forEach(([k, n], i) => {
+        const b = el('button', 'thumb');
+        b.type = 'button';
+        b.append(el('span', 'ph'), el('span', '', n));
+        b.onclick = () => pickModel(i);
+        $('thumbs').append(b);
+        gal.todo.push(i);
+      });
+    }
+    [...$('thumbs').children].forEach((t, i) => {
+      const s = secret(i);
+      t.classList.toggle('secret', s);
+      t.lastChild.textContent = s ? '???' : MODELS[i][1];
+    });
+    pickModel(gal.i);
+  } else {
+    document.body.style.background = glc.style.filter = '';
+    mode = gal.from;
+    $('gal').hidden = true;
+    show(mode);
+  }
+}
+
+const secret = (i) => {
+  const m = /^crop(\d+)$/.exec(MODELS[i][0]);
+  return !!m && +m[1] >= FIRST_HYB && !S.hyb[m[1] - FIRST_HYB];
+};
+
+function pickModel(i) {
+  sfx.tap();
+  gal.i = (i + MODELS.length) % MODELS.length;
+  resetView();
+  gal.z = 0.86;
+  $('gold').hidden = !plainMk[MODELS[gal.i][0]];
+  const [, n, d, bi] = MODELS[gal.i],
+    m = MOODS[bi];
+  document.body.style.background = `radial-gradient(circle at 34% 46%,${m.c1},${m.c2} 58%,${m.c3})`;
+  $('gmood').textContent = 'Mood: ' + m.n;
+  $('gmood').style.color = m.acc;
+  const sec = secret(gal.i);
+  $('gname').textContent = sec ? '???' : n;
+  $('gnote').textContent = sec ? CROPS[+MODELS[gal.i][0].slice(4)].hint : d;
+  glc.style.filter = sec ? 'brightness(.16)' : '';
+  $('gcount').textContent = gal.i + 1 + ' of ' + MODELS.length;
+  [...$('thumbs').children].forEach((b, j) => b.classList.toggle('sel', j === gal.i));
+  $('thumbs').children[gal.i].scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+
+$('ev').onclick = () => {
+  $('ev').blur();
+  if (mode === 'play' && !open) {
+    say(SKIES[S.sky.k].n + ': ' + Math.ceil(S.sky.t) + ' seconds left. ' + SKIES[S.sky.k].d);
+    msgT = 5;
+  }
+};
+
+$('gprev').onclick = () => pickModel(gal.i - 1);
+
+$('gnext').onclick = () => pickModel(gal.i + 1);
+
+$('gback').onclick = () => gallery(false);
+
+$('greset').onclick = resetView;
+
+$('gold').onclick = () => {
+  gal.old = !gal.old;
+  $('gold').textContent = gal.old ? 'Show garden model' : 'Show other version';
+};
+
+// --- on-screen information ---
+let hudKey = '';
+
+function moonIcon(x, s, ph, frac) {
+  x.clearRect(0, 0, s, s);
+  const c = s / 2,
+    r = s * 0.33;
+  x.lineWidth = s * 0.055;
+  x.strokeStyle = '#ffffff2e';
+  x.beginPath();
+  x.arc(c, c, s * 0.44, 0, TAU);
+  x.stroke();
+  x.strokeStyle = '#ffd98a';
+  x.lineCap = 'round';
+  x.beginPath();
+  x.arc(c, c, s * 0.44, -Math.PI / 2, -Math.PI / 2 + TAU * Math.max(0.01, frac));
+  x.stroke();
+  x.fillStyle = '#4a4a80';
+  x.beginPath();
+  x.arc(c, c, r, 0, TAU);
+  x.fill();
+  if (ph) {
+    x.fillStyle = '#ffefc2';
+    x.shadowColor = '#ffd98a';
+    x.shadowBlur = s * 0.12;
+    x.beginPath();
+    x.arc(c, c, r, -Math.PI / 2, Math.PI / 2);
+    const k = [0, 0.55, 0, -1][ph];
+    x.ellipse(c, c, Math.abs(k) * r, r, 0, Math.PI / 2, -Math.PI / 2, k > 0);
+    x.fill();
+    x.shadowBlur = 0;
+  }
+  x.fillStyle = '#d9bf8f66';
+  if (ph === 3)
+    for (const [a, b, q] of [
+      [-0.3, -0.2, 0.18],
+      [0.3, 0.25, 0.22],
+      [-0.1, 0.45, 0.12],
+    ]) {
+      x.beginPath();
+      x.arc(c + a * r, c + b * r, q * r, 0, TAU);
+      x.fill();
+    }
+}
+
+const chips = CROPS.map((c, i) => {
+  const b = el('button', 'chip');
+  b.type = 'button';
+  b.append(icon('crop' + i), el('span'));
+  b.onclick = () => {
+    b.blur();
+    choose(i);
+  };
+  $('seeds').append(b);
+  return b;
+});
+
+function choose(i) {
+  if (mode !== 'play') return;
+  sfx.tap();
+  if (i < 3) {
+    S.sel = -1;
+    say(CROPS[i].n + ' seeds grow in the ' + ZONES[i].n + '.');
+  } else if (S.seeds[i]) {
+    S.sel = S.sel === i ? -1 : i;
+    say(S.sel === i ? 'Planting ' + many(i) + ' next. They grow in any garden.' : 'Back to the local seeds.');
+  }
+  save(true);
+}
+
+function hud() {
+  const z = zoneAt(S.x, S.y),
+    ph = phase(),
+    now = seedFor(z),
+    k = [
+      S.dust,
+      S.coins,
+      S.seeds,
+      now,
+      z,
+      ph,
+      Math.floor(S.moon),
+      S.q.map((q) => q.h + qKey(q)),
+      savedT > 0,
+      combo,
+      S.jr.nw,
+      S.sky.k,
+    ].join();
+  $('fill').style.transform = 'scaleX(' + S.lan / 100 + ')';
+  if (k === hudKey) return;
+  hudKey = k;
+  $('dust').textContent = S.dust;
+  $('coins').textContent = S.coins;
+  $('zn').textContent = ZONES[z].n;
+  $('pn').textContent = PHASES[ph];
+  moonIcon($('moon').getContext('2d'), 112, ph, (S.moon % PHASE_T) / PHASE_T);
+  chips.forEach((b, i) => {
+    b.hidden = i > 2 && !S.seeds[i];
+    b.lastChild.textContent = S.seeds[i];
+    b.classList.toggle('sel', i === now);
+    b.title = CROPS[i].n + ' seeds: ' + S.seeds[i];
+    b.setAttribute('aria-label', b.title);
+  });
+  const done = S.q.filter((q) => q.h >= q.n).length;
+  $('badge').hidden = !done;
+  $('badge').textContent = done;
+  {
+    const k = SKIES[S.sky.k],
+      e = $('ev');
+    e.hidden = !k;
+    if (k) {
+      e.innerHTML =
+        '<svg viewBox="0 0 24 24" fill="none" stroke="' +
+        k.c +
+        '" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round">' +
+        k.i +
+        '</svg>';
+      e.dataset.tip = k.n + ': ' + k.d;
+      e.setAttribute('aria-label', k.n + '. ' + k.d);
+    }
+  }
+  const nj = S.jr.nw.reduce((a, b) => a + b, 0);
+  $('jbadge').hidden = !nj;
+  $('jbadge').textContent = nj;
+  const l = $('tasks');
+  l.innerHTML = '';
+  for (const q of S.q)
+    l.append(
+      el('div', q.h >= q.n ? 'ok' : '', qText(q) + (q.n > 1 ? ' ' + q.h + '/' + q.n : q.h ? ' (done)' : '')),
+    );
+  $('saved').classList.toggle('on', savedT > 0);
+}
+
+/* ===== Build Mode: place, move, turn and put away. Crops and the moon wait while you design ===== */
+const bld = {
+  held: null,
+  isNew: false,
+  old: null,
+  why: '',
+  hover: null,
+  ptr: null,
+  off: { x: 0, y: 0 },
+  pan: null,
+  downAt: null,
+  pay: 'coins',
+  touch: false,
+  zoom: 1,
+  turn: {},
+};
+
+function build(on) {
+  if (on) {
+    if (mode !== 'play') return;
+    if (open) close();
+    goal = null;
+    queue = [];
+    keys = {};
+    follow = sweep = false;
+    for (const q of plantQ) if (!q.p.s) tend(q.p, true);
+    plantQ = [];
+    mode = 'build';
+    bld.zoom = set.zoom;
+    set.zoom = clamp(set.zoom * 0.72, 0.45, 2.2);
+    bld.hover = bld.ptr = bld.pan = null;
+    $('hud').classList.add('building');
+    $('bdock').hidden = false;
+    sfx.tap();
+    palette();
+  } else {
+    if (bld.held) cancelHeld();
+    set.zoom = bld.zoom;
+    mode = 'play';
+    $('hud').classList.remove('building');
+    $('bdock').hidden = true;
+    hudKey = '';
+    keys = {};
+    refresh();
+    save();
+  }
+  mixer();
+}
+
+function pickUp(o) {
+  bld.held = o;
+  bld.isNew = false;
+  bld.old = { x: o.x, y: o.y, r: o.r };
+  bld.why = '';
+  sfx.tap();
+  palette();
+}
+
+function newItem(k, quiet) {
+  const inStore = S.store[k] > 0;
+  if (!inStore && !KIND[k].cost) return false;
+  if (!inStore && !canPay(k)) {
+    if (!quiet) {
+      say(
+        'You need ' +
+          KIND[k].cost +
+          (bld.pay === 'dust' ? ' Glow Dust' : ' Moon Coins') +
+          ' for a ' +
+          KIND[k].n.toLowerCase() +
+          '.',
+      );
+      sfx.no();
+    }
+    return false;
+  }
+  if (k === 'bed' ? S.plots.length >= MAXBEDS : S.objs.length >= MAXOBJ) {
+    if (!quiet) say('That is as many as the valley can hold.');
+    return false;
+  }
+  if (bld.held) cancelHeld();
+  const p = (bld.ptr && !bld.touch && ground(bld.ptr.x, bld.ptr.y)) || cam,
+    o = k === 'bed' ? { x: p.x, y: p.y, r: 0, z: 0, c: 0, s: 0, t: 0 } : { k, x: p.x, y: p.y, r: 0 };
+  o.r = bld.turn[k] || 0;
+  bld.held = o;
+  bld.isNew = true;
+  bld.off = { x: 0, y: 0 };
+  moveHeld(p.x, p.y);
+  if (!quiet) sfx.tap();
+  palette();
+  return true;
+}
+
+function moveHeld(x, y) {
+  const o = bld.held,
+    a = edgeD(x, y);
+  if (a > 1.02) {
+    x = WX + ((x - WX) / a) * 1.02;
+    y = WY + ((y - WY) / a) * 1.02;
+  }
+  o.x = Math.round(x / 10) * 10;
+  o.y = Math.round(y / 10) * 10;
+  settleNode(o);
+  relight();
+  bld.why = whyNot(o);
+}
+
+function turnHeld(d = 1) {
+  if (!bld.held && bld.hover) pickUp(bld.hover);
+  const o = bld.held;
+  if (!o) return;
+  o.r = (o.r + d + 16) % 16;
+  bld.turn[kindOf(o)] = o.r;
+  settleNode(o);
+  relight();
+  bld.why = whyNot(o);
+  sfx.tap();
+}
+
+function dropHeld() {
+  const o = bld.held;
+  if (!o) return;
+  const k = kindOf(o),
+    was = bld.isNew;
+  bld.why = whyNot(o);
+  if (bld.why) {
+    say(bld.why + '.');
+    sfx.no();
+    return;
+  }
+  if (was) {
+    if (S.store[k] > 0) S.store[k]--;
+    else S[bld.pay] -= KIND[k].cost;
+    (k === 'bed' ? S.plots : S.objs).push(o);
+  }
+  if (k === 'bed') {
+    o.z = zoneAt(o.x, o.y);
+    if (!o.s) o.c = o.z;
+  }
+  if (KIND[k].fix && (o.x !== bld.old.x || o.y !== bld.old.y || o.r !== bld.old.r)) S.jr.moved++;
+  bld.held = null;
+  refresh();
+  save();
+  sfx.plant(o.r + 2);
+  sparkle(o.x, 14, o.y, '#ffe08a', 16, 0.8);
+  if (was && !bld.touch && KIND[k].cost) newItem(k, true);
+  palette();
+}
+
+function cancelHeld() {
+  const o = bld.held;
+  bld.held = null;
+  if (!o) return;
+  if (bld.isNew) dropNode(o);
+  else {
+    Object.assign(o, bld.old);
+    settleNode(o);
+  }
+  relight();
+  palette();
+}
+
+function stash() {
+  const o = bld.held;
+  if (!o) return;
+  if (bld.isNew) {
+    cancelHeld();
+    return;
+  }
+  const k = kindOf(o);
+  if (KIND[k].fix) {
+    say('The ' + KIND[k].n.replace('Owl', 'Owl') + ' can move, but it cannot be put away.');
+    sfx.no();
+    return;
+  }
+  if (o.s === 1 && k === 'bed') {
+    say('Something is growing here. Harvest it before you put the bed away.');
+    sfx.no();
+    return;
+  }
+  bld.held = null;
+  const L = k === 'bed' ? S.plots : S.objs;
+  L.splice(L.indexOf(o), 1);
+  dropNode(o);
+  S.store[k] = (S.store[k] || 0) + 1;
+  refresh();
+  save();
+  sfx.tap();
+  say(KIND[k].n + ' put away. You can place it again for free.');
+  palette();
+}
+
+// which object is under the pointer
+function pickAt(mx, my) {
+  let best = null,
+    bd = 1;
+  const p = ground(mx, my);
+  for (const o of things()) {
+    const K = KIND[kindOf(o)],
+      q = o.sc || 1,
+      a = scr(o.x, 0, o.y);
+    if (a.x < -300 || a.x > vw + 300 || a.y < -100 || a.y > vh + 400) continue;
+    const b = scr(o.x, K.h * q, o.y),
+      t = clamp((a.y - my) / (a.y - b.y || 1), 0, 1);
+    let d = Math.hypot(a.x + (b.x - a.x) * t - mx, a.y + (b.y - a.y) * t - my) / Math.max(18, K.pr * q * a.s);
+    if (p) {
+      const f = foot(o),
+        [u, v] = local(f, p.x, p.y);
+      if (Math.abs(u) < f.w && Math.abs(v) < f.d) d = Math.min(d, 0.5 * Math.hypot(u / f.w, v / f.d));
+    }
+    if (d < bd) {
+      bd = d;
+      best = o;
+    }
+  }
+  return best;
+}
+
+function follow3() {
+  const h = bld.held,
+    p = bld.ptr && ground(bld.ptr.x, bld.ptr.y);
+  if (h && p) moveHeld(p.x + bld.off.x, p.y + bld.off.y);
+}
+
+const grab = (o, x, y) => {
+  const p = ground(x, y);
+  bld.off = p ? { x: o.x - p.x, y: o.y - p.y } : { x: 0, y: 0 };
+};
+
+const buildPtr = {
+  down(e) {
+    bld.touch = e.pointerType !== 'mouse';
+    bld.ptr = { x: e.clientX, y: e.clientY };
+    if (fingers.size === 2) {
+      const [a, b] = [...fingers.values()];
+      pinch = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) / set.zoom;
+      bld.pan = bld.downAt = null;
+      return;
+    }
+    if (e.button === 2) {
+      bld.held ? cancelHeld() : build(false);
+      return;
+    }
+    if (e.button) return;
+    try {
+      cv.setPointerCapture(e.pointerId);
+    } catch (_) {}
+    bld.downAt = { x: e.clientX, y: e.clientY, had: !!bld.held };
+    if (bld.held) {
+      if (bld.touch) grab(bld.held, e.clientX, e.clientY);
+      return;
+    }
+    const o = pickAt(e.clientX, e.clientY);
+    if (o) {
+      pickUp(o);
+      grab(o, e.clientX, e.clientY);
+    } else bld.pan = { x: e.clientX, y: e.clientY };
+  },
+  move(e) {
+    bld.ptr = { x: e.clientX, y: e.clientY };
+    if (fingers.size === 2 && pinch) {
+      const [a, b] = [...fingers.values()];
+      set.zoom = clamp(Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) / pinch, 0.45, 2.2);
+      return;
+    }
+    if (bld.held) {
+      if (!bld.touch || fingers.size) follow3();
+    } else if (bld.pan && fingers.size) {
+      cam.x -= (e.clientX - bld.pan.x) / scaleAt;
+      cam.y -= (e.clientY - bld.pan.y) / scaleAt / 0.7;
+      bld.pan = { x: e.clientX, y: e.clientY };
+    } else if (!bld.touch) bld.hover = pickAt(e.clientX, e.clientY);
+  },
+  up(e) {
+    const d = bld.downAt;
+    bld.downAt = bld.pan = null;
+    if (!bld.held || !d || bld.touch) return;
+    if (d.had || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 14) dropHeld();
+  },
+};
+
+function buildKey(e) {
+  const c = e.code;
+  if (e.ctrlKey || e.metaKey) return;
+  if (c === 'Escape') bld.held ? cancelHeld() : build(false);
+  else if (c === 'KeyB' && !e.repeat) build(false);
+  else if (c === 'KeyR') turnHeld(e.shiftKey ? -1 : 1);
+  else if (c === 'Delete' || c === 'Backspace' || c === 'KeyX') stash();
+  else if (c === 'Enter') dropHeld();
+  else if (c === 'Equal' || c === 'NumpadAdd') set.zoom = clamp(set.zoom * 1.12, 0.45, 2.2);
+  else if (c === 'Minus' || c === 'NumpadSubtract') set.zoom = clamp(set.zoom / 1.12, 0.45, 2.2);
+  else keys[c] = true;
+  if (/^(Arrow|Space|Enter|Backspace)/.test(c)) e.preventDefault();
+}
+
+function buildTick(dt) {
+  if (msgT > 0 && (msgT -= dt) <= 0) $('msg').classList.remove('on');
+  if (savedT > 0) savedT -= dt;
+  let dx = !!(keys.KeyD || keys.ArrowRight) - !!(keys.KeyA || keys.ArrowLeft),
+    dy = !!(keys.KeyS || keys.ArrowDown) - !!(keys.KeyW || keys.ArrowUp);
+  const p = bld.ptr;
+  if (bld.held && p && !bld.touch) {
+    if (p.x < 44) dx -= 1;
+    if (p.x > vw - 44) dx += 1;
+    if (p.y < 44) dy -= 1;
+  }
+  if (dx || dy) {
+    const v = (620 / Math.sqrt(set.zoom)) * dt;
+    cam.x += dx * v;
+    cam.y += dy * v;
+    if (bld.held && p && !bld.touch) follow3();
+  }
+  hud();
+}
+
+// glowing outlines on the ground: green fits, red is blocked, gold is under your pointer
+function buildOverlay() {
+  const shapeOf = (o, fill, line, w, grow = 0) => {
+    const f = foot(o),
+      c = Math.cos(f.a),
+      s = Math.sin(f.a),
+      R = Math.min(f.w, f.d) * 0.45,
+      pt = (u, v) => scr(f.x + c * u + s * v, 2, f.y - s * u + c * v);
+    g.beginPath();
+    [
+      [1, 1],
+      [-1, 1],
+      [-1, -1],
+      [1, -1],
+    ].forEach(([a, b], q) => {
+      for (let i = 0; i <= 4; i++) {
+        const t = ((q + i / 4) * Math.PI) / 2,
+          W = f.w + grow,
+          D = f.d + grow,
+          z = pt(a * (W - R) + Math.cos(t) * R, b * (D - R) + Math.sin(t) * R);
+        q || i ? g.lineTo(z.x, z.y) : g.moveTo(z.x, z.y);
+      }
+    });
+    g.closePath();
+    if (fill) {
+      g.fillStyle = fill;
+      g.fill();
+    }
+    g.strokeStyle = line;
+    g.lineWidth = w;
+    g.lineJoin = 'round';
+    g.stroke();
+  };
+  const h = bld.held;
+  for (const o of things()) {
+    if (o === h) continue;
+    const a = scr(o.x, 0, o.y);
+    if (a.x > -160 && a.x < vw + 160 && a.y > -80 && a.y < vh + 120)
+      shapeOf(o, null, h ? '#fff1d23d' : '#fff1d224', 1.5);
+  }
+  {
+    const q = scr(S.x, 2, S.y);
+    ring(q.x, q.y, 16 * q.s, '#ffd98a99', 2);
+  }
+  if (!h && bld.hover) {
+    shapeOf(bld.hover, '#ffd98a38', '#ffd98a', 3, 3);
+    const q = scr(bld.hover.x, KIND[kindOf(bld.hover)].h * (bld.hover.sc || 1) + 22, bld.hover.y);
+    label(KIND[kindOf(bld.hover)].n, q.x, Math.max(100, q.y), true);
+  }
+  if (h) {
+    const p = 0.75 + 0.25 * Math.sin(T * 5);
+    g.globalAlpha = p;
+    shapeOf(h, bld.why ? '#ff7f7f66' : '#8ff0b066', bld.why ? '#ff9c9c' : '#ffe08a', 4, 3);
+    g.globalAlpha = 1;
+    const q = scr(h.x, 0, h.y + foot(h).d + 20);
+    const near =
+      h.k || bld.why
+        ? 0
+        : S.plots.filter((p) => p !== h && Math.hypot(p.x - h.x, p.y - h.y) <= NEIGHBOUR).length;
+    label(
+      bld.why || 'Fits here' + (near ? ', next to ' + near + (near > 1 ? ' beds' : ' bed') : ''),
+      q.x,
+      Math.min(vh - 190, q.y),
+      !bld.why,
+    );
+  }
+}
+
+function palette() {
+  const b = $('bdock');
+  b.innerHTML = '';
+  const h = bld.held,
+    k = h && kindOf(h);
+  b.append(
+    el(
+      'p',
+      'bhint',
+      h
+        ? KIND[k].n +
+            (bld.touch ? ': drag it, then tap Place.' : ': click to place, R to turn, Esc to cancel.')
+        : bld.touch
+          ? 'Tap something to pick it up, or choose something new.'
+          : 'Build Mode: click anything to pick it up, or choose something new.',
+    ),
+  );
+  const row = el('div', 'brow');
+  for (const q in KIND) {
+    const n = S.store[q] || 0;
+    if (!KIND[q].cost && !n) continue;
+    const c = el('button', 'chip bchip' + (h && bld.isNew && k === q ? ' sel' : ''));
+    c.type = 'button';
+    c.append(icon(q), el('span', '', n ? 'x' + n : KIND[q].cost));
+    const t =
+      KIND[q].n +
+      (n
+        ? ', ' + n + ' ready to place'
+        : ', ' + KIND[q].cost + (bld.pay === 'dust' ? ' Glow Dust' : ' Moon Coins'));
+    c.title = t;
+    c.setAttribute('aria-label', t);
+    if (!n && !canPay(q)) c.classList.add('dear');
+    c.onclick = () => {
+      c.blur();
+      newItem(q);
+    };
+    row.append(c);
+  }
+  b.append(row);
+  const a = el('div', 'bbtns'),
+    B = (t, f, cls = '') => {
+      const x = pill(t, f, 'small ' + cls);
+      a.append(x);
+      return x;
+    };
+  openedAt = 0;
+  if (h) {
+    if (bld.touch) B('Place', dropHeld, 'gold');
+    B('Turn', () => turnHeld(1));
+    if (!KIND[k].fix) B(bld.isNew ? 'Never mind' : 'Put away', stash);
+    if (!bld.isNew) B('Cancel', cancelHeld);
+  } else
+    B('Pay with ' + (bld.pay === 'dust' ? 'Glow Dust' : 'Moon Coins'), () => {
+      bld.pay = bld.pay === 'dust' ? 'coins' : 'dust';
+      palette();
+    });
+  B('Done', () => build(false), h ? '' : 'gold');
+  b.append(a);
+}
+
+/* ===== Controls, camera and the main loop ===== */
+const cv = $('c'),
+  g = cv.getContext('2d');
+
+let view = ID,
+  vpm = ID,
+  eye = [0, 0, 0],
+  scaleAt = 1;
+
+let quality = 1,
+  slow = 0,
+  frames = 0; // drops sharpness a little if a device struggles
+
+function resize() {
+  vw = innerWidth;
+  vh = innerHeight;
+  dpr = Math.min(2, devicePixelRatio || 1);
+  cv.width = Math.round(vw * dpr);
+  cv.height = Math.round(vh * dpr);
+  glc.width = Math.round(vw * dpr * quality);
+  glc.height = Math.round(vh * dpr * quality);
+}
+
+addEventListener('resize', resize);
+
+resize();
+
+const FOV = 0.7,
+  vpA = M4(),
+  prA = M4(),
+  viA = M4();
+
+function setCam(dt) {
+  const title = mode === 'title',
+    photo = mode === 'photo',
+    far = Math.max(1, (0.8 * vh) / vw) / (title ? 1.02 : zoom),
+    dist = 794 * far,
+    hy = dist * Math.tan(FOV / 2),
+    hx = (hy * vw) / vh;
+  zoom += ((styling() ? (styleOn === 'roof' ? 1.25 : 2) : set.zoom) - zoom) * Math.min(1, dt * 8);
+  if (styling()) {
+    const w = vw > 760,
+      o = styleOn === 'roof' ? { x: HOME.x + 20, y: HOME.y + (w ? -20 : 0) } : S,
+      k = Math.min(1, dt * 4);
+    cam.x += (o.x + (w ? hx * 0.36 : 0) - cam.x) * k;
+    cam.y += (o.y + (w ? 0 : hy * 0.62) - cam.y) * k;
+  } else if (title) {
+    const wide = vw > 760;
+    cam.x +=
+      (HOME.x + (wide ? 140 - hx * 0.38 : 95) + Math.sin(T * 0.13) * 26 - cam.x) * Math.min(1, dt * 2.5);
+    cam.y += (HOME.y + (wide ? 130 : 255) + Math.sin(T * 0.17) * 10 - cam.y) * Math.min(1, dt * 2.5);
+  } else if (photo || mode === 'build') {
+    const a = edgeD(cam.x, cam.y);
+    if (a > 0.99) {
+      cam.x = WX + ((cam.x - WX) / a) * 0.99;
+      cam.y = WY + ((cam.y - WY) / a) * 0.99;
+    }
+  } else {
+    // the view stays still until Luna nears the edge of the screen
+    const lx = hx * 0.5,
+      up = hy * 0.52,
+      dn = hy * 0.5;
+    let tx = clamp(cam.x, S.x - lx, S.x + lx),
+      ty = clamp(cam.y, S.y - dn, S.y + up);
+    const k = Math.min(1, dt * 7);
+    cam.x += (tx - cam.x) * k;
+    cam.y += (ty - cam.y) * k;
+  }
+  const t = [cam.x, 12, cam.y];
+  eye = [cam.x, 12 + 510 * far, cam.y + 608 * far];
+  view = look(eye, t, viA);
+  vpm = mul(vpA, persp(FOV, vw / vh, 40, 6000, prA), view);
+  scaleAt = vh / 2 / hy;
+  return { t, far, hx, hy };
+}
+
+function scr(x, y, z) {
+  const m = vpm,
+    w = m[3] * x + m[7] * y + m[11] * z + m[15];
+  return {
+    x: (((m[0] * x + m[4] * y + m[8] * z + m[12]) / w + 1) * vw) / 2,
+    y: ((1 - (m[1] * x + m[5] * y + m[9] * z + m[13]) / w) * vh) / 2,
+    s: ((1 / w) * vh) / 2 / Math.tan(FOV / 2),
+  };
+}
+
+function ground(px, py) {
+  const f = nrm([-view[2], -view[6], -view[10]]),
+    r = [view[0], view[4], view[8]],
+    u = [view[1], view[5], view[9]],
+    h = Math.tan(FOV / 2),
+    a = (((px / vw) * 2 - 1) * h * vw) / vh,
+    b = (1 - (py / vh) * 2) * h,
+    d = f.map((v, i) => v + r[i] * a + u[i] * b);
+  if (d[1] >= -0.01) return null;
+  const k = -eye[1] / d[1];
+  return { x: eye[0] + d[0] * k, y: eye[2] + d[2] * k };
+}
+
+// what is under the pointer?
+function hit(mx, my) {
+  const near = (x, y0, y1, z, r) => {
+    const a = scr(x, y0, z),
+      b = scr(x, y1, z),
+      t = clamp((a.y - my) / (a.y - b.y || 1), 0, 1);
+    return Math.hypot(a.x + (b.x - a.x) * t - mx, a.y + (b.y - a.y) * t - my) < Math.max(20, r * a.s);
+  };
+  if (near(fly3.p[0], fly3.p[1], fly3.p[1], fly3.p[2], 20)) return { k: 'fly' };
+  for (const f of S.frags) if (near(f.x, 4, 34, f.y, 24)) return { k: 'frag', f };
+  if (near(OWL.x, 20, 140, OWL.y + (OWL.r ? 0 : 18), 66)) return { k: 'owl' };
+  const ct = at(HOME, -2, 40),
+    dr = at(HOME, 0, 55);
+  if (near(ct.x, 170, 205, ct.y, 42) || near(dr.x, 18, 56, dr.y, 28)) return { k: 'cat' };
+  if (near(BOARD.x, 20, 95, BOARD.y, 46)) return { k: 'tasks' };
+  let best = null,
+    bd = 1e9;
+  for (const p of S.plots) {
+    const q = scr(p.x, 12, p.y),
+      d = Math.hypot(q.x - mx, (q.y - my) * 1.15);
+    if (d < Math.max(26, 60 * q.s) && d < bd) {
+      bd = d;
+      best = p;
+    }
+  }
+  return best ? { k: 'plot', p: best } : null;
+}
+
+const NEAR = () => [
+  ['owl', OWL.door],
+  ['cat', HOME.door],
+  ['tasks', BOARD.door],
+];
+
+function target() {
+  let b = null,
+    bd = 72;
+  for (const [k, d] of NEAR()) {
+    const q = Math.hypot(d.x - S.x, d.y - S.y);
+    if (q < Math.min(bd, 58)) {
+      bd = q;
+      b = { k, x: d.x, y: d.y };
+    }
+  }
+  for (const f of S.frags) {
+    const q = Math.hypot(f.x - S.x, f.y - S.y);
+    if (q < Math.min(bd, 64)) {
+      bd = q * 0.5;
+      b = { k: 'frag', f, x: f.x, y: f.y };
+    }
+  }
+  for (const p of S.plots) {
+    const q = Math.hypot(p.x - S.x, p.y - S.y);
+    if (q < bd) {
+      bd = q;
+      b = { k: 'plot', p, x: p.x, y: p.y };
+    }
+  }
+  return b;
+}
+
+function act() {
+  const o = target();
+  if (!o) {
+    say('Stand by a soil bed, the Owl, the cottage door or the task board.');
+    return;
+  }
+  o.k === 'plot' ? tend(o.p) : o.k === 'frag' ? collectFrag(o.f) : panel(o.k);
+}
+
+function enqueue(p) {
+  if (goal && !goal.p) {
+    goal = null;
+    queue = [];
+  }
+  if ((!goal || goal.p !== p) && !queue.includes(p)) queue.push(p);
+}
+
+const useful = (p) => ripe(p) || (!p.s && S.seeds[seedFor(p.z)] > queue.filter((q) => !q.s).length);
+
+function setZoom(z) {
+  set.zoom = clamp(z, 0.6, 2.2);
+  try {
+    localStorage.setItem('luna1set', JSON.stringify(set));
+  } catch (e) {}
+}
+
+addEventListener('keydown', (e) => {
+  const c = e.code;
+  if (/INPUT|TEXTAREA/.test(e.target.tagName) && c !== 'Escape') return;
+  if (mode === 'build') {
+    buildKey(e);
+    return;
+  }
+  if (mode === 'photo') {
+    if (c === 'Escape' || c === 'KeyP' || c === 'KeyC') photo(false);
+    else if (c === 'Equal' || c === 'NumpadAdd') set.zoom = clamp(set.zoom * 1.12, 0.6, 2.2);
+    else if (c === 'Minus' || c === 'NumpadSubtract') set.zoom = clamp(set.zoom / 1.12, 0.6, 2.2);
+    return;
+  }
+  if (mode === 'gallery') {
+    if (c === 'Escape') gallery(false);
+    else if (c === 'ArrowRight') pickModel(gal.i + 1);
+    else if (c === 'ArrowLeft') pickModel(gal.i - 1);
+    else if (c === 'Equal' || c === 'NumpadAdd') gal.zoom = clamp(gal.zoom * 1.15, 0.5, 4);
+    else if (c === 'Minus' || c === 'NumpadSubtract') gal.zoom = clamp(gal.zoom / 1.15, 0.5, 4);
+    return;
+  }
+  if (c === 'Escape' || c === 'KeyP') {
+    if (open) close();
+    else if (mode === 'play') pause();
+    else if (mode === 'pause') play();
+    else show('title');
+    return;
+  }
+  if (mode !== 'play') return;
+  if (open) {
+    if ((c === 'KeyT' && open === 'tasks') || (c === 'KeyJ' && open === 'journal')) close();
+    return;
+  }
+  wake();
+  if (c.startsWith('Arrow') || c === 'Space') e.preventDefault();
+  if (c === 'KeyT') {
+    panel('tasks');
+    return;
+  }
+  if (c === 'KeyJ') {
+    panel('journal');
+    return;
+  }
+  if (c === 'KeyB' && !e.repeat && !e.ctrlKey && !e.metaKey) {
+    build(true);
+    return;
+  }
+  if (c === 'KeyC' && !e.repeat && !e.ctrlKey && !e.metaKey) {
+    photo(true);
+    return;
+  }
+  if (c === 'KeyM' && !e.repeat) {
+    toggleMute();
+    return;
+  }
+  if (c === 'KeyF' && !e.repeat) {
+    plantAll();
+    return;
+  }
+  if (c === 'Equal' || c === 'NumpadAdd') {
+    setZoom(set.zoom * 1.12);
+    return;
+  }
+  if (c === 'Minus' || c === 'NumpadSubtract') {
+    setZoom(set.zoom / 1.12);
+    return;
+  }
+  if (/^Digit[1-7]$/.test(c)) {
+    choose(+c[5] - 1);
+    return;
+  }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (!e.repeat) {
+    keys[c] = true;
+    if (/^(Key[WASD]|Arrow)/.test(c)) {
+      goal = null;
+      queue = [];
+    }
+    if (c === 'KeyE' || c === 'Space') {
+      holdT = 0;
+      act();
+    }
+  }
+});
+
+addEventListener('keyup', (e) => (keys[e.code] = false));
+
+addEventListener('blur', () => {
+  keys = {};
+  follow = sweep = false;
+});
+
+const fingers = new Map();
+
+let pinch = 0;
+
+cv.addEventListener('pointerdown', (e) => {
+  wake();
+  fingers.set(e.pointerId, e);
+  if (mode === 'build') {
+    buildPtr.down(e);
+    return;
+  }
+  if (mode === 'photo') {
+    photoHint();
+    shot.drag = { x: e.clientX, y: e.clientY };
+    if (fingers.size === 2) {
+      const [a, b] = [...fingers.values()];
+      pinch = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) / set.zoom;
+    }
+    return;
+  }
+  if (mode === 'gallery') {
+    gal.drag = { x: e.clientX, y: e.clientY };
+    gal.rest = 0;
+    if (fingers.size === 2) {
+      const [a, b] = [...fingers.values()];
+      pinch = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) / gal.zoom;
+    }
+    return;
+  }
+  if (open || mode !== 'play') return;
+  if (fingers.size === 2) {
+    const [a, b] = [...fingers.values()];
+    pinch = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) / set.zoom;
+    follow = sweep = false;
+    goal = null;
+    return;
+  }
+  if (e.button) return;
+  const h = hit(e.clientX, e.clientY);
+  if (h?.k === 'frag') {
+    queue = [];
+    goal = { x: h.f.x, y: h.f.y + 14, f: h.f };
+    mark = { x: h.f.x, y: h.f.y, t: T };
+    return;
+  }
+  if (h && h.k !== 'plot') {
+    panel(h.k);
+    fingers.clear();
+    return;
+  }
+  try {
+    cv.setPointerCapture(e.pointerId);
+  } catch (_) {}
+  if (h) {
+    mark = { x: h.p.x, y: h.p.y, t: T };
+    enqueue(h.p);
+    sweep = true;
+    return;
+  }
+  const q = ground(e.clientX, e.clientY);
+  if (!q) return;
+  queue = [];
+  goal = { x: q.x, y: q.y };
+  mark = { x: q.x, y: q.y, t: T };
+  follow = true;
+});
+
+cv.addEventListener('pointermove', (e) => {
+  mouse = e.pointerType === 'mouse' ? { x: e.clientX, y: e.clientY } : null;
+  if (fingers.has(e.pointerId)) fingers.set(e.pointerId, e);
+  if (mode === 'build') {
+    buildPtr.move(e);
+    return;
+  }
+  if (mode === 'photo') {
+    if (fingers.size === 2 && pinch) {
+      const [a, b] = [...fingers.values()];
+      set.zoom = clamp(Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) / pinch, 0.6, 2.2);
+    } else if (shot.drag && fingers.size) {
+      cam.x -= (e.clientX - shot.drag.x) / scaleAt;
+      cam.y -= (e.clientY - shot.drag.y) / scaleAt / 0.7;
+      shot.drag = { x: e.clientX, y: e.clientY };
+    }
+    return;
+  }
+  if (mode === 'gallery') {
+    if (fingers.size === 2 && pinch) {
+      const [a, b] = [...fingers.values()];
+      gal.zoom = clamp(Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) / pinch, 0.5, 4);
+    } else if (gal.drag && fingers.size) {
+      gal.yaw -= (e.clientX - gal.drag.x) * 0.01;
+      gal.pitch = clamp(gal.pitch + (e.clientY - gal.drag.y) * 0.007, -0.08, 1.4);
+      gal.drag = { x: e.clientX, y: e.clientY };
+      gal.rest = 0;
+    }
+    return;
+  }
+  if (mode !== 'play' || open) return;
+  if (fingers.size === 2 && pinch) {
+    const [a, b] = [...fingers.values()];
+    setZoom(Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) / pinch);
+    return;
+  }
+  if (sweep) {
+    const h = hit(e.clientX, e.clientY);
+    if (h && h.p && useful(h.p)) enqueue(h.p);
+  } else if (follow) {
+    const q = ground(e.clientX, e.clientY);
+    if (q && T - routeT > 0.12) goal = { x: q.x, y: q.y };
+  }
+});
+
+cv.addEventListener('contextmenu', (e) => e.preventDefault());
+
+const lift = (e) => {
+  const mine = fingers.has(e.pointerId);
+  if (mode === 'build' && mine && fingers.size === 1)
+    e.type === 'pointerup' ? buildPtr.up(e) : (bld.pan = bld.downAt = null);
+  fingers.delete(e.pointerId);
+  if (fingers.size < 2) pinch = 0;
+  gal.drag = shot.drag = null;
+  follow = sweep = false;
+};
+
+for (const n of ['pointerup', 'pointercancel']) addEventListener(n, lift);
+
+cv.addEventListener('pointerleave', () => {
+  mouse = null;
+  bld.hover = null;
+  if (!bld.touch) bld.ptr = null;
+});
+
+cv.addEventListener('dblclick', () => {
+  if (mode === 'gallery') resetView();
+});
+
+cv.addEventListener(
+  'wheel',
+  (e) => {
+    e.preventDefault();
+    if (mode === 'build') {
+      set.zoom = clamp(set.zoom * Math.exp(-clamp(e.deltaY, -120, 120) * 0.0013), 0.45, 2.2);
+      return;
+    }
+    if (mode === 'photo') {
+      set.zoom = clamp(set.zoom * Math.exp(-clamp(e.deltaY, -120, 120) * 0.0013), 0.6, 2.2);
+      return;
+    }
+    if (mode === 'gallery') {
+      gal.zoom = clamp(gal.zoom * Math.exp(-clamp(e.deltaY, -120, 120) * 0.0014), 0.5, 4);
+      return;
+    }
+    if (mode === 'play' && !open) setZoom(set.zoom * Math.exp(-clamp(e.deltaY, -120, 120) * 0.0013));
+  },
+  { passive: false },
+);
+
+const tool = (id, fn) =>
+  ($(id).onclick = (e) => {
+    wake();
+    $(id).blur();
+    if (mode === 'play' && !open) fn();
+  });
+
+tool('pz', pause);
+
+tool('mu', toggleMute);
+
+tool('ph', () => photo(true));
+
+tool('bd', () => build(true));
+
+tool('jb', () => panel('journal'));
+
+tool('tk', () => panel('tasks'));
+
+tool('zi', () => setZoom(set.zoom * 1.2));
+
+tool('zo', () => setZoom(set.zoom / 1.2));
+
+tool('all', plantAll);
+
+// --- game rules, every frame ---
+function update(dt) {
+  T += dt;
+  checkJournal(dt);
+  skyTick(dt);
+  const was = phase();
+  S.moon += dt;
+  if (phase() !== was) {
+    skyPhase();
+    S.stock = STOCK;
+    if (S.sel > 2 && !S.seeds[S.sel]) S.sel = -1;
+    say(
+      phase() === 3
+        ? 'Full Moon! Moon crops burst with double dust tonight.'
+        : PHASES[phase()] + ' rises. The Owl has ' + many(rareNow()) + '.',
+    );
+    sfx.chime();
+  }
+  for (const p of S.plots)
+    if (p.s) {
+      const gd = dt * growRate(),
+        near = p.t < CROPS[p.c].time && p.t + gd >= CROPS[p.c].time ? partners(p) : null;
+      p.t += gd;
+      if (near) ripen(p, near);
+    }
+  if (comboT > 0 && (comboT -= dt) <= 0) combo = 0;
+  if (savedT > 0) savedT -= dt;
+  hop = Math.max(0, hop - dt * 3.5);
+  for (const q of plantQ) {
+    q.t -= dt;
+    if (q.t <= 0) {
+      q.x = 1;
+      if (!q.p.s) tend(q.p, true);
+    }
+  }
+  plantQ = plantQ.filter((q) => !q.x);
+  let dx = 0,
+    dy = 0;
+  if (!open) {
+    dx = !!(keys.KeyD || keys.ArrowRight) - !!(keys.KeyA || keys.ArrowLeft);
+    dy = !!(keys.KeyS || keys.ArrowDown) - !!(keys.KeyW || keys.ArrowUp);
+    if (keys.KeyE || keys.Space) {
+      holdT += dt;
+      if (holdT > 0.32) {
+        holdT -= 0.15;
+        const p = S.plots
+          .filter((p) => useful(p) && Math.hypot(p.x - S.x, p.y - S.y) < 86)
+          .sort((a, b) => Math.hypot(a.x - S.x, a.y - S.y) - Math.hypot(b.x - S.x, b.y - S.y))[0];
+        if (p) tend(p, true);
+      }
+    }
+    if (!goal && queue.length) {
+      const p = queue.shift();
+      goal = { x: p.x, y: p.y + 40, p };
+    }
+    if (goal) {
+      if (!goal.way) {
+        routeT = T;
+        goal.way = route(S, goal);
+      }
+      const w = goal.way[0] || goal,
+        gx = w.x - S.x,
+        gy = w.y - S.y,
+        q = Math.hypot(gx, gy);
+      if (q < (goal.way.length > 1 ? 16 : goal.p ? 14 : 6)) {
+        if (goal.way.length > 1) goal.way.shift();
+        else {
+          const p = goal.p,
+            f = goal.f;
+          goal = null;
+          if (f && Math.hypot(f.x - S.x, f.y - S.y) < 90) collectFrag(f);
+          if (p) {
+            if (Math.hypot(p.x - S.x, p.y - S.y) < 120) tend(p);
+            else say('Luna cannot reach that bed. Clear a way in Build Mode.');
+          }
+        }
+      } else {
+        dx = gx / q;
+        dy = gy / q;
+      }
+    }
+  }
+  const m = Math.hypot(dx, dy);
+  if (m) {
+    const st = (Math.min(1, m) * (goal && goal.p ? 275 : 245) * dt) / m,
+      ox = S.x,
+      oy = S.y;
+    S.x += dx * st;
+    S.y += dy * st;
+    pushOut(S);
+    if (goal) {
+      goal.stuck = Math.hypot(S.x - ox, S.y - oy) < st * 0.35 ? (goal.stuck || 0) + dt : 0;
+      if (goal.stuck > 0.5) goal = null;
+    }
+    walk += dt * 11;
+    const n = Math.floor(walk / Math.PI);
+    if (n !== stepN) {
+      stepN = n;
+      sfx.step();
+      sparkle(S.x, 3, S.y + 4, '#8f86b8', 2, 0.25);
+    }
+    const a = Math.atan2(dx, dy) - face;
+    face += Math.atan2(Math.sin(a), Math.cos(a)) * Math.min(1, dt * 12);
+    const l = trail[trail.length - 1];
+    if (!l || Math.hypot(l.x - S.x, l.y - S.y) > 13) trail.push({ x: S.x, y: S.y, a: 1 });
+  } else face *= Math.pow(0.04, dt);
+  luna.moving = m > 0;
+  const z = zoneAt(S.x, S.y);
+  zoneT = z === zone ? 0 : zoneT + dt;
+  if (zoneT > 0.3) {
+    zone = z;
+    zoneT = 0;
+    const v = $('veil');
+    v.classList.remove('go');
+    void v.offsetWidth;
+    v.classList.add('go');
+    $('vname').textContent = ZONES[z].n;
+    S.seen[z] = 1;
+    ev('visit', z);
+  }
+  if (S.q.some((q) => q.t === 'visit' && !q.h && q.a === zone)) ev('visit', zone);
+  for (const l of LAND)
+    if (!S.found.includes(l.k) && Math.abs(l.x - S.x) < l.hw + 95 && Math.abs(l.y - S.y) < l.hd + 95) {
+      S.found.push(l.k);
+      earn(15);
+      sfx.big();
+      say(
+        'You found the ' + l.n + '! +15 Glow Dust. ' + S.found.length + ' of ' + LAND.length + ' landmarks.',
+      );
+      pop(S.x, 100, S.y, l.n, '#ffe7a8');
+      sparkle(l.x, l.h, l.y + l.hd, '#ffe9ae', 60, 1.8);
+      save();
+    }
+  const warm =
+    Math.hypot(S.x - HOME.x, S.y - HOME.y) < 270 ||
+    lamps.some((l) => Math.hypot(l[0] - S.x, l[2] - S.y) < l[3] * 0.75) ||
+    S.plots.some((p) => p.s && Math.hypot(p.x - S.x, p.y - S.y) < 130);
+  S.lan = clamp(S.lan + dt * (warm ? 22 : S.up[2] ? -1 : -2), 0, 100);
+  const k = 1 - Math.pow(0.08, dt);
+  fly.x += (S.x - 62 + Math.cos(T * 1.3) * 16 - fly.x) * k;
+  fly.y += (S.y - 22 + Math.sin(T * 1.1) * 14 - fly.y) * k;
+  if (msgT > 0 && (msgT -= dt) <= 0) $('msg').classList.remove('on');
+  tipT -= dt;
+  if (tipT < -16 && !open) {
+    const h = [
+      S.plots.some(ripe) ? 'Something is ripe! Hold E as you pass.' : 'Crops keep growing while you explore.',
+      S.lan < 40 ? 'Your lantern is dim. Rest by a glowing plant.' : 'Glowing plants refill your lantern.',
+      'The Owl has ' +
+        many(rareNow()) +
+        ' this ' +
+        PHASES[phase()].replace(' Moon', '').toLowerCase() +
+        ' moon.',
+      'Check the task board for bonus Glow Dust.',
+      'Press F to plant a whole garden at once.',
+      'Press B to rearrange the whole valley.',
+      'Different crops in neighbouring beds can make secret hybrids.',
+      'Follow the paths. There are landmarks to find.',
+    ];
+    tip = pick(h);
+    tipT = 5;
+  }
+}
+
+function drift(dt) {
+  for (const p of parts) {
+    p.l -= dt;
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.z += p.vz * dt;
+    p.vy -= 190 * dt;
+    p.vx *= 0.985;
+    p.vz *= 0.985;
+    if (p.y < 3) {
+      p.y = 3;
+      p.vy *= -0.3;
+    }
+  }
+  parts = parts.filter((p) => p.l > 0);
+  for (const p of pops) p.a += dt;
+  pops = pops.filter((p) => p.a < 1.5);
+  for (const t of trail) t.a -= dt * 0.8;
+  trail = trail.filter((t) => t.a > 0);
+}
+
+// --- drawing ---
+const motes = Array.from({ length: 70 }, (_, i) => ({
+  x: Math.random(),
+  y: Math.random(),
+  h: rnd(12, 150),
+  p: rnd(0, TAU),
+  v: rnd(0.4, 1.1),
+  f: i % 3 === 0,
+}));
+
+const TRAIL = Array.from({ length: 46 }, () => ({ l: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, s: 0, g: 0 }));
+
+let trI = 0,
+  trT = 0,
+  owlNear = 0,
+  owlTurn = 0,
+  shimmer = 0; // the Firefly's glitter, the Owl's attention, Cinder's bell
+
+const LAMP = [1, 0.61, 0.29],
+  DECOLIGHT = [
+    [0, 50, 190, [1, 0.75, 0.45]],
+    [2, 26, 190, [0.4, 1, 0.8]],
+    [3, 60, 150, [1, 0.7, 0.45]],
+    [5, 60, 230, [0.75, 0.5, 1]],
+    [6, 66, 210, [1, 0.85, 0.5]],
+  ];
+
+const WEDGE = [WX, WY, WRX, WRY];
+
+function scene(dt) {
+  const cm = setCam(dt),
+    title = mode === 'title',
+    glow = set.glow,
+    dim = 0.45 + S.lan / 182,
+    L = [];
+  const sky = skyColour(
+      ZONES[
+        title ? zoneAt(HOME.x, HOME.y) : mode === 'build' || mode === 'photo' ? zoneAt(cam.x, cam.y) : zone
+      ].sky,
+    ),
+    full = phase() === 3 && !title ? 1.18 : 1;
+  tint = tint.map((v, i) => v + (sky[i] - v) * Math.min(1, dt * 2));
+  // Luna
+  const mv = luna.moving && mode === 'play' && !open,
+    sq = mv ? Math.sin(walk * 2) * 0.06 : Math.sin(T * 2.2) * 0.02,
+    j = Math.sin(hop * Math.PI);
+  luna.p = [S.x, (mv ? Math.abs(Math.sin(walk)) * 5 : 0) + j * 13, S.y];
+  luna.r = [0, face, mv ? Math.sin(walk) * 0.05 : 0];
+  luna.body.s = [1 - sq - j * 0.05, 1 + sq + j * 0.09, 1 - sq - j * 0.05];
+  luna.feet.forEach((f, i) => {
+    f.p[2] = 1 + (mv ? Math.sin(walk + i * Math.PI) * 8 : 0);
+    f.p[1] = 5.5 + (mv ? Math.max(0, Math.cos(walk + i * Math.PI)) * 4 : 0);
+  });
+  luna.lan.r = [Math.sin(T * 2.1) * 0.08 + (mv ? Math.sin(walk) * 0.16 : 0), 0, Math.sin(T * 1.7) * 0.09];
+  shutEyes(luna, T % 4 < 0.14);
+  shutEyes(owl, (T + 1.3) % 3.7 < 0.16);
+  shutEyes(cat, (T + 2.1) % 5 < 0.2);
+  shutEyes(fly3, (T + 0.6) % 3.1 < 0.12);
+  owl.s = [0.95 - Math.sin(T * 2) * 0.012, 0.95 + Math.sin(T * 2) * 0.022, 0.95];
+  owl.wings.forEach((w, i) => (w.r[2] = (i ? 1 : -1) * Math.max(0, Math.sin(T * 0.9)) * 0.1));
+  // the Owl turns and gently tilts its head when Luna comes near
+  const rel = Math.atan2(S.x - OWL.x, S.y - OWL.y) - OWL.r * A8,
+    od = Math.hypot(S.x - OWL.x, S.y - OWL.y),
+    want = title ? 0 : clamp((215 - od) / 80, 0, 1),
+    kk = Math.min(1, dt * 3.2);
+  owlNear += (want - owlNear) * kk;
+  owlTurn += (clamp(Math.atan2(Math.sin(rel), Math.cos(rel)), -0.75, 0.75) * want - owlTurn) * kk;
+  const lean = S.x < OWL.x ? 1 : -1;
+  {
+    const t = [
+      owlNear * 0.12,
+      owlTurn + Math.sin(T * 0.6) * 0.08 * (1 - owlNear),
+      lean * owlNear * (0.24 + Math.sin(T * 1.6) * 0.05) + Math.sin(T * 0.7) * 0.03,
+    ];
+    if (owl.head) owl.head.r = t;
+    else owl.r = [0, OWL.r * A8 + t[1] * 0.6, t[2] * 0.6];
+  }
+  cat.s[1] = 1.15 * (1 + Math.sin(T * 1.7) * 0.02);
+  cat.tail.r = [0, Math.sin(T * 1.3) * 0.3, -0.12 + Math.sin(T * 1.9) * 0.2];
+  cat.head.r = [0, Math.sin(T * 0.5) * 0.16, Math.sin(T * 0.8) * 0.05];
+  // Cinder's bell shimmers while the upgrade menu is open
+  shimmer += ((open === 'cat' ? 1 : 0) - shimmer) * Math.min(1, dt * 4);
+  cat.bellGlow.g.e = 0.35 + shimmer * (0.9 + 0.6 * Math.sin(T * 7));
+  cat.bell.r[2] = Math.sin(T * 2.4) * 0.08 + Math.sin(T * 13) * 0.2 * shimmer;
+  fly3.p = [fly.x, 88 + Math.sin(T * 2.3) * 9, fly.y + 26];
+  fly3.r = [0, -0.25 + Math.sin(T * 0.8) * 0.3, Math.sin(T * 2.3) * 0.08];
+  fly3.wings.forEach((w, i) => (w.r[0] = Math.sin(T * 28) * 0.45 * (i ? 1 : -1)));
+  trT += dt;
+  if (dt > 0 && trT > 0.035) {
+    trT = 0;
+    const q = TRAIL[(trI = (trI + 1) % TRAIL.length)];
+    q.l = 1;
+    q.x = fly3.p[0] + 13 + rnd(-4, 4);
+    q.y = fly3.p[1] + 6 + rnd(-7, 9);
+    q.z = fly3.p[2] - 4 + rnd(-7, 7);
+    q.vx = rnd(6, 22);
+    q.vy = rnd(-14, 5);
+    q.s = rnd(7, 17);
+    q.g = Math.random();
+  }
+  shed.on = !!S.up[1];
+  dome.on = !!S.up[2];
+  pile.on = !!S.up[0];
+  house.panes.forEach((p) => (p.g.e = S.up[0] ? 1.7 + Math.sin(T * 3) * 0.12 : 0.8));
+  for (const [o, n] of nodes) if (o.k) idle[o.k]?.(n, T);
+  // crops
+  const lit = [];
+  S.plots.forEach((p, i) => {
+    const demo = title && !p.s && i < 8,
+      b = nodes.get(p),
+      c = demo ? 0 : p.c,
+      f = demo ? 1 : p.s ? Math.min(1, p.t / CROPS[p.c].time) : -1,
+      st = f < 0 ? -1 : f < 0.33 ? 0 : f < 1 ? 1 : 2,
+      key = st < 0 ? '' : st + '-' + c;
+    if (key !== b.key) {
+      b.key = key;
+      b.crop.k = st < 0 ? [] : [st === 0 ? mk.seed(c) : st === 1 ? mk.sprout(c) : mk['crop' + c]()];
+      b.t = T;
+    }
+    const gr = 1 - Math.pow(1 - Math.min(1, (T - (b.t || 0)) * 2.6), 3),
+      el2 = 1 + Math.sin(Math.min(1, (T - (b.t || 0)) * 2.2) * Math.PI) * 0.18,
+      pu = st === 2 ? 1 + Math.sin(T * 2.6 + i) * 0.035 : 1,
+      k = (st === 1 ? 0.62 + (0.5 * (f - 0.33)) / 0.67 : 1) * gr * pu;
+    b.crop.s = [k * (2 - el2), k * el2, k * (2 - el2)];
+    b.crop.r[1] = p.r * A8;
+    b.crop.r[2] = Math.sin(T * 1.5 + p.x * 0.02) * 0.045;
+    if (st === 2) lit.push([p.x, 24, p.y, 150 + Math.sin(T * 2.6 + i) * 10, C(CROPS[c].col), 0.62 * glow]);
+  });
+  // lights: lantern, firefly, home, then the nearest glowing things
+  const lp = mv ? [Math.sin(face) * 14, Math.cos(face) * 14] : [24, 16]; // a 1 at the end marks a light that always stays on; render() sorts the rest by distance
+  const hl = at(HOME, 0, 92),
+    sm = at(HOME, 50, -18);
+  L.push(
+    [
+      S.x + lp[0] * 1.5,
+      40,
+      S.y + lp[1] + 26,
+      (S.up[0] ? 390 : 315) * (0.55 + dim * 0.45),
+      lampC,
+      1.75 * dim * (0.35 + 0.65 * glow),
+      1,
+    ],
+    [fly3.p[0], fly3.p[1] - 14, fly3.p[2] + 6, 175, [1, 0.86, 0.4], 0.75 * glow, 1],
+    [hl.x, 54, hl.y, S.up[0] ? 290 : 205, [1, 0.58, 0.27], (S.up[0] ? 1.25 : 0.7) * (0.4 + 0.6 * glow)],
+    ...lit,
+  );
+  for (const l of lamps) L.push([l[0], l[1], l[2], l[3], l[4], l[5] * (0.3 + 0.7 * glow)]);
+  const fogR = [Math.max(700, cm.hx * 1.05), Math.max(1400, cm.hx * 2.1)];
+  drawSky(cm, dt, title);
+  collect(world, vpm, prA[0], prA[5], cam.x, cam.y, fogR[1]);
+  for (const m of MIST) {
+    const d = Math.abs(m[0] - cam.x) + Math.abs(m[1] - cam.y);
+    if (d < cm.hx * 4)
+      spr(m[0] + Math.sin(T * 0.12 + m[2]) * 50, 34, m[1], 430, 0.42, 0.5, 0.72, 0.085 / Math.max(0.3, glow));
+  }
+  // smoke, trail, pollen and sparkles
+  for (let i = 0; i < 7; i++) {
+    const a = (T * (S.up[0] ? 0.16 : 0.11) + i / 7) % 1,
+      x = sm.x + Math.sin(a * 7 + T * 0.4) * (6 + a * 22),
+      s = 26 + a * 62;
+    spr(
+      x,
+      192 + a * 130,
+      sm.y,
+      s,
+      0.55,
+      0.58,
+      0.78,
+      ((S.up[0] ? 0.34 : 0.22) * Math.sin(Math.PI * a)) / Math.max(0.35, glow),
+    );
+  }
+  // sparkles drift between beds that might make a hybrid. In Build Mode they show which beds would be neighbours
+  if ((linkT -= dt) < 0) {
+    linkT = 0.4;
+    findLinks();
+  }
+  const flow = (a, b, ca, cb, k) => {
+    if (Math.abs(a.x - cam.x) > cm.hx * 1.8 || Math.abs(a.y - cam.y) > cm.hy * 3) return;
+    for (let i = 0; i < 8; i++) {
+      const t = (i / 8 + T * 0.16) % 1,
+        u = 1 - t,
+        w = Math.sin(Math.PI * t);
+      spr(
+        a.x + (b.x - a.x) * t + Math.sin(T * 2 + i * 2.3) * 3,
+        13 + w * (25 + Math.sin(T * 1.3 + i) * 4),
+        a.y + (b.y - a.y) * t + Math.cos(T * 1.7 + i * 1.9) * 3,
+        (9 + 7 * Math.sin(T * 4 + i * 1.7) ** 2) * (0.6 + 0.4 * w),
+        ca[0] * u + cb[0] * t,
+        ca[1] * u + cb[1] * t,
+        ca[2] * u + cb[2] * t,
+        k * w,
+      );
+    }
+  };
+  if (mode !== 'title') for (const l of links) flow(l.p, l.q, C(CROPS[l.p.c].col), C(CROPS[l.q.c].col), 1.1);
+  if (mode === 'build' && bld.held && !bld.held.k)
+    for (const q of S.plots)
+      if (q !== bld.held && Math.hypot(q.x - bld.held.x, q.y - bld.held.y) <= NEIGHBOUR)
+        flow(bld.held, q, C('#ffe08a'), C('#8ff0b0'), 0.9);
+  for (const t of trail)
+    spr(
+      t.x,
+      12,
+      t.y + 4,
+      (46 + Math.sin(T * 6 + t.x * 0.05) * 8) * (0.5 + t.a * 0.5),
+      lampC[0],
+      lampC[1] * 0.9,
+      lampC[2] * 0.8,
+      0.3 * t.a * t.a,
+    );
+  for (const q of TRAIL)
+    if (q.l > 0) {
+      q.l -= dt * 0.85;
+      q.x += q.vx * dt;
+      q.y += q.vy * dt;
+      const k = Math.max(0, q.l);
+      spr(
+        q.x,
+        q.y,
+        q.z,
+        q.s * (0.35 + 0.65 * k),
+        1,
+        0.86 - 0.1 * q.g,
+        0.32 + 0.45 * q.g,
+        k * (0.5 + 0.3 * Math.sin(T * 16 + q.g * 20)),
+      );
+    }
+  if (shimmer > 0.02) {
+    const w = cat.bell.w,
+      x = w[12],
+      y = w[13],
+      z = w[14] + 6;
+    spr(x, y, z, (52 + Math.sin(T * 7) * 12) * shimmer, 1, 0.78, 0.3, 0.8 * shimmer);
+    for (let i = 0; i < 6; i++) {
+      const a = T * 1.7 + i * 1.047,
+        k = Math.pow(Math.max(0, Math.sin(T * 5 + i * 2.1)), 3);
+      spr(x + Math.cos(a) * 13, y + Math.sin(a) * 11, z + 3, 16 * k + 2, 1, 0.93, 0.65, 1.3 * k * shimmer);
+    }
+  }
+  const rx = cm.hx * 2.6 + 200,
+    rz = cm.hy * 3.4 + 200;
+  for (const m of motes) {
+    const wx =
+        ((((m.x * rx + T * 9 * m.v + Math.sin(T * 0.5 * m.v + m.p) * 34 - cam.x) % rx) + rx) % rx) -
+        rx / 2 +
+        cam.x,
+      wz = ((((m.y * rz + Math.sin(T * 0.4 * m.v + m.p * 2) * 40 - cam.y) % rz) + rz) % rz) - rz / 2 + cam.y,
+      b = m.f ? Math.pow(0.5 + 0.5 * Math.sin(T * 1.3 * m.v + m.p), 2) : 0.5;
+    m.f
+      ? spr(wx, m.h + Math.sin(T * 0.8 + m.p) * 12, wz, 22, 1, 0.8, 0.3, 0.95 * b)
+      : spr(wx, m.h + Math.sin(T * 0.8 + m.p) * 12, wz, 7, 0.72, 0.74, 1, 0.55 * b);
+  }
+  for (const p of parts)
+    spr(p.x, p.y, p.z, p.s, p.c[0], p.c[1], p.c[2], (Math.min(1, p.l * 1.6) * 1.1) / Math.max(0.3, glow));
+  const f = tint.map((v, i) => v * [0.3, 0.33, 0.5][i]);
+  render(
+    {
+      eye,
+      focus: cm.t,
+      view,
+      vp: vpm,
+      sky: tint.map((v) => v * 0.88 * full),
+      gnd: [0.17, 0.13, 0.24],
+      moon: [0.42 * full, 0.47 * full, 0.66 * full],
+      fog: f,
+      fogR,
+      edge: WEDGE,
+      grid:
+        mode === 'build'
+          ? [(bld.held || cam).x, (bld.held || cam).y, bld.held ? 420 : 900, bld.held ? 1 : 0.55]
+          : null,
+      time: T,
+      ink: clamp(1.9 * Math.pow(cm.far, 0.6), 1.1, 3),
+      lights: L,
+      glow,
+      ground: true,
+      shadow: clamp(cm.hx * 1.25, 520, 1100),
+      back: [...f.map((v) => Math.pow(v, 1 / 2.2)), 1],
+    },
+    glc.width,
+    glc.height,
+  );
+}
+
+const css = getComputedStyle(document.documentElement),
+  FONT = css.getPropertyValue('--title'),
+  BODY = css.getPropertyValue('--body');
+
+function label(t, x, y, hot) {
+  g.font = '600 14px ' + BODY;
+  if (g.measureText(t).width + 24 > Math.min(vw - 16, 430)) {
+    const m = t.lastIndexOf(' ', Math.ceil(t.length / 2) + 4),
+      a = t.slice(0, m),
+      b = t.slice(m + 1),
+      w = Math.max(g.measureText(a).width, g.measureText(b).width) + 28;
+    x = clamp(x, w / 2 + 6, vw - w / 2 - 6);
+    y -= 8;
+    g.beginPath();
+    g.roundRect(x - w / 2, y - 24, w, 48, 18);
+    g.fillStyle = '#2a2550e6';
+    g.fill();
+    g.strokeStyle = '#c9986a';
+    g.lineWidth = 2;
+    g.stroke();
+    g.fillStyle = '#fff1d2';
+    g.fillText(a, x, y - 9);
+    g.fillText(b, x, y + 10);
+    return;
+  }
+  const w = g.measureText(t).width + 24;
+  x = clamp(x, w / 2 + 6, vw - w / 2 - 6);
+  g.beginPath();
+  g.roundRect(x - w / 2, y - 14, w, 28, 14);
+  g.fillStyle = '#2a2550e6';
+  g.fill();
+  g.strokeStyle = hot ? '#ffd98a' : '#c9986a';
+  g.lineWidth = 2;
+  g.stroke();
+  g.fillStyle = '#fff1d2';
+  g.fillText(t, x, y + 0.5);
+}
+
+function heart(x, y, n, a) {
+  g.globalAlpha = a;
+  g.beginPath();
+  g.moveTo(x, y + n);
+  g.bezierCurveTo(x - n * 1.7, y - n * 0.2, x - n * 0.8, y - n * 1.3, x, y - n * 0.45);
+  g.bezierCurveTo(x + n * 0.8, y - n * 1.3, x + n * 1.7, y - n * 0.2, x, y + n);
+  g.fillStyle = '#ff93b5';
+  g.fill();
+  g.strokeStyle = '#8a3f4d';
+  g.lineWidth = 2;
+  g.lineJoin = 'round';
+  g.stroke();
+  g.globalAlpha = 1;
+}
+
+function ring(x, y, r, c, w = 3) {
+  if (!(r > 0)) return; // behind the camera
+  g.beginPath();
+  g.ellipse(x, y, r, r * 0.68, 0, 0, TAU);
+  g.strokeStyle = c;
+  g.lineWidth = w;
+  g.stroke();
+}
+
+let hover = null;
+
+function overlay() {
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, vw, vh);
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  if (mode === 'build') buildOverlay();
+  else if (mode !== 'play' && mode !== 'pause') return;
+  const live = mode === 'play' && !open;
+  hover = live && mouse ? hit(mouse.x, mouse.y) : null;
+  if (hover?.p) {
+    const q = scr(hover.p.x, 6, hover.p.y);
+    ring(q.x, q.y, 50 * q.s, '#fff6dccc');
+  }
+  if (mark && T - mark.t < 0.6) {
+    const q = scr(mark.x, 4, mark.y),
+      a = (T - mark.t) / 0.6;
+    g.globalAlpha = 1 - a;
+    ring(q.x, q.y, (34 - 22 * a) * q.s, '#ffe08a', 4);
+    ring(q.x, q.y, (14 - 10 * a) * q.s, '#fff');
+    g.globalAlpha = 1;
+  }
+  for (const p of [goal && goal.p, ...queue])
+    if (p) {
+      const q = scr(p.x, 62, p.y);
+      heart(q.x, q.y + Math.sin(T * 5 + p.x) * 2.5, 7, 1);
+    }
+  if (live) {
+    const names = {
+      owl: ['Owl’s stall', OWL.x, 176, OWL.y],
+      cat: ['Cinder', cat.p[0], 232, cat.p[2]],
+      tasks: ['Nightly Tasks', BOARD.x, 118, BOARD.y],
+    };
+    for (const k in names) {
+      const n = names[k],
+        q = scr(...n.slice(1));
+      if (q.y > -20 && q.x > -60 && q.x < vw + 60 && (zoom > 0.75 || hover?.k === k))
+        label(n[0], q.x, q.y, hover?.k === k);
+    }
+    const o = hover?.k === 'plot' ? { k: 'plot', p: hover.p, x: hover.p.x, y: hover.p.y } : target();
+    if (o) {
+      const p = o.p,
+        q = scr(o.x, 0, o.y + (p ? 46 : 30));
+      label(
+        o.k === 'owl'
+          ? 'E: trade with the Owl'
+          : o.k === 'cat'
+            ? 'E: talk to Cinder'
+            : o.k === 'tasks'
+              ? 'E: read the tasks'
+              : o.k === 'frag'
+                ? 'E: collect the Star Fragment'
+                : !p.s
+                  ? 'Plant ' + CROPS[seedFor(p.z)].n
+                  : ripe(p)
+                    ? 'Harvest ' + CROPS[p.c].n
+                    : CROPS[p.c].n +
+                      ' ' +
+                      Math.floor((p.t / CROPS[p.c].time) * 100) +
+                      '%' +
+                      ((n) => (n ? ', ' + Math.round(mixChance(n) * 100) + '% chance of a hybrid' : ''))(
+                        partners(p).length,
+                      ),
+        q.x,
+        q.y,
+      );
+    }
+    const lost = (name, hx2, hy2) => {
+      const q = scr(hx2, 60, hy2);
+      if (q.x < -40 || q.x > vw + 40 || q.y < -60 || q.y > vh + 60) {
+        const a = Math.atan2(hy2 - S.y, hx2 - S.x),
+          X = clamp(vw / 2 + Math.cos(a) * vw, 58, vw - (vw > 760 ? 110 : 100)),
+          Y = clamp(vh / 2 + Math.sin(a) * vh, vw > 760 ? 190 : 120, vh - 130);
+        label(name, X, Y);
+        g.save();
+        g.translate(X + Math.cos(a) * (name.length * 4 + 27), Y + Math.sin(a) * 27);
+        g.rotate(a);
+        g.beginPath();
+        g.moveTo(9, 0);
+        g.lineTo(-5, -7);
+        g.lineTo(-5, 7);
+        g.closePath();
+        g.fillStyle = '#ffd98a';
+        g.fill();
+        g.strokeStyle = '#6b3f35';
+        g.lineWidth = 2;
+        g.stroke();
+        g.restore();
+      }
+    };
+    lost('Home', HOME.x, HOME.y);
+    {
+      const f = S.frags.map((f) => [Math.hypot(f.x - S.x, f.y - S.y), f]).sort((a, b) => a[0] - b[0])[0];
+      if (f && f[0] < 1500) lost('Star Fragment', f[1].x, f[1].y);
+    }
+    if (tipT > 0) {
+      const q = scr(fly3.p[0], fly3.p[1] + 34, fly3.p[2]);
+      label(tip, q.x, q.y);
+    } else if (hover?.k === 'fly') {
+      const q = scr(fly3.p[0], fly3.p[1] + 34, fly3.p[2]);
+      label('The Firefly', q.x, q.y, true);
+    }
+  }
+  for (const p of pops) {
+    if (p.a < 0) continue;
+    const q = scr(p.x, p.y + (1 - Math.pow(1 - Math.min(1, p.a / 1.5), 2)) * 52, p.z),
+      al = clamp((1.5 - p.a) * 2, 0, 1);
+    if (p.heart) {
+      heart(q.x, q.y, 5 + Math.min(1, p.a * 6) * 2, al);
+      continue;
+    }
+    const k = p.k * (p.a < 0.14 ? (p.a / 0.14) * 1.25 : 1.25 - 0.25 * Math.min(1, (p.a - 0.14) / 0.12));
+    g.save();
+    g.translate(q.x, q.y);
+    g.scale(k, k);
+    g.globalAlpha = al;
+    g.font = '700 23px ' + FONT;
+    g.lineJoin = 'round';
+    g.strokeStyle = '#5e3529';
+    g.lineWidth = 6;
+    g.strokeText(p.t, 0, 0);
+    g.fillStyle = p.c;
+    g.fillText(p.t, 0, 0);
+    g.restore();
+  }
+}
+
+function drawGallery(dt) {
+  if (gal.todo.length)
+    for (let i = 0; i < 3 && gal.todo.length; i++) {
+      const n = gal.todo.shift(),
+        c = snap(MODELS[n][0], 132);
+      c.className = 'ph';
+      $('thumbs').children[n].firstChild.replaceWith(c);
+    }
+  gal.rest += dt;
+  if (!gal.drag && gal.rest > 1.6) gal.spin += dt * 0.32 * Math.min(1, gal.rest - 1.6);
+  gal.z += (gal.zoom - gal.z) * Math.min(1, dt * 9);
+  const wide = vw > 760,
+    pw = wide ? Math.min(400, vw * 0.42) : 0,
+    ph = wide ? 0 : vh * 0.46,
+    q = dpr * quality,
+    w = ((vw - pw) * q) | 0,
+    h = ((vh - ph) * q) | 0;
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.clearRect(0, 0, cv.width, cv.height);
+  viewY = wide ? 0 : glc.height - h;
+  drawModel(MODELS[gal.i][0], w, h, T, null, {
+    yaw: gal.yaw,
+    pitch: gal.pitch,
+    spin: gal.spin,
+    zoom:
+      gal.z *
+      (wide
+        ? clamp(((vh - 215) / vh) * 1.12, 0.6, 1)
+        : clamp(((vh - ph - 175) / (vh - ph)) * 1.12, 0.5, 0.95)),
+    mood: MODELS[gal.i][3],
+    lift: wide ? 225 / vh : 185 / (vh - ph),
+    stage: true,
+    old: gal.old,
+  });
+  viewY = 0;
+}
+
+let last = 0,
+  auto = 0;
+
+function loop(t) {
+  const raw = t - last;
+  if (mode !== 'gallery' && raw < 400) {
+    slow += raw;
+    if (++frames === 80) {
+      if (slow / 80 > 27 && quality > 0.55) {
+        quality *= 0.8;
+        resize();
+      }
+      slow = frames = 0;
+    }
+  }
+  const dt = Math.min(0.05, (t - last) / 1000 || 0);
+  last = t;
+  if (mode === 'play') update(dt);
+  else if (mode !== 'pause') {
+    T += dt;
+    if (mode === 'title') {
+      fly.x += (HOME.x + 90 + Math.cos(T * 0.5) * 190 - fly.x) * dt * 1.5;
+      fly.y += (HOME.y + 155 + Math.sin(T * 0.8) * 70 - fly.y) * dt * 1.5;
+    }
+  }
+  if (mode !== 'pause') drift(dt);
+  if (mode === 'gallery') drawGallery(dt);
+  else {
+    scene(mode === 'pause' ? 0 : dt);
+    overlay();
+  }
+  if (mode === 'play') {
+    hud();
+    tickTalk(dt);
+  }
+  if (mode === 'build') buildTick(dt);
+  if (mode === 'photo' && (shot.t -= dt) <= 0) $('shot').classList.remove('on');
+  cv.style.cursor =
+    mode === 'photo'
+      ? shot.t > 0
+        ? 'grab'
+        : 'none'
+      : mode === 'gallery'
+        ? gal.drag
+          ? 'grabbing'
+          : 'grab'
+        : (mode === 'build' ? bld.hover || bld.held : hover)
+          ? POINT
+          : ARROW;
+  if ((auto += dt) > 8) {
+    auto = 0;
+    if (mode === 'play') save(true);
+  }
+  requestAnimationFrame(loop);
+}
+
+const cur = (f, h) =>
+    `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='34' height='34'><path d='M4 3 L28 16 L17 18.5 L12 29 Z' fill='${f}' stroke='#6b3f35' stroke-width='3.2' stroke-linejoin='round'/>${h}</svg>`)}") 4 3,pointer`,
+  ARROW = cur('#ffe49a', ''),
+  POINT = cur('#ffb7cf', "<circle cx='27' cy='7' r='4' fill='#ffe49a' stroke='#6b3f35' stroke-width='2'/>");
+
+addEventListener('pagehide', () => {
+  if (mode === 'play') save(true);
+});
+
+zoom = set.zoom;
+
+syncLayout();
+
+zone = zoneAt(S.x, S.y);
+
+cam.x = S.x;
+
+cam.y = S.y - 80;
+
+fillTasks();
+
+show('title');
+
+requestAnimationFrame(loop);

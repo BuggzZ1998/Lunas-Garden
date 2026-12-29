@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Luna’s Garden</title>
+    <meta name="description" content="A cozy 3D nighttime farming and base-building game in a soft toon style." />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!-- Fonts load in the background, so a slow or missing connection never holds up the game -->
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Grandstander:wght@700&family=Nunito:wght@500;600;800&display=swap"
+      media="print"
+      onload="this.media = 'all'"
+    />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <canvas id="gl"></canvas>
+    <div id="shade"></div>
+    <canvas id="c" aria-label="Luna’s Garden game"></canvas>
+    <div id="veil"><span id="vname"></span></div>
+    <div id="hud" hidden>
+      <div class="box" id="purse">
+        <span title="Glow Dust"
+          ><svg viewBox="0 0 24 24">
+            <path
+              d="M12 1.5c1.2 6 3.6 8.800 10.500 10.500-6.900 1.700-9.300 4.500-10.500 10.500C10.800 16.500 8.400 13.700 1.500 12 8.400 10.300 10.800 7.500 12 1.500z"
+              fill="#ffe08a"
+              stroke="#6b3f35"
+              stroke-width="1.800"
+              stroke-linejoin="round"
+            /></svg
+          ><i id="dust" style="font-style: normal" aria-label="Glow Dust">0</i></span
+        ><span title="Moon Coins"
+          ><svg viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="10" fill="#c3cffa" stroke="#6b3f35" stroke-width="1.800" />
+            <path d="M14.500 6.500a6 6 0 1 0 0 11 7 7 0 0 1 0-11z" fill="#fff6dc" /></svg
+          ><i id="coins" style="font-style: normal" aria-label="Moon Coins">0</i></span
+        >
+      </div>
+      <div id="tasks"></div>
+      <div class="box" id="sky">
+        <canvas id="moon" width="112" height="112"></canvas>
+        <div>
+          <b id="zn"></b><small id="pn"></small>
+          <div id="meter" title="Lantern light"><div id="fill"></div></div>
+        </div>
+        <button id="ev" hidden></button>
+      </div>
+      <div id="tools">
+        <button class="rnd" id="pz" aria-label="Pause" title="Pause (Esc)">
+          <svg viewBox="0 0 24 24" stroke="#fff1d2" stroke-width="4.500" stroke-linecap="round"><path d="M8 6v12M16 6v12" /></svg></button
+        ><button class="rnd" id="mu" aria-label="Mute sound" aria-pressed="false" title="Mute sound (M)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#fff1d2" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z" fill="#fff1d2" />
+            <path class="on" d="M15.500 9.200a4 4 0 0 1 0 5.600M18.200 6.500a8 8 0 0 1 0 11" />
+            <path class="off" d="M16 9.500l5 5M21 9.500l-5 5" />
+          </svg></button
+        ><button class="rnd" id="tk" aria-label="Nightly Tasks" title="Nightly Tasks (T)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#fff1d2" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 4h14v16H5zM9 9h6M9 14h4" /></svg
+          ><span id="badge" hidden></span></button
+        ><button class="rnd" id="jb" aria-label="Garden Journal" title="Garden Journal (J)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#fff1d2" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round">
+            <path
+              d="M12 6.500C10 5 7 4.500 3.500 5v13c3.500-.5 6.500 0 8.500 1.500 2-1.500 5-2 8.500-1.500V5C17 4.500 14 5 12 6.500zM12 6.500v13"
+            /></svg
+          ><span class="badge" id="jbadge" hidden></span></button
+        ><button class="rnd" id="bd" aria-label="Build Mode" title="Build Mode (B)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#fff1d2" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 4l6 6-3 3-6-6zM12.500 9.500L4 18l2 2 8.500-8.500" />
+          </svg></button
+        ><button class="rnd" id="ph" aria-label="Photo Mode" title="Photo Mode (C)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#fff1d2" stroke-width="2.400" stroke-linejoin="round">
+            <path d="M3 8h4l2-3h6l2 3h4v11H3z" />
+            <circle cx="12" cy="13" r="3.400" />
+          </svg></button
+        ><button class="rnd" id="zi" aria-label="Zoom in" title="Zoom in (+)">
+          <svg viewBox="0 0 24 24" stroke="#fff1d2" stroke-width="3.600" stroke-linecap="round"><path d="M12 5v14M5 12h14" /></svg></button
+        ><button class="rnd" id="zo" aria-label="Zoom out" title="Zoom out (-)">
+          <svg viewBox="0 0 24 24" stroke="#fff1d2" stroke-width="3.600" stroke-linecap="round"><path d="M5 12h14" /></svg>
+        </button>
+      </div>
+      <div id="saved">Garden saved</div>
+      <div class="box" id="msg" role="status"></div>
+      <div class="box" id="bdock" hidden></div>
+      <div class="box" id="dock">
+        <div id="seeds"></div>
+        <button class="pill small" id="all" title="Plant All (F)">Plant All</button>
+      </div>
+    </div>
+    <div id="wrap" hidden><div class="box" id="shop" role="dialog" aria-label="Garden menu"></div></div>
+    <div id="menu" hidden>
+      <h1 id="logo">
+        <svg viewBox="0 0 92 62">
+          <path d="M50 6a25 25 0 1 0 14 42A29 29 0 0 1 50 6z" fill="#ffefc2" stroke="#6b3f35" stroke-width="4" stroke-linejoin="round" />
+          <path d="M70 10l3 7 7 3-7 3-3 7-3-7-7-3 7-3z" fill="#ffd98a" stroke="#6b3f35" stroke-width="2.500" stroke-linejoin="round" />
+          <path
+            d="M14 8l2 4.500 4.500 2-4.500 2-2 4.500-2-4.500-4.500-2 4.500-2z"
+            fill="#ffd98a"
+            stroke="#6b3f35"
+            stroke-width="2"
+            stroke-linejoin="round"
+          /></svg
+        >Luna’s Garden
+      </h1>
+      <div class="box" id="card" role="dialog" aria-label="Menu"></div>
+    </div>
+    <div id="gal" hidden>
+      <div id="ginfo">
+        <h2 id="gname"></h2>
+        <p id="gnote"></p>
+        <small id="gmood"></small>
+        <div id="gnav">
+          <button class="pill small" id="gprev">Previous</button><span id="gcount"></span
+          ><button class="pill small" id="gnext">Next</button>
+        </div>
+        <div id="gmore"><button class="link" id="greset">Reset view</button><button class="link" id="gold">Show other version</button></div>
+        <small id="ghint">Drag to look around, scroll or pinch to zoom</small>
+      </div>
+      <div id="gside">
+        <button class="pill small gold" id="gback">Back</button>
+        <div id="thumbs"></div>
+      </div>
+    </div>
+    <div id="shot" hidden>
+      <span>Drag to move, scroll or pinch to zoom. This note fades away.</span
+      ><button class="pill small gold" id="shotx">Exit Photo Mode</button>
+    </div>
+    <div id="nogl" hidden>
+      This game needs WebGL 2 for its 3D graphics. Try a current version of Chrome, Edge, Firefox or Safari with hardware acceleration
+      turned on.
+    </div>
+
+    <!-- Keep this order: each file uses the ones above it -->
+    <script src="engine.js"></script>
+    <script src="models.js"></script>
+    <script src="audio.js"></script>
+    <script src="data.js"></script>
+    <script src="game.js"></script>
+  </body>
+</html>
