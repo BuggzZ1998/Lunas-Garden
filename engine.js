@@ -512,6 +512,9 @@ function collect(list, m, sx, sy, fx, fz, far) {
 }
 
 // --- shaders ---
+// How wide the wild land between two biomes is. game.js opens the valley by this much at each border
+const GAP = 560;
+
 const LN = 16,
   COMMON = `#version 300 es
 precision highp float;precision highp sampler2DShadow;
@@ -524,7 +527,7 @@ for(int i=0;i<9;i++){vec2 o=vec2(float(i%3)-1.,float(i/3)-1.)*1.7/2048.;s+=textu
 vec3 lamps(vec3 w,vec3 n,float wrap){vec3 c=vec3(0.);for(int i=0;i<${LN};i++){float r=lp[i].w;if(r<=0.)continue;vec3 d=lp[i].xyz-w;float q=dot(d,d)/(r*r);if(q>=1.)continue;float a=(1.-q)*(1.-q);
 float b=floor(a*5.+.5)/5.;a=mix(a,mix(b,a,smoothstep(.0,.5,abs(fract(a*5.)-.5))),.35);float l=dot(n,normalize(d))*(1.-wrap)+wrap;c+=lc[i]*a*max(l,0.);}return c/(1.+.38*max(c.r,max(c.g,c.b)));}
 vec3 tone(vec3 c){c=c*1.18/(1.+c*.42);return pow(c,vec3(1./2.2));}
-vec3 haze(vec3 c,vec3 w){vec2 e=abs((w.xz-wb.xy)/wb.zw);c=mix(c,fogC*1.3+.008,smoothstep(1.03,1.27,pow(dot(e*e,e),.33333))*.9);return mix(c,fogC,smoothstep(fogR.x,fogR.y,length((w.xz-focus.xz)*vec2(.8,1.))));}
+vec3 haze(vec3 c,vec3 w){float gx=w.x-clamp(w.x-590.,0.,${GAP}.)-clamp(w.x-${1130 + GAP}.,0.,${GAP}.);vec2 e=abs((vec2(gx,w.z)-wb.xy)/wb.zw);c=mix(c,fogC*1.3+.008,smoothstep(1.03,1.27,pow(dot(e*e,e),.33333))*.9);return mix(c,fogC,smoothstep(fogR.x,fogR.y,length((w.xz-focus.xz)*vec2(.8,1.))));}
 `,
   VERT =
     COMMON +
@@ -579,8 +582,19 @@ const GV =
 const GF =
   COMMON +
   LIGHT +
-  `in vec3 W;in vec2 uv;out vec4 o;uniform sampler2D tx;void main(){vec4 t=texture(tx,uv);vec3 c=pow(t.rgb,vec3(2.2));
-float s=mix(.45,1.,shadow(W,1.));vec3 L=skyA*1.02*mix(.8,1.,s)+moonC*s*.8+lamps(W,vec3(0.,1.,0.),.5);c*=L;if(grd.w>0.){vec2 g=abs(fract(W.xz/40.+.5)-.5)*40.,f=fwidth(W.xz)*.9+.5;float l=max(1.-smoothstep(0.,f.x+.5,g.x),1.-smoothstep(0.,f.y+.5,g.y)),q=length(W.xz-grd.xy);c+=vec3(.75,.68,.45)*(l*.2+.05*exp(-pow((q-grd.z*.5)/9.,2.)))*grd.w*(1.-smoothstep(grd.z*.35,grd.z,q));}o=vec4(tone(haze(c,W)),1.);}`;
+  `in vec3 W;in vec2 uv;out vec4 o;uniform sampler2D tx,tl;uniform vec4 tla;
+float hh(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x*7.3);}
+float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hh(i),hh(i+vec2(1,0)),f.x),mix(hh(i+vec2(0,1)),hh(i+vec2(1,1)),f.x),f.y);}
+// the ground you paint in Build Mode: red is grass, green a dirt path, blue shallow water. Gives back how wet it is
+float painted(inout vec3 t){vec2 p=W.xz;vec3 m=texture(tl,(p+(vec2(vn(p/31.),vn(p/31.+19.))-.5)*17.-tla.xy)/tla.zw).rgb;if(m.r+m.g+m.b<.02)return 0.;
+t=mix(t,mix(vec3(.36,.565,.465),vec3(.45,.66,.54),vn(p/52.)*.7+vn(p/17.)*.3),smoothstep(.3,.42,m.r));
+float d=smoothstep(.3,.37,m.g);vec2 k=p/13.,ci=floor(k),q=fract(k)-.5-(vec2(hh(ci),hh(ci+7.))-.5)*.5;float pb=(1.-smoothstep(.17,.23,length(q*vec2(.8,1.2))))*step(.55,hh(ci+3.));
+vec3 dc=mix(vec3(.55,.43,.43),mix(vec3(.69,.553,.5),vec3(.78,.645,.565),vn(p/40.)),smoothstep(.36,.47,m.g));dc=mix(dc,mix(vec3(.6,.48,.45),vec3(.87,.75,.66),hh(ci+11.)),pb*.75);t=mix(t,dc,d);
+float b=smoothstep(.33,.37,m.b);t=mix(t,vec3(.43,.47,.5),smoothstep(.17,.3,m.b)*.85);
+float rp=.5+.5*sin(time*1.3+vn(p/45.)*9.+m.b*16.);vec3 wc=mix(vec3(.24,.6,.68),vec3(.42,.82,.82),smoothstep(.5,.98,m.b+(vn(p/24.+time*.12)-.5)*.35));
+wc+=vec3(.3,.32,.3)*(smoothstep(.36,.4,m.b)-smoothstep(.41,.5,m.b))*(.35+.65*rp);wc+=.13*smoothstep(.72,.8,vn(p/vec2(21.,9.)+vec2(time*.22,time*.09)))*smoothstep(.5,.8,m.b);t=mix(t,wc,b);return b;}
+void main(){vec4 t=texture(tx,uv);float wet=painted(t.rgb);vec3 c=pow(t.rgb,vec3(2.2));
+float s=mix(.45,1.,shadow(W,1.));vec3 L=skyA*1.02*mix(.8,1.,s)+moonC*s*.8+lamps(W,vec3(0.,1.,0.),.5);vec3 dry=c;c*=L;c+=dry*wet*.2;if(grd.w>0.){vec2 g=abs(fract(W.xz/40.+.5)-.5)*40.,f=fwidth(W.xz)*.9+.5;float l=max(1.-smoothstep(0.,f.x+.5,g.x),1.-smoothstep(0.,f.y+.5,g.y)),q=length(W.xz-grd.xy);c+=vec3(.75,.68,.45)*(l*.2+.05*exp(-pow((q-grd.z*.5)/9.,2.)))*grd.w*(1.-smoothstep(grd.z*.35,grd.z,q));}o=vec4(tone(haze(c,W)),1.);}`;
 
 const SV =
   COMMON +
@@ -685,6 +699,25 @@ gl.bindVertexArray(sVao);
 }
 
 gl.bindVertexArray(null);
+
+// one pixel for each painted tile. The graphics card blends between them, which is what rounds the edges
+const tileTex = gl.createTexture();
+
+let tileArea = [0, 0, 1, 1];
+
+function setTiles(px, w, h, area) {
+  tileArea = area;
+  gl.activeTexture(gl.TEXTURE4);
+  gl.bindTexture(gl.TEXTURE_2D, tileTex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  for (const q of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER])
+    gl.texParameteri(gl.TEXTURE_2D, q, gl.LINEAR);
+  for (const q of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T])
+    gl.texParameteri(gl.TEXTURE_2D, q, gl.CLAMP_TO_EDGE);
+  gl.activeTexture(gl.TEXTURE0);
+}
+
+setTiles(new Uint8Array(4), 1, 1, tileArea);
 
 let groundArea = null,
   viewY = 0;
@@ -1039,6 +1072,8 @@ function render(f, w, h) {
     if (u.tx) gl.uniform1i(u.tx, 1);
     if (u.pt) gl.uniform1i(u.pt, 2);
     if (u.gt) gl.uniform1i(u.gt, 3);
+    if (u.tl) gl.uniform1i(u.tl, 4);
+    if (u.tla) gl.uniform4fv(u.tla, tileArea);
     if (u.gl) gl.uniform4fv(u.gl, f.great || NOGREAT);
   };
   const load = (k) => {

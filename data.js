@@ -7,14 +7,14 @@
 // --- the world ---
 
 const ZONES = [
-  { n: 'Moonlit Meadow', sky: [0.3, 0.36, 0.6], leaf: '#74ad92', fl: ['#ffb0c8', '#fff0c4', '#c8b4ff'] },
+  { n: 'Moonlit Meadow', sky: [0.31, 0.38, 0.57], leaf: '#79b48d', fl: ['#ffb0c8', '#fff0c4', '#c8b4ff'] },
   {
     n: 'Bioluminescent Marsh',
-    sky: [0.22, 0.42, 0.56],
+    sky: [0.17, 0.43, 0.55],
     leaf: '#58b3a3',
     fl: ['#8ff0d2', '#a9e6ff', '#fff0c4'],
   },
-  { n: 'Crystal Cavern', sky: [0.36, 0.31, 0.62], leaf: '#8f82cc', fl: ['#d9a2ff', '#ffb0e0', '#a9d8ff'] },
+  { n: 'Crystal Cavern', sky: [0.4, 0.29, 0.64], leaf: '#8f82cc', fl: ['#d9a2ff', '#ffb0e0', '#a9d8ff'] },
 ];
 
 const DECOR = [
@@ -114,13 +114,13 @@ const PATHS = [
 
 // --- what can stand in the world. f: footprint [middle x, middle z, half width, half depth], s: solid parts for Luna ---
 const KIND = {
-  bed: { n: 'Soil bed', f: [0, 0, 43, 34], h: 6, pr: 42, cost: 20 },
+  bed: { n: 'Log bed', f: [0, 0, 43, 34], h: 14, pr: 42, cost: 20 },
   home: { n: 'Cottage', f: [39, 16, 151, 74], s: [[0, 2, 88, 62]], h: 170, pr: 92, fix: 1 },
   stall: { n: 'Hoots’ stall', f: [-14, 20, 98, 48], s: [[-12, 16, 94, 42]], h: 150, pr: 74, fix: 1 },
   board: { n: 'Task board', f: [0, 4, 54, 18], s: [[0, 4, 44, 12]], h: 92, pr: 46, fix: 1 },
-  tree: { n: 'Meadow tree', f: [0, 0, 21, 17], s: 12, h: 92, pr: 34, cost: 12 },
-  willow: { n: 'Glow willow', f: [0, 0, 21, 17], s: 12, h: 98, pr: 40, cost: 18 },
-  pine: { n: 'Star pine', f: [0, 0, 22, 18], s: 12, h: 112, pr: 30, cost: 18 },
+  tree: { n: 'Meadow tree', f: [0, 0, 21, 17], s: 12, h: 92, pr: 34, cost: 0, free: 1 },
+  willow: { n: 'Glow willow', f: [0, 0, 21, 17], s: 12, h: 98, pr: 40, cost: 0, free: 1 },
+  pine: { n: 'Star pine', f: [0, 0, 22, 18], s: 12, h: 112, pr: 30, cost: 0, free: 1 },
   garland: { n: 'Star garland', f: [0, 0, 74, 8], h: 74, pr: 40, cost: 30 },
   bench: { n: 'Cozy bench', f: [0, 0, 41, 17], s: [[0, -2, 36, 8]], h: 46, pr: 34, cost: 18 },
   shroomring: { n: 'Mushroom ring', f: [0, 0, 55, 41], h: 20, pr: 48, cost: 25 },
@@ -179,6 +179,79 @@ const KIND = {
   crystalarch: { n: 'Crystal arch', f: [0, 0, 60, 12], h: 108, pr: 46, cost: 110 },
   starbowl: { n: 'Starfire bowl', f: [0, 0, 22, 20], s: 18, h: 64, pr: 28, cost: 75 },
   moonharp: { n: 'Moon harp', f: [0, 0, 30, 16], s: [[0, 0, 24, 11]], h: 84, pr: 36, cost: 120 },
+  // the gift for opening the Cavern. Its four beds are kept with the other beds, and move with it
+  greenhouse: {
+    n: 'Moonlight Greenhouse',
+    f: [0, 3, 121, 95],
+    s: [
+      [0, -84, 118, 6],
+      [-112, 0, 6, 88],
+      [112, 0, 6, 88],
+    ],
+    h: 160,
+    pr: 80,
+    fix: 1,
+  },
+  glassbed: { n: 'Greenhouse bed', f: [0, 0, 43, 34], h: 10, pr: 42, fix: 1 },
+  stonebed: { n: 'Stone bed', f: [0, 0, 43, 34], h: 12, pr: 42, cost: 20 },
+  // greenery costs nothing. s is left out for low plants, so Luna can brush past them
+  bush: { n: 'Leafy bush', f: [0, 0, 22, 17], s: 15, h: 30, pr: 24, cost: 0, free: 1 },
+  berrybush: { n: 'Moonberry bush', f: [0, 0, 23, 18], s: 16, h: 34, pr: 26, cost: 0, free: 1 },
+  mossbush: { n: 'Mossy shrub', f: [0, 0, 20, 14], h: 14, pr: 22, cost: 0, free: 1 },
+  weepwillow: { n: 'Weeping willow', f: [0, 0, 26, 22], s: 14, h: 130, pr: 46, cost: 0, free: 1 },
+  evergreen: { n: 'Cozy evergreen', f: [0, 0, 23, 19], s: 12, h: 118, pr: 32, cost: 0, free: 1 },
+  blossomtree: { n: 'Blossom tree', f: [0, 0, 23, 19], s: 12, h: 104, pr: 38, cost: 0, free: 1 },
+  // where Marsh and Silk stand, until they have houses. They can move, and their owner goes along. See SPOTS
+  marshspot: { n: 'Marsh’s waterside stool', f: [0, 0, 44, 22], s: [[0, -1, 38, 14]], h: 62, pr: 44, fix: 1 },
+  silkspot: { n: 'Silk’s loom', f: [0, 0, 46, 22], s: [[0, -1, 40, 14]], h: 72, pr: 46, fix: 1 },
+  reedlamp: { n: 'Reed lantern', f: [0, 0, 19, 15], s: 9, h: 70, pr: 26, cost: 55, bp: 'marsh' },
+  silkline: { n: 'Silk lantern line', f: [0, 0, 62, 9], h: 86, pr: 46, cost: 90, bp: 'silk' },
+  // the village houses. one: there is only ever one of each. The place and size of every house is on this line
+  owlhouse: {
+    n: 'Hoots’ Treehouse',
+    f: [0, 4, 60, 48],
+    s: [[0, 0, 48, 38]],
+    h: 150,
+    pr: 60,
+    cost: 400,
+    one: 1,
+  },
+  cathouse: {
+    n: 'Nimbus’s Starlight Cabin',
+    f: [0, 4, 64, 52],
+    s: [[0, 0, 55, 42]],
+    h: 130,
+    pr: 62,
+    cost: 450,
+    one: 1,
+  },
+  flyhouse: {
+    n: 'Pip’s Cozy Nook',
+    f: [0, 4, 52, 46],
+    s: [[0, 0, 36, 32]],
+    h: 118,
+    pr: 52,
+    cost: 300,
+    one: 1,
+  },
+  marshhouse: {
+    n: 'Marsh’s Pondside Shack',
+    f: [12, 8, 74, 52],
+    s: [[0, 0, 46, 38]],
+    h: 130,
+    pr: 62,
+    cost: 350,
+    one: 1,
+  },
+  silkhouse: {
+    n: 'Silk’s Lantern Cottage',
+    f: [12, 6, 76, 52],
+    s: [[0, 0, 48, 40]],
+    h: 146,
+    pr: 64,
+    cost: 350,
+    one: 1,
+  },
 };
 
 const GLOWS = {
@@ -196,12 +269,23 @@ const GLOWS = {
   crystalarch: [0, 66, 18, 200, [0.75, 0.55, 1]],
   starbowl: [0, 46, 22, 230, [1, 0.8, 0.42]],
   alchemy: [8, 60, 22, 170, [0.8, 0.85, 0.7]],
+  greenhouse: [0, 84, 10, 270, [0.62, 0.76, 1]],
+  blossomtree: [0, 62, 24, 150, [1, 0.62, 0.8]],
+  marshspot: [-22, 34, 22, 170, [0.5, 1, 0.75]],
+  silkspot: [-6, 58, 24, 220, [1, 0.74, 0.5]],
+  reedlamp: [0, 48, 16, 190, [0.6, 1, 0.72]],
+  owlhouse: [0, 52, 56, 220, [1, 0.7, 0.36]],
+  cathouse: [0, 44, 62, 220, [0.86, 0.8, 1]],
+  flyhouse: [0, 40, 54, 220, [1, 0.78, 0.36]],
+  marshhouse: [-6, 50, 56, 220, [0.62, 1, 0.72]],
+  silkhouse: [0, 52, 58, 240, [1, 0.7, 0.62]],
+  silkline: [0, 52, 16, 220, [1, 0.7, 0.62]],
 };
 
-const FREE = ['tree', 'willow', 'pine'],
+const FREE = ['tree', 'willow', 'pine', 'weepwillow', 'evergreen', 'blossomtree'],
   canPay = (k) => S[bld.pay] >= KIND[k].cost,
   MAXBEDS = 80,
-  MAXOBJ = 460;
+  MAXOBJ = 800;
 
 // --- upgrades, moon and sky ---
 
@@ -254,6 +338,8 @@ const CAST = {
   owl: { n: 'Hoots', t: 'The Owl Merchant', p: 330 },
   cat: { n: 'Nimbus', t: 'The Cat Architect', p: 440 },
   fly: { n: 'Pip', t: 'The Firefly Guide', p: 760 },
+  marsh: { n: 'Marsh', t: 'The Pond Keeper', p: 250 },
+  silk: { n: 'Silk', t: 'The Lantern Weaver', p: 590 },
 };
 
 const CHAT = {
@@ -281,6 +367,31 @@ const CHAT = {
     ['proud', 'I once out-glowed a star. It was a small star. Still counts.'],
     ['sleepy', 'If your lantern gets low, rest by a glowing plant or go home.'],
   ],
+  marsh: [
+    ['happy', 'Ribbit. Slow down a moment. Good water never hurries, and it always gets there.'],
+    ['proud', 'Glowcaps like wet feet and good company. So do I.'],
+    [
+      'wink',
+      'Each pond has two beds, side by side. Plant one of each, and let them gossip. That is how hybrids start.',
+    ],
+    [
+      'wow',
+      'Dew Nights are my favourite. Everything grows a little faster, and nobody asks me to carry the can.',
+    ],
+    ['sleepy', 'I once sat so still that a lily tried to grow on me. I let it. It is my hat now.'],
+    [
+      'happy',
+      'A Dew-Frog home near your beds keeps them watered all night. My little cousins do love to help.',
+    ],
+  ],
+  silk: [
+    ['happy', 'Every lantern is a small promise that somebody will come home.'],
+    ['wink', 'Moonshards grow back, you know. Leave them a while, and the crystal remembers its shape.'],
+    ['proud', 'This shawl has nine hundred threads. Each one was moonlight once. It tickled.'],
+    ['wow', 'Starlight Oil makes your lantern reach further, for good. Ask the alchemy table nicely.'],
+    ['sleepy', 'I weave best when the cavern hums. Shh. There. Did you hear it?'],
+    ['happy', 'If you roam far from home, rest by anything that glows. Light likes to share.'],
+  ],
 };
 
 // --- Nightly Tasks ---
@@ -293,7 +404,7 @@ const TASKS = {
   sell: 0,
   buy: 0,
   combo: 0,
-  talk: 2,
+  talk: 4,
   rare: 0,
   fullmoon: 0,
 };
@@ -323,7 +434,7 @@ const qText = (q) =>
     sell: () => 'Sell ' + q.n + ' Glow Dust to Hoots',
     buy: () => 'Buy ' + q.n + ' seeds from Hoots',
     combo: () => 'Harvest 5 plants in a row',
-    talk: () => 'Chat with ' + ['Hoots', 'Nimbus', 'Pip'][q.a],
+    talk: () => 'Chat with ' + CAST[FRIENDS[q.a]].n,
     rare: () => 'Plant a rare moon seed',
     fullmoon: () => 'Harvest a moon crop under a Full Moon',
   })[q.t]();
@@ -343,6 +454,8 @@ function taskPool() {
       { t: 'talk', a: 0, n: 1, r: 10 },
       { t: 'talk', a: 1, n: 1, r: 10 },
       { t: 'talk', a: 2, n: 1, r: 10 },
+      { t: 'talk', a: 3, n: 1, r: 14 },
+      { t: 'talk', a: 4, n: 1, r: 14 },
       { t: 'visit', a: 1, n: 1, r: 12 },
       { t: 'visit', a: 2, n: 1, r: 12 },
     ];
@@ -466,6 +579,48 @@ const MEM = [
     'Finish 10 Nightly Tasks',
     () => S.done >= 10,
     'Tonight Hoots laughed, Nimbus purred, and you sat down for once. I made my light as big as it would go, so I could remember it.',
+  ],
+  [
+    'marsh',
+    'The first ripple',
+    'Chat with Marsh',
+    () => S.jr.chat[3] >= 1,
+    'When the light went out, the pond kept a little of it at the bottom. I sat beside it every night, so it would not be lonely. Then you came over the bridge with a lantern.',
+  ],
+  [
+    'marsh',
+    'Slow water',
+    'Chat with Marsh 4 times',
+    () => S.jr.chat[3] >= 4,
+    'I have been asked to hurry four times in my life. I am still thinking about the first one.',
+  ],
+  [
+    'marsh',
+    'What the reeds say',
+    'Finish Marsh’s story',
+    () => S.quest[3] > 2,
+    'The reeds whisper all night. It is mostly gossip about the ducks. But last night they said your name, and they said it kindly.',
+  ],
+  [
+    'silk',
+    'A dropped stitch',
+    'Chat with Silk',
+    () => S.jr.chat[4] >= 1,
+    'I left one stitch loose in the very first lantern I made. The light leaks out of it, just a little. People say that is their favourite part.',
+  ],
+  [
+    'silk',
+    'Drawn to the light',
+    'Chat with Silk 4 times',
+    () => S.jr.chat[4] >= 4,
+    'Moths are teased for loving lanterns. I decided long ago to make the lanterns, and then nobody could tease me at all.',
+  ],
+  [
+    'silk',
+    'The ninth hundred thread',
+    'Finish Silk’s story',
+    () => S.quest[4] > 2,
+    'The last thread in the shawl is not moonlight. It is a strand from your lantern’s wick. You did not notice me take it. Thank you for not noticing.',
   ],
 ];
 
@@ -954,6 +1109,14 @@ const THANKS = {
     'It tastes like the sky just before the stars come out!',
     'It is almost as big as I am! Thank you, Luna!',
   ],
+  marsh: [
+    'Oh. Dream Tea. It tastes like rain on a warm evening. I may need to sit down. I am already sitting down.',
+    'For me? I will keep it by the water, where the light is best.',
+  ],
+  silk: [
+    'Dream Tea! It smells of lilies and lamplight. I will sip it slowly, one star at a time.',
+    'How lovely. I shall find it a place on the loom.',
+  ],
 };
 
 // --- Spirit Critters ---
@@ -967,9 +1130,56 @@ const CRITTERS = {
 const MAXHOMES = 6; // how many homes of each kind the valley can hold
 
 // --- friendship and personal stories ---
-// Everyone Luna can be friends with. To add someone later (Marsh, Silk), put them at the END of this list,
-// then give them an entry in CAST, CHAT, THANKS and QUESTS, a portrait, a model and a place to stand
-const FRIENDS = ['owl', 'cat', 'fly'];
+// Everyone Luna can be friends with. To add someone later, put them at the END of this list, then give them an entry in
+// CAST, CHAT, THANKS, COZY_TALK and QUESTS, a portrait, a model called mk.<name>, and a place in SPOTS
+const FRIENDS = ['owl', 'cat', 'fly', 'marsh', 'silk'];
+
+/* Where the newer friends live. Each one stands beside an object that you can move in Build Mode, and goes with it.
+   k: that object, a key of KIND. To give them a house later, give the house its own KIND and model and name it here
+   zone: they appear when this biome opens. x, y: roughly where, in the wide valley
+   stand: where they stand, measured from the middle of the object. door: where Luna stands to talk
+   h: how high their name floats. intro: their first words. news: what you hear when they arrive */
+const SPOTS = {
+  marsh: {
+    k: 'marshspot',
+    zone: 1,
+    x: 1612,
+    y: 272,
+    stand: [17, 5],
+    door: [64, 26],
+    h: 100,
+    intro: [
+      'happy',
+      'Oh. Hello, little lantern. I am Marsh. I look after the ponds, and the ponds look after me. Sit a while. When your beds are thirsty, just ask, and I will see about some rain.',
+    ],
+    news: 'Somebody is humming beside the marsh pond. Follow the arrow to say hello!',
+  },
+  silk: {
+    k: 'silkspot',
+    zone: 2,
+    x: 2512,
+    y: 350,
+    stand: [18, 5],
+    door: [66, 26],
+    h: 108,
+    intro: [
+      'wow',
+      'Oh! A lantern, all the way out here! Forgive me, I do flutter. I am Silk. I weave light into threads, and threads into lanterns. Yours is a little tired. May I mend it, now and then?',
+    ],
+    news: 'A soft light is moving near the crystals. Follow the arrow to see who it is!',
+  },
+};
+
+/* The village houses. k: the house, a key of KIND. door: where Luna stands to knock.
+   stand: where Marsh or Silk wait beside theirs, instead of beside the stool or the loom.
+   seat: [across, up, deep] where Hoots or Nimbus sit, and where Pip likes to hover */
+const HOUSES = {
+  owl: { k: 'owlhouse', door: [0, 66], seat: [0, 101, 4] },
+  cat: { k: 'cathouse', door: [0, 68], seat: [0, 99, 12] },
+  fly: { k: 'flyhouse', door: [0, 62], seat: [44, 84, 34] },
+  marsh: { k: 'marshhouse', door: [30, 76], stand: [66, 26] },
+  silk: { k: 'silkhouse', door: [30, 74], stand: [66, 24] },
+};
 
 const LOVE_CHAT = 1, // friendship for the first chat of each moon phase
   LOVE_TASK = 1, // for collecting a Nightly Task that belongs to a friend
@@ -1074,21 +1284,120 @@ const QUESTS = {
     done: 'I was a spark from the Spire! I floated off to see the world, and the first thing I found was your lantern. I know where I came from now. And I know where home is.',
     wear: 5,
   },
+  marsh: {
+    n: 'The Quiet Pond',
+    steps: [
+      {
+        h: 1,
+        ask: 'I had a watering can once. A good one, with a dent like a smile. I put it down by the Mirror Pond in the south, and then the mist came. Would you look?',
+        t: 'Find the watering can near the Mirror Pond',
+        find: ['can', 652, 1540, 1],
+        got: 'An old copper watering can, with a dent like a smile. It is still full of starlight.',
+      },
+      {
+        h: 2,
+        ask: 'There is the dent! Now, the pond has gone quiet, and that is not like it. I think it misses its flowers.',
+        t: 'Bring Marsh flowers for the pond',
+        bring: {
+          crops: [
+            [0, 4],
+            [1, 4],
+          ],
+          dust: 30,
+        },
+      },
+      {
+        h: 3,
+        ask: 'Look, it is rippling again. One more thing. Under a Full Moon the pond sings. I would like somebody to hear it with me.',
+        t: 'Visit Marsh under a Full Moon',
+        moon: true,
+      },
+    ],
+    done: 'There. That low note, that is the bottom of the pond, laughing. I have not heard it since the light went out. I made you a reed lantern, so you can bring the glow home.',
+    gift: 'reedlamp',
+  },
+  silk: {
+    n: 'Nine Hundred Threads',
+    steps: [
+      {
+        h: 1,
+        ask: 'I am weaving something important, and I have dropped my best spool! It rolled off towards the Moonstone Circle, up north. Moonthread does love other moony things.',
+        t: 'Find the spool near the Moonstone Circle',
+        find: ['spool', 1846, -462, 1],
+        got: 'A spool of thread that glows like a tiny moon. It hums when you hold it.',
+      },
+      {
+        h: 2,
+        ask: 'You found it! Now the weave needs something that will hold the light. Starcrystals, and a Moonshard or two.',
+        t: 'Bring Silk what she needs for the weave',
+        bring: { crops: [[2, 4]], dust: 40, shards: 2 },
+      },
+      {
+        h: 3,
+        ask: 'It is nearly done, and it needs one night of full moonlight to set. Will you sit with me while it does?',
+        t: 'Visit Silk under a Full Moon',
+        moon: true,
+      },
+    ],
+    done: 'It is finished! Not a shawl at all. A line of silk lanterns, for a village that forgot how to glow. The first one is yours, Luna. It was always going to be.',
+    gift: 'silkline',
+  },
 };
 
 // --- the building catalogue and the Cozy Score ---
-const TABS = ['Meadow', 'Marsh', 'Cavern', 'Critters'];
+const TABS = ['Meadow', 'Marsh', 'Cavern', 'Critters', 'Shovel', 'Greenery', 'Village'],
+  SHOVEL = 4,
+  GREENERY = 5,
+  VILLAGE = 6;
+
+/* Colours for decorations and houses. wood: [dark, middle, light], cloth: roofs, cushions and caps, s: the button.
+   A placed thing keeps its choice as v, the position in this list. Missing means 0, which is how it always looked */
+const SWATCHES = [
+  { n: 'Classic', s: ['#c99a68', '#8a72b8'] },
+  { n: 'Warm Oak', s: ['#c08247', '#d9824a'], wood: ['#84502e', '#bd7f45', '#e8bc7e'], cloth: '#d9824a' },
+  {
+    n: 'Weathered Moss',
+    s: ['#8f9670', '#6f9a62'],
+    wood: ['#5d6350', '#8b9170', '#bcc298'],
+    cloth: '#6f9a62',
+  },
+  {
+    n: 'Moonlit Birch',
+    s: ['#dcd5e6', '#86a0dd'],
+    wood: ['#8f889f', '#cfc8da', '#f4eff8'],
+    cloth: '#86a0dd',
+  },
+  { n: 'Plum Berry', s: ['#8a5a80', '#c2557e'], wood: ['#593a55', '#8a5a80', '#c194b6'], cloth: '#c2557e' },
+];
+
+// what can be recoloured
+const TINTED = new Set([
+  ...['bed', 'fence', 'bench', 'post', 'stool', 'garland', 'arch', 'chimes', 'gazebo', 'bridge', 'tower'],
+  ...['telescope', 'caplamp', 'shroomring', 'reedlamp', 'silkline', 'frogHome', 'beetleHome', 'mothHome'],
+  ...Object.values(HOUSES).map((h) => h.k),
+]);
+
+// What the shovel can paint, in the order of the buttons. c: the button's colours
+const GROUNDS = [
+  { t: 1, n: 'Grass', d: 'Soft meadow turf, in any biome', c: ['#7fb497', '#5c9077'] },
+  { t: 2, n: 'Dirt path', d: 'A warm path with little pebbles', c: ['#c9a590', '#9b7a70'] },
+  { t: 3, n: 'Water', d: 'Shallow water that Luna can wade through', c: ['#6fd3d0', '#3f9fb0'] },
+  { t: 0, n: 'Reset', d: 'Back to how the ground was', c: ['#8f82b4', '#5b5088'] },
+];
+
+// these may stand in painted water
+const WATEROK = ['marshhouse', 'bridge', 'stone', 'glowstone', 'gempath', 'lilypond'];
 
 // Everything on the Build Mode bar. tab: which page (Marsh and Cavern pages open with their area).
 // cz: cozy points. lit: it gives light. need: act to reach, hearts [who, how many], task how many Nightly Tasks to finish
 const BUILD = {
   bed: { tab: 0 },
+  stonebed: { tab: 0 },
   fence: { tab: 0, cz: 1 },
   stone: { tab: 0, cz: 1 },
   post: { tab: 0, cz: 3, lit: 1 },
   flowers: { tab: 0, cz: 3 },
   stool: { tab: 0, cz: 3 },
-  tree: { tab: 0, cz: 2 },
   garland: { tab: 0, cz: 6, lit: 1, need: { task: 1 } },
   bench: { tab: 0, cz: 6, need: { task: 2 } },
   arch: { tab: 0, cz: 7, lit: 1, need: { task: 4 } },
@@ -1097,15 +1406,15 @@ const BUILD = {
   telescope: { tab: 0, cz: 12 },
   glowstone: { tab: 1, cz: 2 },
   caplamp: { tab: 1, cz: 6, lit: 1 },
-  willow: { tab: 1, cz: 3 },
+  reedlamp: { tab: 1, cz: 8, lit: 1 },
   shroomring: { tab: 1, cz: 6, lit: 1, need: { task: 3 } },
   lilypond: { tab: 1, cz: 10, need: { hearts: ['fly', 2] } },
   bridge: { tab: 1, cz: 10, need: { hearts: ['owl', 2] } },
   fountain: { tab: 1, cz: 12, lit: 1, need: { task: 7 } },
   frog: { tab: 1, cz: 8, need: { task: 8 } },
   gempath: { tab: 2, cz: 2 },
-  pine: { tab: 2, cz: 3 },
   crystallamp: { tab: 2, cz: 6, lit: 1, need: { task: 6 } },
+  silkline: { tab: 2, cz: 13, lit: 1 },
   crystalarch: { tab: 2, cz: 14, lit: 1, need: { hearts: ['cat', 3] } },
   starbowl: { tab: 2, cz: 11, lit: 1, need: { act: 4 } },
   moonharp: { tab: 2, cz: 14, need: { act: 4, hearts: ['fly', 4] } },
@@ -1113,6 +1422,21 @@ const BUILD = {
   frogHome: { tab: 3, cz: 8 },
   beetleHome: { tab: 3, cz: 8 },
   mothHome: { tab: 3, cz: 8 },
+  flyhouse: { tab: 6, cz: 22, lit: 1, need: { hearts: ['fly', 1] } },
+  owlhouse: { tab: 6, cz: 24, lit: 1, need: { hearts: ['owl', 1] } },
+  cathouse: { tab: 6, cz: 24, lit: 1, need: { hearts: ['cat', 1] } },
+  marshhouse: { tab: 6, cz: 24, lit: 1, need: { hearts: ['marsh', 1] } },
+  silkhouse: { tab: 6, cz: 24, lit: 1, need: { hearts: ['silk', 1] } },
+  // zone: opens with that biome. green: free plants, which all count as one kind for the Cozy Score, except the first three
+  tree: { tab: 5, cz: 2 },
+  weepwillow: { tab: 5, cz: 2, green: 1 },
+  evergreen: { tab: 5, cz: 2, green: 1 },
+  blossomtree: { tab: 5, cz: 2, green: 1 },
+  bush: { tab: 5, cz: 1, green: 1 },
+  berrybush: { tab: 5, cz: 1, green: 1 },
+  mossbush: { tab: 5, cz: 1, green: 1 },
+  willow: { tab: 5, cz: 3, zone: 1 },
+  pine: { tab: 5, cz: 3, zone: 2 },
 };
 
 // Sanctuary Levels. at: the Cozy Score each one starts at
@@ -1148,10 +1472,26 @@ const COZY_TALK = {
     ['wow', 'You can see our garden from the clouds! I flew up to check!'],
     ['happy', 'When I was lost, I dreamed about a place like this. I think I was dreaming about the future.'],
   ],
+  marsh: [
+    ['happy', 'The frogs have moved closer to your garden. That is the highest praise a frog can give.'],
+    ['proud', 'You leave room for the quiet things. Not everybody does.'],
+    ['wow', 'I saw your village reflected in the pond tonight. The pond looked very pleased with itself.'],
+    ['happy', 'A Sanctuary. I have looked for one all my life. It turns out I only had to wait beside it.'],
+  ],
+  silk: [
+    ['happy', 'So many little lights! I counted them, and then I counted them again, for joy.'],
+    ['proud', 'Your garden has a pattern now. A weaver notices these things.'],
+    [
+      'wow',
+      'I could see the glow from the crystals! I flew towards it for a whole minute before I remembered it was you.',
+    ],
+    ['proud', 'If I had to weave this place, I would need every thread I own. I might try.'],
+  ],
 };
 
 /* ===== The Wardrobe: outfits, cottage themes and companions =====
-   To release something, change its locked: true to locked: false. That is all: the Coming Soon badge goes away and
+   cost: how much Glow Dust it takes to unlock something that is locked. Locked without a cost means Coming Soon.
+   To release something for free, change its locked: true to locked: false. That is all: the Coming Soon badge goes away and
    the button starts working. To add something new, copy an entry and give it an id that nothing else uses.
    swatch: the two colours on its button. The other colours are optional, and whatever is left out stays as it was. */
 
@@ -1175,6 +1515,7 @@ const SKINS = [
       cape: ['#39407f', '#f3e7b0'],
     },
     locked: true,
+    cost: 150,
   },
   {
     id: 'rose-gold-lantern',
@@ -1182,6 +1523,7 @@ const SKINS = [
     desc: 'A soft pink glow for late walks.',
     colors: { swatch: ['#ffd0c4', '#ff8f9f'], lamp: { l: [1, 0.46, 0.46], g: '#ff8f8f', c: '#ffd6cc' } },
     locked: true,
+    cost: 150,
   },
   {
     id: 'mossy-cape',
@@ -1194,6 +1536,7 @@ const SKINS = [
       cape: ['#557f5e', '#d9e8a8'],
     },
     locked: true,
+    cost: 150,
   },
 ];
 
@@ -1244,6 +1587,77 @@ const COTTAGE_THEMES = [
 ];
 
 // modelKey: which model in models.js to use. flies: how high it floats. Without it, it hops along the ground
+/* Mix and match: each of these can be chosen on its own, over any outfit. Without a choice it follows the outfit.
+   cost: Glow Dust, paid once. Without a cost it is Luna's from the start. The ids go into saves, so never rename one */
+const WEAR = {
+  cloak: {
+    n: 'Cloak',
+    o: [
+      { id: 'cl-none', n: 'No cloak', s: ['#f6d2be', '#f6d2be'], c: null },
+      { id: 'cl-meadow', n: 'Meadow Green', s: ['#6f9a62', '#f0e2a8'], c: ['#6f9a62', '#f0e2a8'] },
+      { id: 'cl-rust', n: 'Autumn Rust', s: ['#c4603f', '#f3c06a'], c: ['#c4603f', '#f3c06a'], cost: 40 },
+      { id: 'cl-night', n: 'Midnight Blue', s: ['#39407f', '#cfd9ff'], c: ['#39407f', '#cfd9ff'], cost: 60 },
+      { id: 'cl-rose', n: 'Blossom Pink', s: ['#e38bb0', '#fff0f5'], c: ['#e38bb0', '#fff0f5'], cost: 60 },
+      { id: 'cl-plum', n: 'Plum Berry', s: ['#7a4a86', '#ffd0e4'], c: ['#7a4a86', '#ffd0e4'], cost: 60 },
+      { id: 'cl-mint', n: 'Glowcap Teal', s: ['#3f9a92', '#c9fff0'], c: ['#3f9a92', '#c9fff0'], cost: 60 },
+      { id: 'cl-cream', n: 'Moonmilk', s: ['#efe4f2', '#e0b071'], c: ['#efe4f2', '#e0b071'], cost: 80 },
+    ],
+  },
+  hat: {
+    n: 'On her head',
+    o: [
+      { id: 'ha-sprout', n: 'Little Sprout', s: ['#93c47d', '#7fa86c'], k: 'sprout' },
+      { id: 'ha-leaf', n: 'Leaf Hat', pic: 'hat_leaf', k: 'leaf', cost: 50 },
+      { id: 'ha-clip', n: 'Moonflower Clip', pic: 'hat_clip', k: 'clip', cost: 60 },
+      { id: 'ha-ribbon', n: 'Lantern Ribbon', pic: 'hat_ribbon', k: 'ribbon', cost: 80 },
+      { id: 'ha-witch', n: 'Tiny Witch Hat', pic: 'hat_witch', k: 'witch', cost: 120 },
+    ],
+  },
+  bag: {
+    n: 'Satchel',
+    o: [
+      { id: 'ba-leather', n: 'Honey Leather', s: ['#bd8260', '#a56d51'], c: '#bd8260' },
+      { id: 'ba-moss', n: 'Moss', s: ['#7f9a68', '#6a8257'], c: '#7f9a68' },
+      { id: 'ba-berry', n: 'Berry', s: ['#b05a78', '#944a65'], c: '#b05a78', cost: 30 },
+      { id: 'ba-night', n: 'Midnight', s: ['#565c9c', '#474c84'], c: '#565c9c', cost: 30 },
+      { id: 'ba-gold', n: 'Marigold', s: ['#dda548', '#ba8a3c'], c: '#dda548', cost: 30 },
+      { id: 'ba-cream', n: 'Moonmilk', s: ['#e6d8e0', '#c2b5be'], c: '#e6d8e0', cost: 40 },
+    ],
+  },
+  glow: {
+    n: 'Lantern glow',
+    o: [
+      {
+        id: 'gl-warm',
+        n: 'Warm Gold',
+        s: ['#ffd98a', '#ffb45c'],
+        l: { l: [1, 0.6, 0.27], g: '#ffb45c', c: '#ffe6a0' },
+      },
+      {
+        id: 'gl-lavender',
+        n: 'Moonlight Lavender',
+        s: ['#ecdcff', '#b18cff'],
+        l: { l: [0.68, 0.5, 1], g: '#b18cff', c: '#eadcff' },
+        cost: 60,
+      },
+      {
+        id: 'gl-mint',
+        n: 'Mint Dew',
+        s: ['#d8ffe9', '#6fe6b0'],
+        l: { l: [0.4, 1, 0.68], g: '#6fe6b0', c: '#dcffec' },
+        cost: 60,
+      },
+      {
+        id: 'gl-peach',
+        n: 'Firefly Peach',
+        s: ['#ffe0cc', '#ff9a70'],
+        l: { l: [1, 0.5, 0.34], g: '#ff9a70', c: '#ffdcc8' },
+        cost: 60,
+      },
+    ],
+  },
+};
+
 const COMPANIONS = [
   {
     id: 'dew-frog',
@@ -1251,6 +1665,7 @@ const COMPANIONS = [
     desc: 'Hops along behind Luna.',
     modelKey: 'dewfrog',
     locked: true,
+    cost: 250,
   },
   {
     id: 'pebble-beetle',
@@ -1258,6 +1673,7 @@ const COMPANIONS = [
     desc: 'Small, steady and very loyal.',
     modelKey: 'beetle',
     locked: true,
+    cost: 250,
   },
   {
     id: 'moth-sprite',
@@ -1266,5 +1682,10 @@ const COMPANIONS = [
     modelKey: 'moth',
     flies: 46,
     locked: true,
+    cost: 250,
   },
 ];
+
+// The garden everyone started with before the biomes were moved apart: [kind, x, y, turn, size]. Only old save codes use it
+// prettier-ignore
+const OLDSTD = [[1,160,215,0,100],[2,470,225,0,100],[3,640,262,0,100],[17,62,462,0,100],[17,103,462,0,100],[17,144,462,0,100],[17,185,462,0,100],[17,226,462,0,100],[17,267,462,0,100],[17,390,462,0,100],[17,431,462,0,100],[17,472,462,0,100],[16,160,322,0,100],[16,176,358,0,100],[16,204,391,0,100],[16,470,322,0,100],[16,466,360,0,100],[16,640,332,0,100],[16,638,372,0,100],[15,60,400,0,100],[15,560,350,0,100],[15,904,385,0,100],[15,1190,392,0,100],[15,1540,392,0,100],[15,-250,418,0,100],[15,-400,560,0,100],[15,330,1130,0,100],[15,1180,1150,0,100],[15,-90,-510,0,100],[15,960,-420,0,100],[15,1800,430,0,100],[15,2170,250,0,100],[15,1700,1140,0,100],[4,-63,32,45,112],[4,28,44,202.5,123],[4,120,43,270,91],[4,232,46,180,108],[4,334,19,67.5,95],[4,421,38,90,124],[4,521,30,90,96],[5,611,41,270,93],[5,713,29,202.5,118],[5,1003,27,135,107],[5,1101,39,135,104],[6,1191,37,315,123],[6,1296,22,0,115],[6,1411,36,292.5,120],[6,1488,20,225,90],[6,1603,34,135,102],[6,1692,21,337.5,93],[5,983,-86,0,97],[5,686,1121,0,105],[5,652,1225,270,94],[5,531,-58,157.5,119],[4,368,-53,0,110],[5,470,-108,337.5,122],[5,1202,-144,247.5,120],[6,1335,-155,202.5,101],[5,1222,1306,270,117],[6,1951,332,67.5,105],[6,1912,283,202.5,98],[4,192,1144,157.5,113],[4,273,1283,22.5,100],[5,605,-271,67.5,114],[5,618,-338,315,91],[6,1789,1048,247.5,111],[6,1640,1115,202.5,97],[4,-283,534,90,102],[6,1681,-84,270,109],[4,-16,-220,247.5,104],[4,132,-177,0,94],[4,91,-130,180,92],[6,2008,616,315,97],[6,1994,701,135,95],[4,-122,1134,22.5,118],[4,-197,1068,0,112],[4,-119,1065,67.5,99],[4,-48,1044,67.5,104],[5,1129,-372,202.5,97],[6,1457,1373,315,114],[6,1514,1427,45,98],[4,-427,288,45,110],[6,2014,134,112.5,94],[6,1941,21,337.5,107],[6,2045,73,270,108],[5,429,1466,112.5,123],[4,336,1423,247.5,105],[5,397,-530,225,103],[6,2067,1045,112.5,109],[6,2138,1023,45,90],[4,-362,857,337.5,122],[5,1153,1595,292.5,96],[5,1157,1669,22.5,107],[5,1203,1560,22.5,113],[4,-338,-194,90,104],[4,-266,-104,112.5,100],[6,2224,317,180,107],[6,2309,401,292.5,106],[6,2169,420,315,110],[4,0,1409,225,101],[5,751,-566,135,120],[5,877,-612,135,106],[5,851,-683,112.5,115],[6,1962,1302,22.5,115],[6,1854,1366,0,124],[4,-567,459,202.5,106],[5,654,1727,292.5,119],[5,697,1657,337.5,109],[5,585,1633,202.5,103],[5,569,1720,0,122],[6,2297,761,180,105],[4,-402,1189,315,90],[5,1360,-581,0,116],[5,1256,-619,90,95],[6,1420,1685,180,103],[6,1484,1642,67.5,124],[7,305,372,0,100],[8,560,506,0,100],[9,960,250,0,100],[10,1120,461,0,100],[11,800,300,0,100],[12,1330,300,0,100],[13,1146,312,0,100],[14,1590,330,337.5,100]];

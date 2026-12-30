@@ -2,14 +2,40 @@
    Contents: world, journal, saving, farming, tasks, layout, sky events, styles, menus, critters, alchemy, friendship, Cozy Score, story, Build Mode, camera and Luna arrow, input, main loop. */
 
 /* ===== The world: a wide valley with soft forest edges, painted ground, ponds, outcrops and landmarks ===== */
-// the valley is a rounded, wobbly shape. edgeD is 0 at the middle, 1 at the tree line
-const WX = 850,
+// The three biomes were once side by side. Now a strip of wild land, GAP wide, lies between each two of them:
+// a river between the meadow and the marsh, and a rocky ridge between the marsh and the cavern.
+// Places in data.js and models.js are still written for the old, narrow valley. spread() moves them to the wide one
+const WX = 850 + GAP,
   WY = 520,
-  WRX = 1760,
+  WRX = 1760 + GAP,
   WRY = 1400;
 
+// where the meadow and the marsh used to end. They fan out and curve once you leave the old garden
+const zoneEdges = (y) => {
+  const k = clamp((Math.abs(y - 490) - 400) / 420, 0, 1),
+    w = k * (70 * Math.sin(y * 0.006) + 40 * Math.sin(y * 0.013 + 1));
+  return [560 - 230 * k + w, 1120 + 250 * k + w * 0.8];
+};
+
+// where the meadow ends (bending around the task board) and where the cavern began
+const cutA = (y) => {
+    const u = clamp((y - 222) / 24, 0, 1) * clamp((456 - y) / 24, 0, 1);
+    return zoneEdges(y)[0] + 30 + 120 * u * u * (3 - 2 * u);
+  },
+  cutB = (y) => zoneEdges(y)[1];
+
+const spread = (x, y) => (x < cutA(y) ? x : x < cutB(y) ? x + GAP : x + GAP * 2),
+  // and back again: the whole strip becomes one line
+  narrow = (x, y) => {
+    const a = cutA(y),
+      b = cutB(y);
+    if (x < a + GAP) return Math.min(x, a);
+    return x < b + GAP * 2 ? Math.min(x - GAP, b) : x - GAP * 2;
+  };
+
+// edgeD is 0 at the middle of the valley and 1 at the tree line, which is a rounded, wobbly shape
 const edgeD = (x, y) => {
-  const u = (x - WX) / WRX,
+  const u = (narrow(x, y) - 850) / 1760,
     v = (y - WY) / WRY,
     a = Math.atan2(v, u);
   return (
@@ -18,22 +44,67 @@ const edgeD = (x, y) => {
   );
 };
 
-// the three areas fan out and curve once you leave the old garden
-const zoneEdges = (y) => {
-  const k = clamp((Math.abs(y - 490) - 400) / 420, 0, 1),
-    w = k * (70 * Math.sin(y * 0.006) + 40 * Math.sin(y * 0.013 + 1));
-  return [560 - 230 * k + w, 1120 + 250 * k + w * 0.8];
+// the middle of the river and of the ridge, smoothed and worked out once for every 10 steps
+const smoothLine = (f) => {
+    const T0 = [...Array(420)].map((_, i) => {
+      let s = 0;
+      for (let q = -5; q < 6; q++) s += f(-1600 + i * 10 + q * 45);
+      return s / 11;
+    });
+    return (y) => {
+      const u = clamp((y + 1600) / 10, 0, 418.99),
+        i = u | 0;
+      return T0[i] + (T0[i + 1] - T0[i]) * (u - i);
+    };
+  },
+  riverX = smoothLine((y) => zoneEdges(y)[0] + GAP * 0.6 + 30 * Math.cos((y - 437) * 0.011)),
+  ridgeX = smoothLine((y) => zoneEdges(y)[1] + GAP * 1.54);
+
+const RIVER = 52; // half the width of the water
+
+const zoneAt = (x, y) => (x < riverX(y) ? 0 : x < ridgeX(y) ? 1 : 2);
+
+// which strip of wild land this is: 1 the river, 2 the ridge, 0 neither. pad shrinks the strip
+const wildAt = (x, y, pad = 0) => {
+  const a = cutA(y),
+    b = cutB(y) + GAP;
+  return x > a + pad && x < a + GAP - pad ? 1 : x > b + pad && x < b + GAP - pad ? 2 : 0;
 };
 
-const zoneF = (x, y) => {
-  const [a, b] = zoneEdges(y);
-  return x < a ? -(a - x) : x < b ? Math.min(x - a, b - x) : b - x - 1e4;
-};
+// open up everything that data.js and models.js placed
+for (const l of LAND) l.x = spread(l.x, l.y);
+for (const o of DECOR) o[2] = spread(o[2], o[3]);
+for (const k in QUESTS) for (const s of QUESTS[k].steps) if (s.find) s.find[1] = spread(s.find[1], s.find[2]);
+PATHS.forEach((p, i) => {
+  // the long path beside the marsh now follows the foot of the ridge
+  const q = p.map(([x, y]) => [i === 8 ? cutB(y) + GAP + 50 : spread(x, y), y]);
+  p.length = 0;
+  q.forEach((a, j) => {
+    const b = q[j + 1];
+    if (!b) return p.push(a);
+    const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 40));
+    for (let k = 0; k < n; k++) p.push([a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n]);
+  });
+});
 
-const zoneAt = (x, y) => {
-  const f = zoneF(x, y);
-  return f < -9000 ? 2 : f < 0 ? 0 : 1;
-};
+// the three places where a path crosses the river, and the three where one crosses the ridge
+const crossing = (p, line) => {
+    for (let i = 1; i < p.length; i++) {
+      const [a, b] = [p[i - 1], p[i]],
+        u = a[0] - line(a[1]),
+        v = b[0] - line(b[1]);
+      if (u <= 0 && v > 0) {
+        const t = u / (u - v);
+        return {
+          x: a[0] + (b[0] - a[0]) * t,
+          y: a[1] + (b[1] - a[1]) * t,
+          rot: (-Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI,
+        };
+      }
+    }
+  },
+  FORDS = [0, 4, 7].map((i) => crossing(PATHS[i], riverX)),
+  PASSES = [0, 4, 7].map((i) => crossing(PATHS[i], ridgeX));
 
 // Every placed object keeps its turn as rot, in degrees from 0 to 360. Missing means 0.
 // Gardens from before scroll-wheel turning used r, which counted steps of 22.5 degrees. They are converted when loaded
@@ -58,7 +129,7 @@ const HOME = { x: 160, y: 215, rot: 0, door: { x: 160, y: 312 } },
 const plotsFor = () =>
   ZONES.flatMap((z, i) =>
     Array.from({ length: 12 }, (_, k) => ({
-      x: i * 560 + 85 + (k % 4) * 130,
+      x: i * (560 + GAP) + 85 + (k % 4) * 130,
       y: 510 + Math.floor(k / 4) * 118,
       rot: 0,
       z: i,
@@ -78,7 +149,7 @@ const PPT = PATHS.flat(),
     return Math.sqrt(m);
   };
 
-const GA = [-1900, -2100, 5500, 5000];
+const GA = [-1900, -2100, 5500 + GAP * 2, 5000];
 
 function paintGround() {
   const cw = Math.min(innerWidth < 800 ? 2816 : 4096, gl.getParameter(gl.MAX_TEXTURE_SIZE)),
@@ -94,7 +165,9 @@ function paintGround() {
   const sx = s.getContext('2d'),
     im = sx.createImageData(220, 200),
     rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)),
-    B = ['#5f9187', '#4a8b92', '#76709f'].map(rgb);
+    // meadow, marsh, cavern, then the river valley and the ridge
+    B = ['#64997f', '#3c8791', '#7a69a6', '#476f7e', '#5a5a7c'].map(rgb),
+    land = (x, y) => [zoneAt(x, y), 3, 4][wildAt(x, y, 40)];
   for (let j = 0; j < 200; j++)
     for (let i = 0; i < 220; i++) {
       const px = GA[0] + ((i + 0.5) / 220) * GA[2],
@@ -103,7 +176,7 @@ function paintGround() {
         g = 0,
         b = 0;
       for (let q = -3; q < 4; q++) {
-        const z = B[zoneAt(px + q * 38, py)];
+        const z = B[land(px + q * 42, py)];
         r += z[0] / 7;
         g += z[1] / 7;
         b += z[2] / 7;
@@ -120,9 +193,11 @@ function paintGround() {
   x.scale(k, k);
   x.translate(-GA[0], -GA[1]);
   const dabs = {
-    0: ['#6fa391', '#558577', '#7bab91'],
-    1: ['#57a0a0', '#3f7c88', '#4f9a90'],
-    2: ['#857fb0', '#665f90', '#8a78b4'],
+    0: ['#75a98d', '#598d75', '#84b08e'],
+    1: ['#4f9ea2', '#357682', '#459790'],
+    2: ['#8a7cba', '#695b97', '#9278bd'],
+    3: ['#55828c', '#3a6170', '#5b8a86'],
+    4: ['#6d6c90', '#494a6b', '#7a7296'],
   };
   const blob = (a, b, s, h, al) => {
     x.globalAlpha = al;
@@ -131,10 +206,10 @@ function paintGround() {
     x.ellipse(a, b, s, s * sr(0.35, 0.6), sr(-0.3, 0.3), 0, TAU);
     x.fill();
   };
-  for (let i = 0; i < 5200; i++) {
+  for (let i = 0; i < 6200; i++) {
     const a = sr(GA[0], GA[0] + GA[2]),
       b = sr(GA[1], GA[1] + GA[3]);
-    blob(a, b, sr(14, 72), dabs[zoneAt(a + sr(-60, 60), b)][i % 3], sr(0.05, 0.17));
+    blob(a, b, sr(14, 72), dabs[land(a + sr(-60, 60), b)][i % 3], sr(0.05, 0.17));
   }
   for (const l of LAND)
     for (let i = 0; i < 9; i++)
@@ -154,6 +229,14 @@ function paintGround() {
     p.forEach((q, i) => (i ? x.lineTo(...q) : x.moveTo(...q)));
     x.stroke();
   };
+  // the river bed: damp sand, darker towards the water
+  const bed = [...Array(90)].map((_, i) => [riverX(-1300 + i * 41), -1300 + i * 41]);
+  for (const [w, col, a] of [
+    [250, '#5d7f86', 0.35],
+    [190, '#8b9a92', 0.45],
+    [150, '#5c7480', 0.8],
+  ])
+    run(bed, w, col, a);
   for (const [w, col, a] of [
     [66, '#4f5f74', 0.28],
     [56, '#8a6d6e', 0.75],
@@ -178,7 +261,11 @@ function paintGround() {
 
 paintGround();
 
-const foot = (o, k = o.k || (o.w ? 'pond' : 'bed')) => {
+// what an object is. Beds have no k: w marks a pond bed, g one of the four in the greenhouse, and st a stone bed
+const kindOf = (o) => o.k || (o.w ? 'pond' : o.g ? 'glassbed' : o.st ? 'stonebed' : 'bed'),
+  isBed = (k) => k === 'bed' || k === 'stonebed'; // a bed you can place yourself
+
+const foot = (o, k = kindOf(o)) => {
   const [cx, cz, w, d] = KIND[k].f,
     q = o.sc && !KIND[k].fix ? o.sc : 1,
     c = at(o, cx * q, cz * q);
@@ -216,7 +303,7 @@ function overlap(a, b) {
 
 // --- nature that stays put: ponds, crystal outcrops, rocks and landmarks ---
 const NATURE = [],
-  nat = (k, x, y, r, s, w, d, n) =>
+  nat = (k, x0, y, r, s, w, d, n, x = spread(x0, y)) =>
     NATURE.push({ k, s, r, n, x, y, a: r, w: w * s, d: d * s, R: Math.hypot(w, d) * s });
 
 for (const [x, y, s] of [
@@ -266,7 +353,59 @@ for (const [x, y, r, s] of [
 ])
   nat('rocks', x, y, r, s, 36, 24, 'the rocks');
 
-for (const l of LAND) nat(l.k, l.x, l.y, 0, 1, l.hw, l.hd, l.n);
+for (const l of LAND) nat(l.k, 0, l.y, 0, 1, l.hw, l.hd, l.n, l.x);
+
+// the river, as a chain of short pieces that Luna cannot walk through, except on a bridge
+for (let y = -1000; y < 2080; y += 60) {
+  const a = Math.atan2(riverX(y + 30) - riverX(y - 30), 60);
+  nat('river', 0, y, a, 1, RIVER / 0.9, 40, 'the river', riverX(y));
+}
+
+// the ridge: a wall of tall rocks with a pass at each path. Rocks just south of a pass are low, so they never hide it
+let ridgeN = 0;
+
+const crag = (y, x, i, low) => {
+  nat('crag', 0, y, (hz(i, 3) - 0.5) * 0.5, low ? 0.82 : 1 + hz(i, 5) * 0.22, 70, 54, 'the ridge', x);
+  NATURE.at(-1).arg = { k: low ? 0.42 : 0.85 + hz(i, 9) * 0.4, v: ridgeN++ };
+};
+
+// rocks at even steps between one pass and the next, so there is never a hole to squeeze through
+{
+  const ys = PASSES.map((p) => p.y).sort((a, b) => a - b),
+    ends = [-1210, ...ys.flatMap((y) => [y - 246, y + 246]), 2310];
+  for (let k = 0, i = 0; k < ends.length; k += 2) {
+    const a = ends[k],
+      b = ends[k + 1],
+      n = Math.ceil((b - a) / 80);
+    for (let q = 1; q < n; q++, i++) {
+      const y = a + ((b - a) * q) / n;
+      if (edgeD(ridgeX(y), y) > 1.06) continue;
+      const low = k > 0 && y - a < 90;
+      crag(y, ridgeX(y) + (hz(i, 7) - 0.5) * 30, i, low);
+    }
+  }
+}
+
+// Crystal pillars on each side of every pass, straight across the path, with the ridge starting right behind them
+PASSES.forEach((p, i) => {
+  for (const s of [-1, 1]) {
+    nat('gatepost', 0, p.y + s * 94, 0, 1, 26, 22, 'the crystal gate', ridgeX(p.y));
+    NATURE.at(-1).arg = s > 0 ? 0.72 : 1; // the near one is shorter, so it never hides Luna
+    crag(p.y + s * 166, ridgeX(p.y), 40 + i * 2 + (s > 0), s > 0);
+    crag(p.y + s * 246, ridgeX(p.y + s * 246), 50 + i * 2 + (s > 0), s > 0);
+  }
+});
+
+// trees that belong to the wild land
+for (let i = 0; i < 34; i++) {
+  const y = -760 + i * 78 + hz(i, 2) * 40,
+    wet = i % 2 < 1,
+    side = i % 4 < 2 ? -1 : 1,
+    x = wet ? riverX(y) + side * (112 + hz(i, 4) * 40) : ridgeX(y) + side * (128 + hz(i, 4) * 50),
+    b = { x, y, a: 0, w: 30, d: 26, R: 40 };
+  if (edgeD(x, y) > 1 || pathD(x, y) < 95 || !wildAt(x, y, 24) || NATURE.some((n) => overlap(n, b))) continue;
+  nat(wet ? 'willow' : 'pine', 0, y, 0, 0.95 + hz(i, 6) * 0.3, 13, 13, 'a wild tree', x);
+}
 
 // --- the layout a new garden starts with. You can move all of it in Build Mode ---
 const LAYOUT = [
@@ -279,8 +418,14 @@ const LAYOUT = [
   const put = (k, x, y, r = 0, sc) =>
     LAYOUT.push(
       sc
-        ? { k, x: Math.round(x), y: Math.round(y), rot: r * STEP22, sc: Math.round(sc * 100) / 100 }
-        : { k, x, y, rot: r * STEP22 },
+        ? {
+            k,
+            x: Math.round(spread(x, y)),
+            y: Math.round(y),
+            rot: r * STEP22,
+            sc: Math.round(sc * 100) / 100,
+          }
+        : { k, x: Math.round(spread(x, y)), y, rot: r * STEP22 },
     );
   for (let i = 0; i < 11; i++) if (i !== 6 && i !== 7) put('fence', 62 + i * 41, 462);
   for (const [x, y] of [
@@ -328,6 +473,7 @@ const LAYOUT = [
       b.R += gap * 1.5;
       if (
         edgeD(x, y) > 0.93 ||
+        wildAt(x, y) ||
         pathD(x, y) < 58 ||
         [...beds, ...deco, ...NATURE].some((q) => overlap(q, b)) ||
         LAYOUT.some((q) => overlap(foot(q), b))
@@ -335,14 +481,14 @@ const LAYOUT = [
         return;
       LAYOUT.push(o);
     };
-  for (let i = 0; i < 19; i++) tree(-70 + i * 98 + sr(-14, 14), 34 + sr(-16, 16), 6);
-  for (let c = 0; c < 46; c++) {
+  for (let i = 0; i < 19; i++) tree(spread(-70 + i * 98, 34) + sr(-14, 14), 34 + sr(-16, 16), 6);
+  for (let c = 0; c < 58; c++) {
     const a = c * 2.399,
-      q = 0.24 + 0.7 * Math.sqrt((c + 0.5) / 46),
+      q = 0.24 + 0.7 * Math.sqrt((c + 0.5) / 58),
       cx = WX + Math.cos(a) * q * WRX * 0.95,
       cy = WY + Math.sin(a) * q * WRY * 0.95,
       n = 3 + (sr(0, 4) | 0);
-    if (cx > -130 && cx < 1720 && cy > 70 && cy < 900) continue;
+    if (cx > -130 && cx < 1720 + GAP * 2 && cy > 70 && cy < 900) continue;
     for (let i = 0; i < n; i++) tree(cx + sr(-95, 95), cy + sr(-75, 75), 12);
   }
 }
@@ -362,16 +508,76 @@ const world = [],
     return n;
   };
 
+let rockN = 0;
+
 for (const n of NATURE) {
-  const q = still(n.k, n.x, n.y, n.r, n.s);
+  if (n.k === 'river') continue;
+  // no two outcrops near each other share a shape
+  const q = still(n.k, n.x, n.y, n.r, n.s, n.k === 'rocks' ? rockN++ : n.arg);
   if (LAND.some((l) => l.k === n.k)) q.wide = 330;
 }
+
+// the water itself is one long ribbon, with a lighter current winding down its middle
+{
+  const n = new Node();
+  n.still = true;
+  n.wide = 1e5;
+  const ribbon = (half, h, wob, c, q) => {
+    const V = [],
+      rows = 300;
+    for (let j = 0; j < rows; j++) {
+      const y = -1340 + j * 12.5,
+        x = riverX(y) + wob * Math.sin(y * 0.0135),
+        w = half * (1 + 0.08 * Math.sin(y * 0.021 + half) + 0.03 * Math.sin(y * 0.047));
+      for (const k of [-1, -0.5, 0, 0.5, 1]) V.push([(x + k * w) / 100, h, y / 100, 0, 1, 0]);
+    }
+    P(n, flat(mesh(V, grid(V, 5, rows))), c, 0, 0, 0, 100, 1, 100, { o: 0, ...q });
+  };
+  ribbon(RIVER + 11, 0.7, 0, '#46606f', { sp: 0.1 });
+  ribbon(RIVER, 1.9, 0, '#3489a2', { e: 0.24, sp: 1 });
+  ribbon(25, 2.8, 12, '#5cc4cb', { e: 0.24, sp: 1 });
+  world.push(n);
+  for (let i = 0; i < 26; i++) {
+    const y = -900 + i * 112 + hz(i, 1) * 60,
+      s = i % 2 ? 1 : -1;
+    if (FORDS.some((f) => Math.abs(f.y - y) < 70)) continue;
+    if (i % 3) still('lilies', riverX(y) + s * 27, y, i * 1.9, 0.8 + hz(i, 2) * 0.4);
+    else still('rocks', riverX(y) + s * (RIVER + 6), y, i, 0.42 + hz(i, 3) * 0.2, i / 3);
+  }
+}
+
+let gateArch = null; // the floating crystals over the main pass
+
+// bridges over the river, with a lantern at each end. They cannot be moved
+const FIXED = FORDS.map((f) => {
+    const n = still('bridge', f.x, f.y, f.rot * RAD);
+    n.s = [1.22, 1.12, 1.45];
+    n.wide = 170;
+    return { x: f.x, y: f.y, a: f.rot * RAD, w: 74 * 1.22, d: 20 * 1.45, R: 95, h: 1.12 };
+  }),
+  WILDLAMPS = [];
+
+for (const f of FORDS)
+  for (const s of [-1, 1]) {
+    const c = at(f, s * 112, -48),
+      n = still('post', c.x, c.y, s > 0 ? Math.PI : 0);
+    n.wide = 130;
+    WILDLAMPS.push([c.x - s * 21, 42, c.y + 8, 210, [1, 0.61, 0.29], 0.9]);
+  }
+
+PASSES.forEach((p, i) => {
+  if (!i) {
+    gateArch = still('gatearch', ridgeX(p.y), p.y, 0);
+    gateArch.wide = 190;
+  }
+  WILDLAMPS.push([ridgeX(p.y), 70, p.y, i ? 230 : 330, [0.72, 0.5, 1], i ? 0.8 : 1.1]);
+});
 
 // the forest edge: loose, uneven rows of trees and rocks that melt into the mist
 const MIST = [];
 
 for (let row = 0; row < 4; row++) {
-  const n = [104, 96, 84, 74][row];
+  const n = [126, 116, 102, 90][row];
   for (let i = 0; i < n; i++) {
     const a = ((i + (row % 2) * 0.5 + sr(-0.28, 0.28)) / n) * TAU;
     let r = 1;
@@ -383,7 +589,7 @@ for (let row = 0; row < 4; row++) {
     const x = WX + Math.cos(a) * r * WRX,
       y = WY + Math.sin(a) * r * WRY;
     if (row === 0 && i % 9 === 4) {
-      still('rocks', x, y, a, sr(1.3, 2));
+      still('rocks', x, y, a, sr(1.3, 2), i);
       continue;
     }
     still(['tree', 'willow', 'pine'][zoneAt(x, y)], x, y, sr(0, 6), sr(1, 1.45) + row * 0.06);
@@ -394,7 +600,7 @@ for (let row = 0; row < 4; row++) {
 // grass, flowers, reeds and mushrooms. They tuck themselves away under anything you build
 const tufts = [],
   tuft = (k, x, y, s, arg) =>
-    tufts.push({ n: still(k, x, y, 0, s, arg), x, y, thin: k === 'grass' || k === 'reeds' });
+    tufts.push({ n: still(k, x, y, 0, s, arg), k, x, y, thin: k === 'grass' || k === 'reeds' });
 
 for (const [k, x, y] of [
   ['reeds', 648, 165],
@@ -407,7 +613,7 @@ for (const [k, x, y] of [
   ['mushroom', 560, 170],
   ['mushroom', 830, 140],
 ])
-  tuft(k, x, y, 1);
+  tuft(k, spread(x, y), y, 1);
 
 for (const n of NATURE)
   if (n.k === 'pool')
@@ -416,7 +622,14 @@ for (const n of NATURE)
       tuft('reeds', n.x + Math.cos(a) * n.w * 1.25, n.y + Math.sin(a) * n.d * 1.3, sr(0.9, 1.2));
     }
 
-for (let i = 0, t = 0; i < 2100 && t < 9000; t++) {
+// reeds along the river
+for (let i = 0; i < 74; i++) {
+  const y = -860 + i * 37 + hz(i, 12) * 20,
+    x = riverX(y) + (i % 2 ? 1 : -1) * (RIVER + 12 + hz(i, 13) * 26);
+  if (pathD(x, y) > 62) tuft(i % 7 === 3 ? 'mushroom' : 'reeds', x, y, 0.8 + hz(i, 14) * 0.5);
+}
+
+for (let i = 0, t = 0; i < 2600 && t < 12000; t++) {
   const x = sr(WX - WRX, WX + WRX),
     z = sr(WY - WRY, WY + WRY);
   if (
@@ -428,6 +641,11 @@ for (let i = 0, t = 0; i < 2100 && t < 9000; t++) {
   )
     continue;
   const q = zoneAt(x, z);
+  // the ridge is bare rock, with a little grass
+  if (wildAt(x, z, 60) === 2 && i % 3) {
+    i++;
+    continue;
+  }
   if (i % 6 === 5) tuft('flower', x, z, sr(0.8, 1.1), ZONES[q].fl[i % 3]);
   else if (i % 37 === 7) tuft('mushroom', x, z, sr(0.8, 1.3));
   else tuft('grass', x, z, sr(0.75, 1.3), i % 2 ? ZONES[q].leaf : ['#8cc0a0', '#74c9b8', '#a59ad8'][q]);
@@ -471,6 +689,16 @@ const owl = mk.owl();
 
 owl.s = [0.95, 0.95, 0.95];
 
+// the friends who stand on the ground. settleNode puts them beside their own object
+const crew = {};
+
+for (const w of Object.keys(SPOTS)) {
+  crew[w] = mk[w]();
+  crew[w].on = false;
+  crew[w].wide = 130;
+  crew[w].turn = 0;
+}
+
 const board = mk.board();
 
 board.still = true;
@@ -479,6 +707,8 @@ const luna = mk.luna(),
   fly3 = mk.fly();
 
 fly3.s = [0.8, 0.8, 0.8];
+
+world.push(...Object.values(crew));
 
 world.push(house, cat, stall, owl, board, luna, fly3);
 
@@ -659,8 +889,18 @@ function journal(b) {
     page.append(G2);
   }
   if (jTab === 1) {
-    page.append(el('p', 'sub', j.mem.length + ' of ' + MEM.length + ' memories collected.'));
+    page.append(
+      el(
+        'p',
+        'sub',
+        j.mem.length +
+          ' of ' +
+          MEM.filter((q) => here(FRIENDS.indexOf(q[0]))).length +
+          ' memories collected.',
+      ),
+    );
     for (const w of FRIENDS) {
+      if (!here(FRIENDS.indexOf(w))) continue;
       const h = el('div', 'jwho'),
         c = el('canvas');
       c.width = c.height = 128;
@@ -716,13 +956,8 @@ const zoneOpen = (z, s = S) => !!s.unlockedZones[ZKEY[z]],
     return z;
   };
 
-// where each wall of mist stands. The Marsh one curves around the task board, so that is always in reach
-const fogX = (z, y) => {
-    const [a, b] = zoneEdges(y);
-    if (z === 2) return b + 10;
-    const u = clamp((y - 60) / 90, 0, 1) * clamp((440 - y) / 80, 0, 1);
-    return a + 30 + 150 * u * u * (3 - 2 * u);
-  },
+// where each wall of mist stands: on the near side of the river, and of the ridge
+const fogX = (z, y) => (z === 2 ? cutB(y) + GAP + 130 : cutA(y) + 90),
   FOGPAD = 26,
   wallAt = (x, y, s = S) => {
     for (const z of [1, 2]) if (!zoneOpen(z, s) && x > fogX(z, y) - FOGPAD) return z;
@@ -730,7 +965,7 @@ const fogX = (z, y) => {
   },
   fogged = (x, y, s = S) => wallAt(x, y, s) > 0;
 
-const WAY = [null, { x: 520, y: 394, d: { x: 536, y: 430 } }, { x: 1074, y: 394, d: { x: 1086, y: 432 } }];
+const WAY = [null, { x: 738, y: 386, d: { x: 750, y: 425 } }, { x: 1744, y: 392, d: { x: 1754, y: 432 } }];
 
 // floating beds: two to a pond, one for Moonflowers and one for Glowcaps
 const POND = [
@@ -738,10 +973,14 @@ const POND = [
   [980, -250, 33, 21],
   [730, 180, 25, 15],
   [860, 1480, 40, 72],
-].flatMap(([x, y, dx, dy]) => [
-  { x: x - dx, y: y + dy },
-  { x: x + dx, y: y + dy },
-]);
+]
+  .map(([x, y, dx, dy]) => [spread(x, y), y, dx, dy])
+  .flatMap(([x, y, dx, dy]) => [
+    { x: x - dx, y: y + dy },
+    { x: x + dx, y: y + dy },
+  ]);
+
+const PONDX = spread(1015, 350); // the pond where the first beds are set out
 
 const pondBed = (i) => ({ x: POND[i].x, y: POND[i].y, rot: 0, z: i % 2, c: i % 2, s: 0, t: 0, w: i + 1 });
 
@@ -768,7 +1007,12 @@ const freshStory = () => ({
   beacon: [0, 0, 0],
   fest: 0,
   sc: { plant: 0, build: 0, pond: 0 },
+  tiles: '', // the ground you painted. See packTiles
+  world: 2, // 2 is the wide valley, with wild land between the biomes
+  glassSeen: 0, // 1 once Luna has stepped into the Moonlight Greenhouse
 });
+
+let awake = false; // true once a garden is loaded, and S and its painted water can be asked about
 
 // a free place for something new, as near to a chosen point as possible
 function freeSpot(g, k, cx, cy, ok = (o) => o.x < 480) {
@@ -781,7 +1025,14 @@ function freeSpot(g, k, cx, cy, ok = (o) => o.x < 480) {
     f.w += 14;
     f.d += 14;
     f.R += 20;
-    if (ok(o) && edgeD(o.x, o.y) < 0.85 && pathD(o.x, o.y) > f.d + 6 && !F.some((b) => overlap(f, b)))
+    if (
+      ok(o) &&
+      !(awake && g === S && wetUnder(f)) &&
+      !wildAt(o.x, o.y, -40) &&
+      edgeD(o.x, o.y) < 0.85 &&
+      pathD(o.x, o.y) > f.d + 6 &&
+      !F.some((b) => overlap(f, b))
+    )
       return o;
   }
   return { k, x: cx, y: cy, rot: 0 };
@@ -805,7 +1056,8 @@ function tidyStory(v, g) {
     marsh: !!u.marsh || g.act > 2 || (g.act === 2 && g.storyStep > 0),
     cavern: !!u.cavern || g.act > 3 || (g.act === 3 && g.storyStep > 0),
   };
-  for (const k of ['stall', 'pond', 'fest']) g[k] = n(v[k], 1);
+  for (const k of ['stall', 'pond', 'fest', 'glassSeen']) g[k] = n(v[k], 1);
+  g.tiles = cleanTiles(v.tiles);
   g.shown = n(v.shown, 4);
   for (const k of ['shards', 'shardAll', 'bloom']) g[k] = n(v[k], 1e6);
   g.sh = SHARDS.map((_, i) => clamp(Number(A(v.sh)[i]) || 0, 0, SHARD_T));
@@ -819,7 +1071,8 @@ function tidyStory(v, g) {
   if (!g.objs.some((o) => o.k === 'beacon')) g.objs.push(beaconSpot(g));
   // never leave the cottage, the stall, the board or the lantern out of reach
   for (const o of g.objs)
-    if (KIND[o.k].fix) for (let z; (z = wallAt(o.x, o.y, g));) g.unlockedZones[ZKEY[z]] = true;
+    if (KIND[o.k].fix && !NEWER.some((w) => SPOTS[w].k === o.k))
+      for (let z; (z = wallAt(o.x, o.y, g));) g.unlockedZones[ZKEY[z]] = true;
 }
 
 // floating beds are stored with the other beds. This adds any that are missing
@@ -829,6 +1082,372 @@ function addPonds(g) {
     if (!g.plots.some((p) => p.w === i + 1)) g.plots.push(pondBed(i));
   });
 }
+
+/* ===== The Moonlight Greenhouse: the gift for opening the Cavern. Any seed grows in its four beds ===== */
+// where the beds stand inside it. All four are close enough to cross with each other
+const GLASS = [
+    [-46, -37],
+    [46, -37],
+    [-46, 37],
+    [46, 37],
+  ],
+  houseOf = (g) => g.objs.find((o) => o.k === 'greenhouse'),
+  glassAt = () => houseOf(S);
+
+// keeps the beds in their places, wherever the greenhouse goes
+function placeGlass(g, o) {
+  for (const p of g.plots)
+    if (p.g) {
+      const c = at(o, ...GLASS[p.g - 1]);
+      Object.assign(p, { x: c.x, y: c.y, rot: o.rot || 0 });
+    }
+}
+
+// A free place near the cottage. If trees are in the way, they are put away in Build Mode, free to plant again
+function glassSpot(g) {
+  const home = g.objs.find((o) => o.k === 'home') || LAYOUT[0],
+    all = [...g.objs, ...g.plots.filter((p) => !p.g)],
+    isTree = (o) => FREE.includes(o.k),
+    trees = all.filter(isTree).map((o) => [o, foot(o)]),
+    hard = [...all.filter((o) => !isTree(o)).map((o) => foot(o)), ...NATURE],
+    paths = PPT.filter(([x, y]) => Math.hypot(x - home.x, y - home.y) < 1400);
+  // a tree on the spot, or just in front of the beds
+  const inWay = (f, o, b) =>
+    overlap(f, b) ||
+    (Math.abs(b.x - f.x) < f.w + 24 && b.y > f.y && b.y - f.y - f.d < KIND[o.k].h * (o.sc || 1) * 0.85);
+  let best = null,
+    score = 1e9;
+  for (let i = 0; i < 2600; i++) {
+    const a = i * 2.399,
+      r = 19 * Math.sqrt(i),
+      o = {
+        k: 'greenhouse',
+        x: Math.round((home.x + Math.cos(a) * r) / 10) * 10,
+        y: Math.round((home.y + Math.sin(a) * r) / 10) * 10,
+        rot: 0,
+      };
+    if (r > score) break;
+    if (edgeD(o.x, o.y) > 0.84 || wildAt(o.x, o.y, -110) || wallAt(o.x + 125, o.y, g)) continue;
+    const f = foot(o);
+    f.w += 12;
+    f.d += 12;
+    f.R += 17;
+    if (hard.some((b) => overlap(f, b)) || (g === S && wetUnder(f))) continue;
+    if (paths.some(([x, y]) => Math.abs(x - f.x) < f.w + 14 && Math.abs(y - f.y) < f.d + 14)) continue;
+    // leave room to walk in at the front
+    const door = { ...f, y: f.y + f.d + 22, d: 22, w: 60, R: 64 };
+    if (hard.some((b) => overlap(door, b))) continue;
+    const cut = trees.filter(([o, b]) => inWay(f, o, b)).length;
+    // from above, tall things hide what is behind them, so pick a spot where neither hides the other
+    let hide = 0;
+    for (const q of all) {
+      const h = KIND[kindOf(q)].h;
+      if (h < 60 || isTree(q)) continue;
+      const b = foot(q),
+        up = (b.y - f.y - b.d - f.d) / 1.2, // the gap in front of the greenhouse, as the height that fits it
+        down = (f.y - b.y - b.d - f.d) / 1.2;
+      if (Math.abs(b.x - f.x) > b.w + f.w) continue;
+      if (b.y > f.y && up < h) hide += 500;
+      if (b.y < f.y && down < 60) hide += 200;
+    }
+    const v = r + cut * 28 + hide;
+    if (v < score) {
+      score = v;
+      best = o;
+    }
+  }
+  best ||= { k: 'greenhouse', x: home.x - 340, y: home.y, rot: 0 };
+  const f = foot(best);
+  for (const [o, b] of trees)
+    if (inWay(f, o, b)) {
+      g.objs.splice(g.objs.indexOf(o), 1);
+      g.store[o.k] = (g.store[o.k] || 0) + 1;
+    }
+  return best;
+}
+
+// adds whatever is missing once the Cavern is open. Gardens that opened it long ago get theirs too
+function addGlass(g) {
+  if (!g.unlockedZones.cavern) {
+    g.objs = g.objs.filter((o) => o.k !== 'greenhouse');
+    g.plots = g.plots.filter((p) => !p.g);
+    return;
+  }
+  let o = houseOf(g);
+  if (!o) g.objs.push((o = glassSpot(g)));
+  GLASS.forEach((_, i) => {
+    if (!g.plots.some((p) => p.g === i + 1))
+      g.plots.push({ g: i + 1, x: 0, y: 0, rot: 0, z: 0, c: 0, s: 0, t: 0 });
+  });
+  placeGlass(g, o);
+}
+
+// is Luna inside, or at the door?
+function inGlass(x = S.x, y = S.y) {
+  const o = glassAt();
+  if (!o) return false;
+  const [u, v] = local({ x: o.x, y: o.y, a: ang(o) }, x, y);
+  return Math.abs(u) < 118 && v > -90 && v < 128;
+}
+
+// The seed a greenhouse bed would get: the one you picked, or else one that could cross with what already grows there
+function glassSeed(p) {
+  if (S.sel >= 0 && S.seeds[S.sel] > 0) return S.sel;
+  const have = (c) => S.seeds[c] > 0,
+    own = S.seeds.map((_, c) => c).filter((c) => c < FIRST_HYB && have(c)),
+    pairs = CROPS.map((c, i) => ({ mix: c.mix, h: i }))
+      .filter((q) => q.mix)
+      .sort((a, b) => !!S.hyb[a.h - FIRST_HYB] - !!S.hyb[b.h - FIRST_HYB]),
+    near = S.plots.filter((q) => q.g && q !== p && q.s && !ripe(q));
+  // finish the pair of a neighbour that has no partner yet
+  for (const q of [...near].sort((a, b) => partners(a).length - partners(b).length))
+    for (const { mix } of pairs) {
+      const c = mix[0] === q.c ? mix[1] : mix[1] === q.c ? mix[0] : -1;
+      if (c >= 0 && have(c)) return c;
+    }
+  for (const { mix } of pairs) if (mix.every(have)) return mix[0];
+  return own[0] ?? 0;
+}
+
+const seedOf = (p) => (p.g ? glassSeed(p) : seedFor(p.z));
+
+// what the label under a bed says before you plant
+function plantLabel(p) {
+  const c = seedOf(p);
+  if (!p.g) return 'Plant ' + CROPS[c].n;
+  if (!S.seeds[c]) return 'Any seed grows here';
+  const q = S.plots.find((q) => q.g && q !== p && q.s && !ripe(q) && recipe(q.c, c) >= 0);
+  if (vw <= 760) return 'Plant ' + CROPS[c].n + (q ? ' + ' + CROPS[q.c].n : ' (any seed)');
+  return 'Plant ' + CROPS[c].n + (q ? ' beside the ' + CROPS[q.c].n : '. Any seed grows here');
+}
+
+let glassT = 0; // counts up to the moment the news is told
+
+// tells you about the gift, and explains it on your first visit
+function glassTick(dt) {
+  if (S.glassSeen || open || !glassAt()) {
+    glassT = 0;
+    return;
+  }
+  const was = glassT;
+  glassT += dt;
+  if (inGlass()) {
+    S.glassSeen = 1;
+    say(
+      'Any seed grows in these four beds! Plant two different crops side by side, and they may cross into a hybrid.',
+    );
+    msgT = 9;
+    sfx.hybrid();
+    for (const p of S.plots) if (p.g) sparkle(p.x, 14, p.y, '#cfe6ff', 22, 1.1);
+    save(true);
+  } else if (was < 6.5 && glassT >= 6.5) {
+    say(
+      'A gift from the Cavern! The Moonlight Greenhouse now stands near your cottage. Follow the arrow to see it.',
+    );
+    msgT = 7;
+    sfx.chime();
+  }
+}
+
+/* ===== Marsh and Silk: friends who appear when their biome opens, and stand beside their own object ===== */
+const NEWER = Object.keys(SPOTS),
+  // somebody's village house, if it stands in this garden
+  homeOf = (w, g = S) => g.objs.find((o) => o.k === HOUSES[w].k),
+  isHouse = (k) => Object.values(HOUSES).some((h) => h.k === k),
+  // what Marsh or Silk stand beside: their house, or else the stool or the loom
+  spotOf = (w, g = S) => homeOf(w, g) || g.objs.find((o) => o.k === SPOTS[w].k),
+  spotInfo = (w, o) => (o.k === SPOTS[w].k ? SPOTS[w] : HOUSES[w]),
+  // is this friend in the valley yet? The first three always are
+  here = (i, g = S) => !SPOTS[FRIENDS[i]] || !!spotOf(FRIENDS[i], g),
+  friendDoor = (w) => {
+    const o = spotOf(w);
+    return at(o, ...spotInfo(w, o).door);
+  };
+
+// adds the place of anybody whose biome is open. It can be moved, but it is never missing
+function addSpots(g) {
+  for (const w of NEWER) {
+    const q = SPOTS[w],
+      open = g.unlockedZones[ZKEY[q.zone]];
+    // a house takes the place of the stool or the loom
+    if (!open || homeOf(w, g)) g.objs = g.objs.filter((o) => o.k !== q.k);
+    else if (!spotOf(w, g))
+      g.objs.push(
+        freeSpot(g, q.k, q.x, q.y, (o) => zoneAt(o.x, o.y) === q.zone && !wallAt(o.x + 50, o.y, g)),
+      );
+  }
+}
+
+// a house was placed or put away: bring the stool or loom back or tidy it away, and move everybody to their seats
+function syncHouses() {
+  addSpots(S);
+  for (const o of [...nodes.keys()]) if (o.k && o !== bld.held && !S.objs.includes(o)) dropNode(o);
+  for (const w of NEWER) {
+    crew[w].on = false;
+    if (spotOf(w)) settleNode(spotOf(w));
+  }
+  seatNimbus();
+  seatOwl();
+}
+
+// Nimbus naps on his own roof if he has one, and on the cottage if not
+function seatNimbus() {
+  const h = homeOf('cat'),
+    [x, y, z] = h ? HOUSES.cat.seat : [0, 146.5, 33],
+    o = h || HOME,
+    c = at(o, x, z);
+  cat.p = [c.x, y, c.y]; // his tummy rests on the ridge
+  cat.r[1] = ang(o);
+}
+
+// where Hoots is right now: at the stall, or on the lookout of his treehouse
+let perch = OWL,
+  flight = 0, // 1 when he sets off, 0 when he has landed
+  flewFrom = [0, 0, 0];
+
+const owlSeat = (o) => {
+  const [x, y, z] =
+      o === OWL ? [0, 45, 12] : [HOUSES.owl.seat[0], HOUSES.owl.seat[1] - 2, HOUSES.owl.seat[2]],
+    c = at(o, x, z);
+  return [c.x, y, c.y];
+};
+
+// Hoots flies to whichever Luna is nearer to: his stall or his house. title: he stays where he is
+function seatOwl(title, dt = 0) {
+  const h = homeOf('owl');
+  if (perch !== OWL && perch !== h) {
+    perch = OWL;
+    flight = 0;
+  }
+  if (h && !title && !open && !flight) {
+    const d = (o) => Math.hypot(S.x - o.x, S.y - o.y),
+      to = d(h) + 70 < d(OWL) ? h : d(OWL) + 70 < d(h) ? OWL : perch;
+    if (to !== perch) {
+      flewFrom = [...owl.p];
+      perch = to;
+      flight = 1;
+    }
+  }
+  const to = owlSeat(perch);
+  if (flight > 0) {
+    const far = Math.hypot(to[0] - flewFrom[0], to[2] - flewFrom[2]);
+    flight = Math.max(0, flight - dt / clamp(far / 420, 0.9, 2.6));
+    const t = 1 - flight,
+      e = t * t * (3 - 2 * t);
+    owl.p = [
+      lerp(flewFrom[0], to[0], e),
+      lerp(flewFrom[1], to[1], e) + Math.sin(e * Math.PI) * Math.min(120, 50 + far * 0.12),
+      lerp(flewFrom[2], to[2], e),
+    ];
+  } else owl.p = to;
+}
+
+let metT = 0;
+
+const newsTold = new Set();
+
+// lets you know, once, that somebody new is waiting
+function meetTick(dt) {
+  if (open || msgT > 0) metT = 0;
+  else if ((metT += dt) > 2.5)
+    for (const w of NEWER) {
+      const i = NEWER.indexOf(w);
+      if (S.met[i] || newsTold.has(w) || !spotOf(w)) continue;
+      newsTold.add(w);
+      say(SPOTS[w].news);
+      msgT = 6;
+      sfx.chime();
+      return;
+    }
+}
+
+/* ===== The shovel: painted ground, on the same grid that Build Mode shows ===== */
+// The valley is 118 by 72 tiles of 40. turf holds one number for each: 0 as it was, 1 grass, 2 dirt path, 3 water.
+// The save keeps it as text, S.tiles: runs of the same tile, each a length and a letter
+const TILE = 40,
+  TG = { x: -960, y: -920, w: 118, h: 72 },
+  TKEY = 'NGDW',
+  turf = new Uint8Array(TG.w * TG.h);
+
+function packTiles() {
+  let t = '',
+    n = 0;
+  turf.forEach((v, i) => {
+    n++;
+    if (turf[i + 1] !== v) {
+      if (v || i < turf.length - 1) t += n.toString(36) + TKEY[v];
+      n = 0;
+    }
+  });
+  return t;
+}
+
+// '' for anything that is not a proper map
+const cleanTiles = (t) => {
+  if (typeof t !== 'string' || t.length > 40000 || !/^(?:[0-9a-z]{1,4}[NGDW])*$/.test(t)) return '';
+  let n = 0;
+  for (const q of t.match(/[0-9a-z]+/g) || []) n += parseInt(q, 36);
+  return n > turf.length ? '' : t;
+};
+
+function showTiles() {
+  const px = new Uint8Array(turf.length * 4);
+  turf.forEach((v, i) => {
+    if (v) px[i * 4 + v - 1] = 255;
+  });
+  setTiles(px, TG.w, TG.h, [TG.x, TG.y, TG.w * TILE, TG.h * TILE]);
+}
+
+function loadTiles(t) {
+  turf.fill(0);
+  let i = 0;
+  for (const [, n, k] of cleanTiles(t).matchAll(/([0-9a-z]+)([NGDW])/g)) {
+    const e = i + parseInt(n, 36);
+    turf.fill(TKEY.indexOf(k), i, e);
+    i = e;
+  }
+  showTiles();
+}
+
+const tileIx = (x, y) => {
+    const i = Math.floor((x - TG.x) / TILE),
+      j = Math.floor((y - TG.y) / TILE);
+    return i < 0 || j < 0 || i >= TG.w || j >= TG.h ? -1 : j * TG.w + i;
+  },
+  tileAt = (x, y) => turf[tileIx(x, y)] || 0,
+  tileMid = (i) => ({ x: TG.x + ((i % TG.w) + 0.5) * TILE, y: TG.y + (((i / TG.w) | 0) + 0.5) * TILE }),
+  tileBox = (i, w = 17) => ({ ...tileMid(i), a: 0, w, d: w, R: w * 1.42 });
+
+// is there painted water under this footprint?
+function wetUnder(b) {
+  for (let y = b.y - b.R; y < b.y + b.R + TILE; y += TILE)
+    for (let x = b.x - b.R; x < b.x + b.R + TILE; x += TILE) {
+      const i = tileIx(x, y);
+      if (i >= 0 && turf[i] === 3 && overlap(b, tileBox(i, 14))) return true;
+    }
+  return false;
+}
+
+// '' when this tile may be painted, otherwise the reason it may not. feet: the footprints water has to stay clear of
+function whyNotTile(i, t, feet) {
+  if (i < 0) return 'That is outside the valley';
+  const { x, y } = tileMid(i);
+  if (edgeD(x, y) > 0.955) return 'Too close to the forest edge';
+  if (fogged(x + 20, y)) return 'The mist is too thick here';
+  if (wildAt(x, y, 30)) return 'This land stays wild. Paint in one of the three biomes';
+  if (t === 3) {
+    const b = tileBox(i);
+    for (const f of feet) if (overlap(b, f.b)) return 'Water cannot go under ' + f.n;
+  }
+  return '';
+}
+
+const waterFeet = () => [
+  ...things()
+    .filter((o) => !WATEROK.includes(kindOf(o)))
+    .map((o) => ({ b: foot(o), n: theName(kindOf(o)) })),
+  ...NATURE.map((n) => ({ b: n, n: n.n })),
+];
 
 /* ===== Lantern Alchemy: the crafting table, elixirs, lantern oils, gifts and friendship ===== */
 // S.basket holds one of every plant you harvest. S.inv holds what you have made
@@ -847,6 +1466,8 @@ const freshCraft = () => ({
   chatP: FRIENDS.map(() => -1), // the moon phase of the last chat that counted
   giftP: FRIENDS.map(() => -1), // the moon phase of the last gift
   quest: FRIENDS.map(() => 0), // story steps finished, 3 is the end
+  met: Object.keys(SPOTS).map(() => 0), // 1 once Luna has spoken with Marsh, and with Silk
+  favP: Object.keys(SPOTS).map(() => -1), // the moon phase of the last favour from each of them
   qseen: FRIENDS.map(() => 0), // story steps they have told Luna about
 });
 
@@ -863,7 +1484,8 @@ function tidyCraft(v, g) {
   g.fr = g.fr.map((_, i) => n(Math.round((Number(v.fr?.[i]) || 0) * k5), HEART * 5));
   g.quest = g.quest.map((_, i) => n(v.quest?.[i], 3));
   g.qseen = g.qseen.map((_, i) => n(v.qseen?.[i], 3));
-  for (const k of ['chatP', 'giftP'])
+  g.met = g.met.map((_, i) => n(v.met?.[i], 1));
+  for (const k of ['chatP', 'giftP', 'favP'])
     g[k] = g[k].map((_, i) =>
       Number.isInteger(v[k]?.[i]) ? clamp(v[k][i], -1, Math.floor(g.moon / PHASE_T)) : -1,
     );
@@ -887,7 +1509,13 @@ function tidyCraft(v, g) {
 const copyLayout = () => LAYOUT.map((o) => ({ ...o }));
 
 // what the Wardrobe remembers. unlocked can hold the id of anything in SKINS, COTTAGE_THEMES or COMPANIONS
-const freshCosmetics = () => ({ skin: 'classic', theme: 'classic', pet: null, unlocked: ['classic'] });
+const freshCosmetics = () => ({
+  skin: 'classic',
+  theme: 'classic',
+  pet: null,
+  unlocked: ['classic'],
+  wear: {},
+});
 
 function tidyCosmetics(v) {
   const g = freshCosmetics(),
@@ -896,6 +1524,7 @@ function tidyCosmetics(v) {
   if (known(SKINS, v.skin)) g.skin = v.skin;
   if (known(COTTAGE_THEMES, v.theme)) g.theme = v.theme;
   if (known(COMPANIONS, v.pet)) g.pet = v.pet;
+  for (const k in WEAR) if (WEAR[k].o.some((o) => o.id === v.wear?.[k])) g.wear[k] = v.wear[k];
   if (Array.isArray(v.unlocked))
     g.unlocked = [
       ...new Set([
@@ -999,8 +1628,10 @@ function tidy(v) {
       q.h = w(o.h, q.n);
       return q;
     });
+  // Gardens from before the biomes were moved apart: each thing moves along with the land it stands on
+  const wide = v.world === 2 ? (x) => Number(x) : (x, y) => spread(Number(x), Number(y) || 0);
   if (v.v >= 2) {
-    g.x = n(v.x, WX - WRX, WX + WRX, 300);
+    g.x = n(wide(v.x, v.y), WX - WRX, WX + WRX, 300);
     g.y = n(v.y, WY - WRY, WY + WRY, 430);
   }
   const crop = (p, o) => {
@@ -1013,32 +1644,40 @@ function tidy(v) {
       return p;
     },
     pos = (o) => ({
-      x: Math.round(n(o.x, WX - WRX * 1.1, WX + WRX * 1.1, WX)),
+      x: Math.round(n(wide(o.x, o.y), WX - WRX * 1.1, WX + WRX * 1.1, WX)),
       y: Math.round(n(o.y, WY - WRY * 1.1, WY + WRY * 1.1, WY)),
       rot: rotOf(o),
     });
   if (v.v === 3) {
-    const wet = new Set();
+    const hue = (v) => w(v, SWATCHES.length - 1),
+      wet = new Set(),
+      dry = new Set();
     g.plots = A(v.plots)
-      .slice(0, MAXBEDS + POND.length)
+      .slice(0, MAXBEDS + POND.length + GLASS.length)
       .filter((p) => p && (!p.w || (POND[p.w - 1] && !wet.has(p.w) && wet.add(p.w))))
+      .filter((p) => !p.g || (GLASS[p.g - 1] && !dry.has(p.g) && dry.add(p.g)))
       .map((p) => {
         if (p.w) return crop(pondBed(p.w - 1), p);
+        if (p.g) return crop({ g: p.g, x: 0, y: 0, rot: 0, z: 0, c: 0, s: 0, t: 0 }, p);
         const q = { ...pos(p), z: 0, c: 0, s: 0, t: 0 };
         q.z = q.c = zoneAt(q.x, q.y);
+        if (p.st) q.st = 1;
+        else if (p.v) q.v = hue(p.v);
+        if (!q.v) delete q.v;
         return crop(q, p);
       });
     const one = new Set();
     g.objs = [];
-    for (const o of A(v.objs).slice(0, 460)) {
-      if (!o || !Object.hasOwn(KIND, o.k) || o.k === 'bed' || o.k === 'pond') continue;
+    for (const o of A(v.objs).slice(0, MAXOBJ)) {
+      if (!o || !Object.hasOwn(KIND, o.k) || isBed(o.k) || o.k === 'pond' || o.k === 'glassbed') continue;
       const d = DECOR.findIndex((q) => q[0] === o.k);
-      if (KIND[o.k].fix || d >= 0 || o.k === 'alchemy') {
+      if (KIND[o.k].fix || KIND[o.k].one || d >= 0 || o.k === 'alchemy') {
         if (d >= g.done || (d < 0 && one.has(o.k))) continue;
         one.add(o.k);
       }
       const q = { k: o.k, ...pos(o) };
       if (o.sc) q.sc = n(o.sc, 0.6, 1.6, 1);
+      if (o.v && TINTED.has(o.k) && hue(o.v)) q.v = hue(o.v);
       g.objs.push(q);
     }
     for (const o of LAYOUT) if (KIND[o.k].fix && !one.has(o.k)) g.objs.push({ ...o });
@@ -1046,12 +1685,14 @@ function tidy(v) {
       if (!KIND[k].fix) {
         const c = w(v.store?.[k], 999);
         if (c) g.store[k] = c;
+        // there is only one of each village house: standing, or put away
+        if (KIND[k].one && c) one.has(k) ? delete g.store[k] : (g.store[k] = 1);
       }
     DECOR.forEach(([k], i) => {
       if (i >= g.done) delete g.store[k];
       else if (!one.has(k) && !g.store[k]) g.store[k] = 1;
     });
-    delete g.store.pond;
+    for (const k of ['pond', 'glassbed', 'greenhouse']) delete g.store[k];
     g.found = LAND.map((l) => l.k).filter((k) => A(v.found).includes(k));
   } else {
     g.objs = copyLayout();
@@ -1067,12 +1708,14 @@ function tidy(v) {
   g.frags = A(v.frags)
     .slice(0, MAXFRAG)
     .filter((f) => f && Number.isFinite(f.x) && Number.isFinite(f.y))
-    .map((f) => ({ x: f.x, y: f.y }));
+    .map((f) => ({ x: wide(f.x, f.y), y: f.y }));
   for (const q in g.look) g.look[q] = w(v.look?.[q], LOOKN[q]);
   g.cosmetics = tidyCosmetics(v.cosmetics);
   tidyStory(v, g);
   tidyCraft(v, g);
   addPonds(g);
+  addGlass(g);
+  addSpots(g);
   for (const p of g.plots) if (!p.w && !p.s) p.z = p.c = openZone(p.x, p.y, g);
   return g;
 }
@@ -1094,10 +1737,42 @@ try {
 
 let savedT = 0;
 
+/* ============================================================================================================
+   TESTING SWITCH (the V key). Not part of the game: it will be taken out later.
+   While it is on everything is free, crops grow at once, and nothing in shops, Build Mode or the Wardrobe is locked.
+   Luna's own dust, coins, seeds and flowers are put aside, and come back when it is switched off.
+   To remove it: delete this block and the second one with setAdmin(), then follow the word "admin" through this file.
+   ============================================================================================================ */
+let admin = null; // what Luna really owns, while the switch is on
+
+const PURSE = { dust: 99999, coins: 99999, shards: 999, bloom: 99, seeds: 99, basket: 99, ess: 9 },
+  purse = () => Object.fromEntries(Object.keys(PURSE).map((k) => [k, structuredClone(S[k])])),
+  // runs f with what Luna really owns, so saves and codes never hold the free riches
+  asReal = (f) => {
+    if (!admin || admin.of !== S) return f();
+    const now = purse();
+    Object.assign(S, structuredClone(admin.own));
+    try {
+      return f();
+    } finally {
+      Object.assign(S, now);
+    }
+  };
+
+function adminTick() {
+  if (!admin) return;
+  if (admin.of !== S) admin = { of: S, own: purse() }; // another garden was loaded
+  for (const k in PURSE) S[k] = Array.isArray(S[k]) ? S[k].map(() => PURSE[k]) : PURSE[k];
+}
+/* ===== end of the testing switch ===== */
+
 function save(quiet) {
   if (!S.started) return;
   try {
-    localStorage.setItem('luna1', JSON.stringify(S));
+    localStorage.setItem(
+      'luna1',
+      asReal(() => JSON.stringify(S)),
+    );
     hasSave = true;
     if (!quiet) savedT = 1.6;
   } catch (e) {}
@@ -1119,7 +1794,7 @@ const sum = (t) => {
   },
   KN = Object.keys(KIND),
   STD = () => [...copyLayout(), ...DECOR.map(([k, , x, y, r]) => ({ k, x, y, rot: r * STEP22 }))],
-  oKey = (o) => [o.k, o.x, o.y, o.rot || 0, o.sc || 1].join();
+  oKey = (o) => [o.k, o.x, o.y, o.rot || 0, o.sc || 1, o.st || 0, o.v || 0].join();
 
 // only the differences from the standard layout go in the code, which keeps it short
 function diffFrom(std, list, pack) {
@@ -1140,11 +1815,19 @@ function diffFrom(std, list, pack) {
 
 function exportCode() {
   const r = Math.round,
-    o = diffFrom(STD(), S.objs, (o) => [KN.indexOf(o.k), o.x, o.y, o.rot || 0, r((o.sc || 1) * 100)]),
+    o = diffFrom(STD(), S.objs, (o) => [
+      KN.indexOf(o.k),
+      o.x,
+      o.y,
+      o.rot || 0,
+      r((o.sc || 1) * 100),
+      ...(o.v ? [o.v] : []),
+    ]),
     b = diffFrom(
       plotsFor(),
-      S.plots.filter((p) => !p.w),
-      (p) => [p.x, p.y, p.rot || 0],
+      S.plots.filter((p) => !p.w && !p.g),
+      (p) =>
+        p.v ? [p.x, p.y, p.rot || 0, 0, p.v] : p.st ? [p.x, p.y, p.rot || 0, 1] : [p.x, p.y, p.rot || 0],
     ),
     d = [
       3,
@@ -1196,7 +1879,17 @@ function exportCode() {
       [S.hv, S.quest, S.qseen, S.chatP, S.giftP],
       [S.cozyBest, S.cozyTold],
       1, // turns in this code are in degrees
-      [S.cosmetics.skin, S.cosmetics.theme, S.cosmetics.pet, S.cosmetics.unlocked],
+      [
+        S.cosmetics.skin,
+        S.cosmetics.theme,
+        S.cosmetics.pet,
+        S.cosmetics.unlocked,
+        Object.keys(WEAR).map((k) => S.cosmetics.wear[k] || 0),
+      ],
+      [S.glassSeen, S.plots.flatMap((p) => (p.g && p.s ? [[p.g, p.c, r(p.t)]] : []))],
+      2, // the wide valley
+      S.tiles,
+      [S.met, S.favP],
     ];
   const t = btoa(JSON.stringify(d)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
   return 'LUNA-' + sum(t) + '-' + t;
@@ -1213,16 +1906,32 @@ function readCode(text) {
       const s = new Set(g);
       return l.filter((_, i) => !s.has(i));
     };
-    const deg = (r) => (d[32] ? r : r * STEP22); // older codes count steps
+    const deg = (r) => (d[32] ? r : r * STEP22), // older codes count steps
+      // a code only lists what differs from the starting garden, so older ones need the starting garden of their time
+      old = d[35] !== 2,
+      std = old
+        ? OLDSTD.map(([k, x, y, rot, c]) => ({ k: KN[k], x, y, rot, ...(c !== 100 && { sc: c / 100 }) }))
+        : STD(),
+      beds = plotsFor().map((p) => (old ? { ...p, x: p.x - p.z * GAP } : p));
     const plots =
       d[0] === 3
-        ? [...minus(plotsFor(), d[18]), ...d[19].map(([x, y, r]) => ({ x, y, rot: deg(r) }))]
-        : plotsFor();
+        ? [
+            ...minus(beds, d[18]),
+            ...d[19].map(([x, y, r, st, v]) => ({
+              x,
+              y,
+              rot: deg(r),
+              ...(st && { st: 1 }),
+              ...(v && { v }),
+            })),
+          ]
+        : beds;
     for (const [i, c, t] of d[15]) if (plots[i]) Object.assign(plots[i], { s: 1, c, t });
     const y = d[27],
       z = d[28],
       part = (i) => Object.fromEntries(RECIPES.map((q, k) => [q.k, z[1][k]?.[i]]));
     if (y) for (const [w, c, t] of y[14]) plots.push({ w, c, t, s: 1 });
+    if (d[34]) for (const [g, c, t] of d[34][1]) plots.push({ g, c, t, s: 1 });
     return tidy({
       ...(y && {
         act: y[0],
@@ -1239,11 +1948,15 @@ function readCode(text) {
         beacon: y[12],
         sc: { plant: y[13][0], build: y[13][1], pond: y[13][2] },
       }),
+      ...(d[34] && { glassSeen: d[34][0] }),
       ...(z && { basket: z[0], inv: part(0), oil: part(1), fx: part(2), fr: z[2] }),
       ...(d[31] && { cozyBest: d[31][0], cozyTold: d[31][1] }),
       ...(d[30] && { hv: d[30][0], quest: d[30][1], qseen: d[30][2], chatP: d[30][3], giftP: d[30][4] }),
       ...(d[29] && { chest: { dust: d[29][0], coins: d[29][1], n: d[29][2] } }),
       v: d[0],
+      world: d[35],
+      tiles: d[36],
+      ...(d[37] && { met: d[37][0], favP: d[37][1] }),
       started: true,
       dust: d[1],
       coins: d[2],
@@ -1263,10 +1976,15 @@ function readCode(text) {
       objs:
         d[0] === 3
           ? [
-              ...minus(STD(), d[16]),
-              ...d[17].map(([k, x, y, r, c]) =>
-                c === 100 ? { k: KN[k], x, y, rot: deg(r) } : { k: KN[k], x, y, rot: deg(r), sc: c / 100 },
-              ),
+              ...minus(std, d[16]),
+              ...d[17].map(([k, x, y, r, c, v]) => ({
+                k: KN[k],
+                x,
+                y,
+                rot: deg(r),
+                ...(c !== 100 && { sc: c / 100 }),
+                ...(v && { v }),
+              })),
             ]
           : [],
       store: d[20],
@@ -1289,7 +2007,13 @@ function readCode(text) {
       sky: d[24] && { k: d[24][0], t: d[24][1], next: d[24][2], last: d[24][3] },
       frags: (d[25] || []).map(([x, y]) => ({ x, y })),
       look: d[26] && { roof: d[26][0], cloth: d[26][1], lamp: d[26][2] },
-      cosmetics: d[33] && { skin: d[33][0], theme: d[33][1], pet: d[33][2], unlocked: d[33][3] },
+      cosmetics: d[33] && {
+        skin: d[33][0],
+        theme: d[33][1],
+        pet: d[33][2],
+        unlocked: d[33][3],
+        wear: Object.fromEntries(Object.keys(WEAR).map((k, i) => [k, d[33][4]?.[i]])),
+      },
     });
   } catch (e) {
     return null;
@@ -1369,7 +2093,7 @@ function tend(p, quiet, helper) {
   // helper is true when a Pebble-Beetle does it: the dust goes to the Harvest Chest
   // plant or harvest one bed
   if (!p.s) {
-    const c = seedFor(p.z);
+    const c = seedOf(p);
     if (S.seeds[c] < 1) {
       if (!quiet) {
         say('No ' + CROPS[c].n + ' seeds. Hoots sells them.');
@@ -1512,9 +2236,22 @@ function ripen(p, mates) {
 }
 
 function plantAll() {
+  if (inGlass()) {
+    const beds = S.plots.filter((p) => p.g && !p.s),
+      left = S.sel >= 0 && S.seeds[S.sel] ? S.seeds[S.sel] : S.seeds.reduce((a, b) => a + b, 0);
+    if (!beds.length) say('Every bed in the greenhouse is planted.');
+    else if (!left) {
+      say('You have no seeds. Hoots sells them.');
+      sfx.no();
+    } else {
+      plantQ = beds.slice(0, left).map((p, i) => ({ p, t: i * 0.16 }));
+      say('Planting ' + plantQ.length + (plantQ.length > 1 ? ' seeds' : ' seed') + ' in the greenhouse.');
+    }
+    return;
+  }
   const z = openZone(S.x, S.y),
     e = S.plots
-      .filter((p) => (p.w ? z === 1 : p.z === z) && !p.s && !fogged(p.x, p.y))
+      .filter((p) => (p.w ? z === 1 : p.z === z) && !p.g && !p.s && !fogged(p.x, p.y))
       .sort((a, b) => Math.hypot(a.x - S.x, a.y - S.y) - Math.hypot(b.x - S.x, b.y - S.y));
   if (!e.length) {
     say('Every bed in the ' + ZONES[z].n + ' is planted.');
@@ -1543,9 +2280,11 @@ function newTask() {
 const canDo = (q) =>
   q.t === 'harvest' || q.t === 'visit'
     ? q.a > 2 || zoneOpen(q.a)
-    : q.t === 'sell' || q.t === 'buy'
-      ? !!S.stall
-      : q.t !== 'up' || !UPS[q.a].shards || S.act > 2;
+    : q.t === 'talk'
+      ? here(q.a)
+      : q.t === 'sell' || q.t === 'buy'
+        ? !!S.stall
+        : q.t !== 'up' || !UPS[q.a].shards || S.act > 2;
 
 function fillTasks() {
   if (!S.q.length && !S.done) {
@@ -1601,7 +2340,6 @@ function claim(i) {
 /* ===== Your layout: puts every saved object into the world, and works out what is in the way ===== */
 const nodes = new Map(),
   lamps = [],
-  kindOf = (o) => o.k || (o.w ? 'pond' : 'bed'),
   things = () => [...S.objs, ...S.plots];
 
 let solids = [],
@@ -1609,15 +2347,20 @@ let solids = [],
 
 // place one object's model where its saved position says
 function settleNode(o) {
+  for (const w of NEWER)
+    if (o.k && (HOUSES[w].k === o.k || (SPOTS[w].k === o.k && !homeOf(w)))) {
+      const c = at(o, ...spotInfo(w, o).stand);
+      crew[w].p = [c.x, 0, c.y];
+      crew[w].face = ang(o);
+      crew[w].on = true;
+    }
   const k = kindOf(o),
     y = ang(o);
   if (k === 'home') {
     Object.assign(HOME, { x: o.x, y: o.y, rot: o.rot || 0, door: at(o, 0, 99) });
     house.p = [o.x, 0, o.y];
     house.r[1] = y;
-    const c = at(o, 0, 33);
-    cat.p = [c.x, 146.5, c.y]; // his tummy rests on the roof ridge
-    cat.r[1] = y;
+    seatNimbus();
     return;
   }
   if (k === 'stall') {
@@ -1625,8 +2368,7 @@ function settleNode(o) {
     stall.p = [o.x, 0, o.y];
     stall.r[1] = y;
     stall.cache = null;
-    const c = at(o, 0, 12);
-    owl.p = [c.x, 45, c.y];
+    seatOwl();
     return;
   }
   if (k === 'board') {
@@ -1638,12 +2380,13 @@ function settleNode(o) {
   }
   let n = nodes.get(o);
   if (!n) {
-    lowPoly = /tree|willow|pine/.test(k);
+    lowPoly = /tree|willow|pine|evergreen|bush/.test(k);
     n = mk[k]();
     lowPoly = false;
+    if (o.v) tintModel(n, k, o.v);
     n.still = !idle[k];
     n.wide = 130;
-    if (k === 'bed' || k === 'pond') {
+    if (isBed(k) || k === 'pond' || k === 'glassbed') {
       n.crop = new Node();
       n.crop.wide = 110;
       n.key = '';
@@ -1657,7 +2400,14 @@ function settleNode(o) {
   const s = o.sc || 1;
   n.s = [s, s, s];
   n.cache = null;
-  if (n.crop) n.crop.p = [o.x, o.w ? 9 : 5, o.y];
+  if (n.crop) n.crop.p = [o.x, o.w ? 9 : 7, o.y];
+  if (isHouse(k)) n.wide = 170;
+  if (k === HOUSES.cat.k) seatNimbus();
+  if (k === 'greenhouse') {
+    n.wide = 190;
+    placeGlass(S, o);
+    for (const p of S.plots) if (p.g) settleNode(p);
+  }
 }
 
 function dropNode(o) {
@@ -1680,18 +2430,24 @@ function relight() {
     }
   }
   for (const l of LAND) lamps.push([l.x, l.h, l.y + l.hd * 0.8, 330, l.l, 0.85]);
+  lamps.push(...WILDLAMPS);
 }
 
 // after anything has moved: tuck grass away, and note what Luna has to walk around
 function refresh() {
   relight();
   const F = things().map((o) => foot(o));
-  for (const t of tufts)
-    t.n.on = !F.some((b) => {
-      if (Math.abs(b.x - t.x) > b.R || Math.abs(b.y - t.y) > b.R) return false;
-      const [u, v] = local(b, t.x, t.y);
-      return Math.abs(u) < b.w + 3 && Math.abs(v) < b.d + 3;
-    });
+  for (const t of tufts) {
+    // no grass on paths or in water, but reeds like to stand in it
+    const under = tileAt(t.x, t.y);
+    t.n.on =
+      (under < 2 || (under === 3 && t.k === 'reeds')) &&
+      !F.some((b) => {
+        if (Math.abs(b.x - t.x) > b.R || Math.abs(b.y - t.y) > b.R) return false;
+        const [u, v] = local(b, t.x, t.y);
+        return Math.abs(u) < b.w + 3 && Math.abs(v) < b.d + 3;
+      });
+  }
   solids = [];
   const box = (o, [cx, cz, w, d]) => {
     const c = at(o, cx, cz);
@@ -1708,16 +2464,28 @@ function refresh() {
     if (o.k === 'home' && S.up[1]) box(o, [148, 14, 46, 46]);
   }
   for (const n of NATURE)
-    solids.push({ x: n.x, y: n.y, a: n.a, w: n.w * 0.9, d: n.d * 0.88, R: n.R, water: n.k === 'pool' });
+    solids.push({
+      x: n.x,
+      y: n.y,
+      a: n.a,
+      w: n.w * 0.9,
+      d: n.d * 0.88,
+      R: n.R,
+      water: n.k === 'pool' || n.k === 'river',
+    });
   bridges = S.objs
     .filter((o) => o.k === 'bridge')
-    .map((o) => ({ x: o.x, y: o.y, a: ang(o), w: 74, d: 20, R: 77 }));
+    .map((o) => ({ x: o.x, y: o.y, a: ang(o), w: 74, d: 20, R: 77 }))
+    .concat(FIXED);
   nav = null;
   syncCritters();
   updateCozy();
 }
 
 function syncLayout() {
+  awake = true;
+  for (const w of NEWER) crew[w].on = false;
+  loadTiles(S.tiles);
   applyLook();
   for (const o of [...nodes.keys()]) dropNode(o);
   for (const o of things()) settleNode(o);
@@ -1743,6 +2511,7 @@ function whyNot(o) {
   ])
     if (edgeD(b.x + c * u * b.w + s * v * b.d, b.y - s * u * b.w + c * v * b.d) > 0.955)
       return 'Too close to the forest edge';
+  if (wildAt(b.x, b.y, 44)) return 'This land stays wild. Build in one of the three biomes';
   if (fogged(b.x + Math.abs(c) * b.w + Math.abs(s) * b.d, b.y)) return 'The mist is too thick here';
   const [u, v] = local(b, S.x, S.y);
   if (Math.hypot(Math.max(0, Math.abs(u) - b.w), Math.max(0, Math.abs(v) - b.d)) < 15)
@@ -1751,11 +2520,12 @@ function whyNot(o) {
     const [p, q] = local(b, f.x, f.y);
     if (Math.abs(p) < b.w + 12 && Math.abs(q) < b.d + 12) return 'A Star Fragment is here';
   }
-  const over = (a, c) => a === 'bridge' && c === 'lilypond';
+  if (!WATEROK.includes(kindOf(o)) && wetUnder(b)) return 'There is water here';
+  const over = (a, c) => (a === 'bridge' && c === 'lilypond') || (a === 'greenhouse' && c === 'glassbed');
   for (const n of NATURE)
     if (!(o.k === 'bridge' && n.k === 'pool') && overlap(b, n)) return 'Too close to ' + n.n;
   for (const q of things())
-    if (q !== o && !over(o.k, q.k) && !over(q.k, o.k) && overlap(b, foot(q)))
+    if (q !== o && !over(kindOf(o), kindOf(q)) && !over(kindOf(q), kindOf(o)) && overlap(b, foot(q)))
       return 'Too close to ' + theName(kindOf(q));
   return '';
 }
@@ -1773,7 +2543,7 @@ const bridgeAt = (x, y, pad = 0) =>
     }),
   bridgeY = (x, y) => {
     const b = bridgeAt(x, y);
-    return b ? 19.4 * Math.cos((local(b, x, y)[0] / 74) * 1.45) - 0.4 : 0;
+    return b ? (19.4 * Math.cos((local(b, x, y)[0] / b.w) * 1.45) - 0.4) * (b.h || 1) : 0;
   };
 
 function pushOut(p) {
@@ -1784,6 +2554,9 @@ function pushOut(p) {
     if (b.water) {
       const q = bridgeAt(p.x, p.y, 12);
       if (q) {
+        // the rails only matter over the water. On the bank Luna may step off to the side
+        const [e, f] = local(b, p.x, p.y);
+        if (Math.abs(e) > b.w + 2 || Math.abs(f) > b.d + PAD) continue;
         // stay between the rails
         const [u, v] = local(q, p.x, p.y),
           m = clamp(v, 3 - q.d, q.d - 3),
@@ -1904,12 +2677,13 @@ function freeNear(p) {
   return best;
 }
 
-function route(a, b) {
+// plain: keep to the middle of every step instead of cutting corners
+function route(a, b, plain) {
   if (!nav) buildNav();
   const e0 = freeNear(b);
   if (e0 < 0) return [b];
   if (nav[cellOf(b.x, b.y)]) b = midOf(e0);
-  if (openLine(a, b)) return [b];
+  if (!plain && openLine(a, b)) return [b];
   const s0 = freeNear(a);
   if (s0 < 0) return [b];
   const g = new Float32Array(nav.length).fill(1e9),
@@ -1975,6 +2749,7 @@ function route(a, b) {
   const P = [b];
   for (let i = from[e0]; i >= 0 && i !== s0; i = from[i]) P.push(midOf(i));
   P.reverse();
+  if (plain) return P;
   const out = [];
   let c = a,
     i = 0;
@@ -2060,6 +2835,7 @@ function landing() {
 
 function fragFits(x, y) {
   if (edgeD(x, y) > 0.9) return false;
+  if (tileAt(x, y) === 3) return false;
   const b = { x, y, a: 0, w: 20, d: 18, R: 27 };
   if (!nav) buildNav();
   return (
@@ -2237,7 +3013,7 @@ function drawSky(cm, dt, title) {
 const lookOf = (k) => {
   const o = LOOKS[k].o,
     i = S.look[k];
-  return o[i] && o[i].u[0]() ? o[i] : o[0];
+  return o[i] && (admin || o[i].u[0]()) ? o[i] : o[0];
 };
 
 // remember which parts of the models each colour belongs to
@@ -2252,15 +3028,7 @@ const partsOf = (root, hex) => {
   return out;
 };
 
-const RP = LOOKS.roof.o[0].c.map((h, i) => partsOf(i > 3 ? shed : house, h)),
-  LP = [...LOOKS.cloth.o[0].leaf, LOOKS.cloth.o[0].bag].map((h) => partsOf(luna, h)),
-  LG = partsOf(luna.lan, '#ffe6a0'),
-  LS = [];
-
-((w) => w(luna.lan))(function w(n) {
-  if (n.glow) LS.push(n);
-  n.k.forEach(w);
-});
+const RP = LOOKS.roof.o[0].c.map((h, i) => partsOf(i > 3 ? shed : house, h));
 
 // extra touches for each theme, hidden until chosen
 const trimG = [null, G(house), G(house), G(house)],
@@ -2323,47 +3091,37 @@ for (const s of [-1, 1])
 
 shine(trimG[3], '#b79cff', 210, 0.2, 0, 120, 30);
 
-// Pip's present: small glowing wings
-const lunaWings = G(luna.body, 0, 30, -17);
-
-for (const w of [-1, 1]) {
-  P(lunaWings, Ball, '#fff0b8', w * 13, 7, 0, 12, 8, 1.6, { e: 0.55, o: 0.6, rot: [0, w * 0.35, w * 0.5] });
-  P(lunaWings, Ball, '#d9ffe6', w * 10, -5, 0, 8, 5.6, 1.4, {
-    e: 0.55,
-    o: 0.6,
-    rot: [0, w * 0.35, -w * 0.4],
-  });
-}
-shine(lunaWings, '#ffe59a', 70, 0.4, 0, 2, -6);
-lunaWings.on = false;
-
-const cape = G(luna.body);
-
-const capeA = P(cape, Cone, '#c4603f', 0, 31.5, -0.5, 24, 14.5, 21, { r: 4 }),
-  capeB = P(cape, RingF, '#f3c06a', 0, 39, 0, 11, 9, 10, { o: 0.6 }),
-  capeC = P(cape, Star, '#f3c06a', 0, 34, 15.6, 4, 4, 1.6, { r: 1, e: 0.4, o: 0.6 }),
-  hem = [];
-
-for (let i = 0; i < 14; i++) {
-  const a = ((i + 0.5) * TAU) / 14;
-  hem.push(
-    P(cape, Ball, '#f3c06a', Math.sin(a) * 22.8, 19.6, Math.cos(a) * 19.8 - 0.5, 1.8, 1.8, 1.8, { o: 0.3 }),
-  );
-}
-
 let lampC = LOOKS.lamp.o[0].l;
 
 // --- the Wardrobe: something can be worn once locked is false, or its id is in S.cosmetics.unlocked ---
-const canWear = (o) => !o.locked || S.cosmetics.unlocked.includes(o.id),
+const canWear = (o) =>
+    o.locked === false || (!o.locked && !o.cost) || !!admin || S.cosmetics.unlocked.includes(o.id),
   worn = (list, id) => list.find((o) => o.id === id && canWear(o)) || list[0];
+
+// the choice made for one part of Luna, if there is one
+const wearing = (k) => WEAR[k].o.find((o) => o.id === S.cosmetics.wear[k] && canWear(o));
+
+// everything Luna has on. over: something she is only trying on, [part, option]
+function outfit(over = []) {
+  const sk = worn(SKINS, S.cosmetics.skin).colors,
+    c = sk.leaf ? sk : lookOf('cloth'),
+    w = (k) => (over[0] === k ? over[1] : wearing(k)),
+    hat = w('hat')?.k;
+  return {
+    leaf: c.leaf,
+    bag: w('bag')?.c || c.bag,
+    cape: w('cloak') ? w('cloak').c : c.cape,
+    wings: c.wings,
+    hat: hat === 'sprout' ? null : hat,
+    lamp: w('glow')?.l || sk.lamp || lookOf('lamp'),
+  };
+}
 
 function applyLook() {
   // a Wardrobe choice goes over the styles earned from Nimbus. Classic lets those show
-  const sk = worn(SKINS, S.cosmetics.skin).colors,
-    th = worn(COTTAGE_THEMES, S.cosmetics.theme).colors,
+  const th = worn(COTTAGE_THEMES, S.cosmetics.theme).colors,
     r = th.roof ? { c: th.roof, e: th.glow } : lookOf('roof'),
-    c = sk.leaf ? sk : lookOf('cloth'),
-    l = sk.lamp || lookOf('lamp'),
+    me = outfit(),
     extra = th.roof ? th.extra : LOOKS.roof.o.indexOf(r);
   RP.forEach((g, i) =>
     g.forEach((q) => {
@@ -2374,16 +3132,8 @@ function applyLook() {
   trimG.forEach((n, i) => {
     if (n) n.on = i === extra;
   });
-  [...c.leaf, c.bag].forEach((h, i) => LP[i].forEach((q) => (q.c = C(h))));
-  lunaWings.on = !!c.wings;
-  cape.on = !!c.cape;
-  if (c.cape) {
-    capeA.g.c = C(c.cape[0]);
-    for (const n of [capeB, capeC, ...hem]) n.g.c = C(c.cape[1]);
-  }
-  LG.forEach((q) => (q.c = C(l.c)));
-  LS.forEach((n) => (n.glow[1] = C(l.g)));
-  lampC = l.l;
+  dressLuna(luna, me);
+  lampC = me.lamp.l;
   syncBuddy();
 }
 
@@ -2465,7 +3215,7 @@ function stylePage(b, again) {
     b.append(el('h3', 'lkh', L.n));
     const row = el('div', 'lk');
     L.o.forEach((o, i) => {
-      const ok = !!o.u[0](),
+      const ok = !!admin || !!o.u[0](),
         on = lookOf(k) === o,
         q = el('button', 'sw' + (on ? ' on' : '') + (ok ? '' : ' shut'));
       q.type = 'button';
@@ -2489,6 +3239,8 @@ function stylePage(b, again) {
         if (k === 'roof') S.cosmetics.theme = 'classic';
         else if (worn(SKINS, S.cosmetics.skin).colors[k === 'lamp' ? 'lamp' : 'leaf'])
           S.cosmetics.skin = 'classic';
+        if (k === 'cloth') (delete S.cosmetics.wear.cloak, delete S.cosmetics.wear.bag);
+        if (k === 'lamp') delete S.cosmetics.wear.glow;
         applyLook();
         sfx.chime();
         if (k === 'roof') sparkle(HOME.x, 120, HOME.y + 50, o.s[0], 40, 1.4);
@@ -2695,6 +3447,67 @@ function portrait(cv2, who, mood, talk) {
       }
     }
     x.restore();
+  } else if (who === 'marsh') {
+    E(50, 108, 31, 30, '#8cbf96');
+    E(50, 112, 21, 24, '#eaf3d3', 0);
+    for (const s of [-1, 1]) E(50 + s * 20, 33, 13.5, 13.5, '#8cbf96');
+    E(50, 56, 37, 26, '#8cbf96');
+    for (const s of [-1, 1]) E(50 + s * 20, 35.5, 11.4, 9.6, '#8cbf96', 0); // hides the seam under each eye
+    E(50, 65, 27, 13.5, '#eaf3d3', 0);
+    shade(54, 73, 28, 8);
+    // the lily on his head
+    E(50, 27, 16, 5.4, '#5f9f78', 2.8, -0.06);
+    for (const [a, b] of [
+      [-6, 0],
+      [6, 0],
+      [-3, -4.4],
+      [3, -4.4],
+    ])
+      E(50 + a, 21 + b, 4.4, 5, '#ffc3dd', 2, a * 0.07);
+    E(50, 20.5, 2.9, 2.9, '#ffe59a', 1.6);
+    eye(30, 34, 7.2, -1);
+    eye(70, 34, 7.2, 1);
+    L([34, 60, 50, 71 + mv * 4, 66, 60], 2.8, LINE, mv > 0.25 ? '#a0504e' : undefined);
+    for (const s of [-1, 1]) E(50 + s * 3.4, 53, 1.1, 1, '#6b9a78', 0);
+    cheek(23, 59);
+    cheek(77, 59);
+    // his leaf scarf
+    L([25, 83, 50, 94, 75, 83], 9);
+    L([25, 83, 50, 94, 75, 83], 5.6, '#4f8f86');
+    E(44, 95, 5, 8.6, '#5fa593', 2.4, 0.45);
+    E(57, 95, 4.6, 8, '#4f8f86', 2.4, -0.45);
+  } else if (who === 'silk') {
+    const f = Math.sin(t * 2.4) * 0.05;
+    for (const s of [-1, 1]) {
+      E(50 + s * 36, 60, 18, 25, '#c3a4dd', 2.8, s * (0.42 + f));
+      E(50 + s * 39, 55, 6.6, 7, '#fbe0a8', 0);
+      E(50 + s * 39, 55, 2.8, 3, '#8a62a6', 0);
+    }
+    E(50, 110, 26, 28, '#9b7bb8');
+    for (const s of [-1, 1]) {
+      const X = 50 + s * 26,
+        Y = 10 + Math.sin(t * 2.6 + s) * 1.2;
+      L([50 + s * 10, 34, 50 + s * 13, 18, X, Y], 3);
+      for (let i = 1; i < 5; i++) {
+        const u = i / 5,
+          a = (1 - u) * (1 - u) * 10 + 2 * u * (1 - u) * 13 + u * u * 26,
+          b = (1 - u) * (1 - u) * 34 + 2 * u * (1 - u) * 18 + u * u * Y;
+        E(50 + s * a, b, 5.4 - i * 0.6, 1.7, '#c9a6dd', 1.2, s * (0.9 - u * 0.5));
+      }
+      E(X, Y, 3.6, 3.6, '#ffd98a', 2);
+    }
+    for (let i = -3; i < 4; i++)
+      E(50 + i * 8, 84 - Math.abs(i) * 1.8, 7, 6.4, i % 2 ? '#fff7ec' : '#fdf0e2', 2.2);
+    E(50, 54, 29, 26.5, '#fdf0e2');
+    shade(55, 70, 23, 8);
+    E(50, 36, 12, 6, '#fff9ef', 0);
+    eye(38, 55, 7.4, -1);
+    eye(62, 55, 7.4, 1);
+    L([44.5, 65.5, 50, 70 + mv * 4, 55.5, 65.5], 2.6, LINE, mv > 0.25 ? '#a0504e' : undefined);
+    cheek(27, 65);
+    cheek(73, 65);
+    L([30, 90, 50, 98, 70, 90], 6.4);
+    L([30, 90, 50, 98, 70, 90], 3.6, '#f0c983');
   } else {
     const q = x.createRadialGradient(50, 82, 4, 50, 82, 46);
     q.addColorStop(0, '#ffe48acc');
@@ -2739,7 +3552,13 @@ function hello(who) {
   {
     // a new part of their own story comes first
     const i = FRIENDS.indexOf(who),
-      st = questStep(i);
+      st = questStep(i),
+      nw = NEWER.indexOf(who);
+    if (nw >= 0 && !S.met[nw]) {
+      S.met[nw] = 1;
+      save(true);
+      return SPOTS[who].intro;
+    }
     if (st && S.qseen[i] <= S.quest[i]) {
       S.qseen[i] = S.quest[i] + 1;
       return [who === 'cat' ? 'proud' : 'wow', st.ask];
@@ -2780,6 +3599,18 @@ function hello(who) {
                 ? ' and ' + UPS[S.up.indexOf(0)].shards + ' Moonshards from the Cavern.'
                 : '.'),
         ];
+  if (who === 'marsh')
+    return skyIs(2)
+      ? ['wow', 'A Dew Night! No can needed. Sit with me and watch everything grow.']
+      : S.favP[0] !== phaseNo() && S.plots.some((p) => p.s && !ripe(p))
+        ? ['wink', 'Your beds look thirsty. I could call a little rain, if you like.']
+        : ['happy', 'The water is still tonight. That means it is listening.'];
+  if (who === 'silk')
+    return S.lan < 55 && S.favP[1] !== phaseNo()
+      ? ['wow', 'Oh, your poor lantern! Hold still. I can mend that light.']
+      : SHARDS.some((_, i) => shardUp(i))
+        ? ['wink', 'The crystals are chiming. There are Moonshards waiting, if you listen for them.']
+        : ['happy', 'I am trying a new pattern. It is called Luna Walking Home.'];
   // Pip gathers every hint that is true right now and gives the next one each time you visit
   const tips = [],
     up = S.up.indexOf(0),
@@ -2820,7 +3651,7 @@ function hello(who) {
   else if (!S.hyb.some((n) => n) && S.done > 1)
     tips.push([
       'wink',
-      'Psst. Put a soil bed on each side of the line between the meadow and the marsh, close together, and plant both.',
+      'Psst. Each marsh pond has two beds, side by side. Plant both, and watch what happens.',
     ]);
   if (tableAt() && RECIPES.some(canCraft) && !RECIPES.some((r) => S.inv[r.k]))
     tips.push(['wink', 'You have enough in your basket to craft something at the alchemy table.']);
@@ -3132,6 +3963,8 @@ function panel(kind) {
           ),
         );
     }
+    if (kind === 'marsh') marshPage(b, bar, again);
+    if (kind === 'silk') silkPage(b, bar, again);
     if (kind === 'cat') catTabs(b, again);
     if (kind === 'cat' && catTab === 1) stylePage(b, again);
     else if (kind === 'cat') {
@@ -3189,7 +4022,142 @@ function panel(kind) {
   if (f && !f.disabled) f.focus({ preventScroll: true });
 }
 
+// says something new without starting the visit over
+function reply(kind, mood, line) {
+  panel(kind);
+  Object.assign(talkS, { mood, line, n: 0 });
+  talkS.p.textContent = '';
+}
+
+let rainy = false; // the extra growth came from Marsh, not from an elixir
+
+// Marsh: rain once every moon phase, Glowcap seeds for dust, and what he knows about hybrids
+function marshPage(b, bar, again) {
+  const used = S.favP[0] === phaseNo(),
+    rain = pill(
+      used ? 'Next moon phase' : 'Ask for rain',
+      () => {
+        S.favP[0] = phaseNo();
+        rainy = S.fx.dewdrop <= 0;
+        S.fx.dewdrop = Math.max(S.fx.dewdrop, 40);
+        for (const p of S.plots) if (p.s && !fogged(p.x, p.y)) sparkle(p.x, 40, p.y, '#a9f5ff', 8, 0.7);
+        sfx.chime();
+        save();
+        reply(
+          'marsh',
+          'happy',
+          'There. Soft rain, all over the garden. Everything will grow twice as fast for a little while.',
+        );
+      },
+      'small gold',
+    ),
+    seeds = pill(
+      '3 for 9 dust',
+      () => {
+        S.dust -= 9;
+        S.seeds[1] += 3;
+        sfx.chime();
+        save();
+        again();
+      },
+      'small',
+    ),
+    i = S.hyb.findIndex((n) => !n),
+    c = CROPS[FIRST_HYB + i];
+  rain.disabled = used;
+  seeds.disabled = S.dust < 9;
+  b.append(
+    el('p', 'sub', 'You have ' + S.dust + ' Glow Dust.'),
+    row(
+      'dewdrop',
+      'Pond rain',
+      'Every crop grows twice as fast for 40 seconds. Once each moon phase, for free',
+      rain,
+    ),
+    row('crop1', 'Glowcap seeds', 'Fresh from the pond. You have ' + S.seeds[1], seeds),
+    i < 0
+      ? row(
+          'crop' + (FIRST_HYB + 3),
+          'Hybrid wisdom',
+          'You have found all four. Marsh would like to know how you did it.',
+        )
+      : row(
+          'crop' + c.mix[0],
+          'Hybrid wisdom',
+          'Try a ' +
+            CROPS[c.mix[0]].n +
+            ' right beside a ' +
+            CROPS[c.mix[1]].n +
+            '. ' +
+            (glassAt()
+              ? 'The greenhouse suits any pair.'
+              : c.mix[0] < 2 && c.mix[1] < 2
+                ? 'My pond beds are made for it.'
+                : 'Watch them as they ripen.'),
+        ),
+  );
+}
+
+// Silk: mends your light once every moon phase, and knows about Moonshards and the alchemy table
+function silkPage(b, bar, again) {
+  const used = S.favP[1] === phaseNo(),
+    mend = pill(
+      used ? 'Next moon phase' : 'Mend my lantern',
+      () => {
+        S.favP[1] = phaseNo();
+        S.lan = 100;
+        S.fx.glimmer = Math.max(S.fx.glimmer, 60);
+        sparkle(S.x, 40, S.y, '#ffd98a', 60, 1.5);
+        sfx.jingle();
+        save();
+        reply(
+          'silk',
+          'proud',
+          'One stitch here, one there. It will burn bright for a good while, wherever you roam.',
+        );
+      },
+      'small gold',
+    ),
+    up = SHARDS.filter((_, i) => shardUp(i)).length,
+    wait = Math.ceil(Math.min(...S.sh.filter((n) => n > 0))),
+    make = RECIPES.find((q) => canCraft(q) && (!q.max || S.oil[q.k] < q.max)),
+    near = RECIPES.find((q) => q.max && S.oil[q.k] < q.max);
+  mend.disabled = used;
+  b.append(
+    row(
+      'glimmer',
+      'Mended light',
+      'Fills your lantern and keeps it full for 60 seconds. Once each moon phase, for free',
+      mend,
+    ),
+    row(
+      'moonshard',
+      'Crystal notes',
+      up
+        ? up +
+            (up > 1 ? ' Moonshards are' : ' Moonshard is') +
+            ' ready beside the crystals. You have ' +
+            S.shards +
+            '.'
+        : S.act > 2
+          ? 'All gathered. The next Moonshard grows back in about ' +
+            (wait < 90 ? wait + ' seconds.' : Math.round(wait / 60) + ' minutes.')
+          : 'The crystals are still sleeping. They will wake as the story goes on.',
+    ),
+    make
+      ? row(make.home || make.k, 'Alchemy hint', 'You have everything for ' + make.n + '. ' + make.d)
+      : row(
+          (near || RECIPES[0]).k,
+          'Alchemy hint',
+          near
+            ? near.n + ' is worth saving up for. ' + near.d
+            : 'You have brewed every oil there is. Your lantern is the envy of the cavern.',
+        ),
+  );
+}
+
 function close() {
+  catTab = 0; // Nimbus always opens on Upgrades
   open = false;
   talkS = null;
   $('wrap').hidden = true;
@@ -3241,15 +4209,24 @@ function storySpot() {
   const s = storyNow();
   if (!s || !s.at) return null;
   if (s.at === 'owl') return ['Hoots’ stall', OWL.x, OWL.y];
-  if (s.at === 'cat') return ['Nimbus', HOME.x, HOME.y];
+  // short of Moonshards for the Observatory or the Beacon's frame? Then those come first
+  const want =
+    s.at === 'cat' && S.act === 3 ? UPS[2].shards : s.at === 'beacon' && !S.beacon[0] ? BEACON[0].shards : 0;
+  if (s.at === 'cat' && S.shards >= want) return ['Nimbus', HOME.x, HOME.y];
   if (s.at === 'gate1') return ['Waylight', WAY[1].x, WAY[1].y];
   if (s.at === 'gate2') return ['Waylight', WAY[2].x, WAY[2].y];
-  if (s.at === 'pondsite') return ['Pond', 1015, 350];
-  if (s.at === 'beacon') return ['Great Lantern', beaconAt().x, beaconAt().y];
+  if (s.at === 'pondsite') return ['Pond', PONDX, 350];
+  if (s.at === 'beacon' && S.shards >= want) return ['Great Lantern', beaconAt().x, beaconAt().y];
   const near = SHARDS.filter((_, i) => shardUp(i)).sort(
     (a, b) => Math.hypot(a.x - S.x, a.y - S.y) - Math.hypot(b.x - S.x, b.y - S.y),
   )[0];
-  return near ? ['Moonshard', near.x, near.y] : null;
+  if (near) return ['Moonshard', near.x, near.y];
+  // all gathered for now, and growing back
+  return s.at === 'cat'
+    ? ['Nimbus', HOME.x, HOME.y]
+    : s.at === 'beacon'
+      ? ['Great Lantern', beaconAt().x, beaconAt().y]
+      : null;
 }
 
 // places Luna can use that belong to the story: [kind, door, number]
@@ -3264,7 +4241,7 @@ function storySites() {
   });
   if (!zoneOpen(1)) l.push(['gate', WAY[1].d, 1]);
   else if (!zoneOpen(2)) l.push(['gate', WAY[2].d, 2]);
-  if (!S.pond && zoneOpen(1) && S.act > 1) l.push(['pondsite', { x: 1015, y: 408 }]);
+  if (!S.pond && zoneOpen(1) && S.act > 1) l.push(['pondsite', { x: PONDX, y: 408 }]);
   return l;
 }
 
@@ -3350,11 +4327,20 @@ function clearOfMist() {
 
 function openGate(z) {
   const c = GATES[z];
-  if (zoneOpen(z) || S.act <= z || S.dust < c.dust || S.seeds[c.seeds[0]] < c.seeds[1]) return;
+  if (zoneOpen(z) || (S.act <= z && !admin) || S.dust < c.dust || S.seeds[c.seeds[0]] < c.seeds[1]) return;
   S.dust -= c.dust;
   S.seeds[c.seeds[0]] -= c.seeds[1];
   S.unlockedZones[ZKEY[z]] = true;
   S.seeds[z] += 3;
+  if (z === 2) {
+    addGlass(S);
+    const o = glassAt();
+    for (const q of [...nodes.keys()]) if (q.k && !S.objs.includes(q)) dropNode(q);
+    settleNode(o);
+    sparkle(o.x, 60, o.y, '#cfe6ff', 60, 2);
+  }
+  addSpots(S);
+  for (const w of NEWER) if (spotOf(w)) settleNode(spotOf(w));
   for (const p of S.plots) if (!p.w && !p.s) p.z = p.c = openZone(p.x, p.y);
   close();
   syncStory();
@@ -3477,7 +4463,7 @@ const storyPages = {
   },
   gate(b) {
     const c = GATES[gateZ],
-      ready = S.act > gateZ,
+      ready = S.act > gateZ || !!admin,
       [k, n] = c.seeds,
       bar = el('div', 'bar2');
     b.append(el('h2', 'jh', c.n));
@@ -3490,6 +4476,8 @@ const storyPages = {
       const p = pill('Clear the mist', () => openGate(gateZ), 'small gold');
       p.disabled = S.dust < c.dust || S.seeds[k] < n;
       bar.append(p);
+      if (gateZ === 2)
+        b.append(el('p', 'sub', 'Your reward: the Moonlight Greenhouse, where any seed can grow.'));
     } else
       b.append(
         el(
@@ -4129,9 +5117,9 @@ function reachRing(o, strong) {
 // '' when something can be built now, otherwise what it still needs
 function lockText(k) {
   const b = BUILD[k];
-  if (!b) return '';
-  if (b.tab === 1 && !zoneOpen(1)) return 'Clear the mist to the Marsh to unlock';
-  if (b.tab === 2 && !zoneOpen(2)) return 'Clear the mist to the Cavern to unlock';
+  if (!b || admin) return '';
+  if ((b.tab === 1 || b.zone === 1) && !zoneOpen(1)) return 'Clear the mist to the Marsh to unlock';
+  if ((b.tab === 2 || b.zone === 2) && !zoneOpen(2)) return 'Clear the mist to the Cavern to unlock';
   if (bpLocked(k)) return 'Finish ' + QUESTS[KIND[k].bp].n + ' to unlock';
   const { act = 0, hearts: h, task = 0 } = b.need || {},
     want = [];
@@ -4155,12 +5143,14 @@ function cozyScore() {
     place = 0,
     light = 0,
     home = 0;
+  // free plants all count as one kind, so planting a forest is for looks, not for points
+  const kin = (o) => (BUILD[o.k].green ? 'green' : o.k);
   // the best-placed copies count first, so an old fence far away never costs you anything
   const rated = L.map((o) => {
     const near = new Set();
     for (const q of L)
-      if (q !== o && q.k !== o.k && Math.abs(q.x - o.x) < 135 && Math.hypot(q.x - o.x, q.y - o.y) < 135)
-        near.add(q.k);
+      if (q !== o && kin(q) !== kin(o) && Math.abs(q.x - o.x) < 135 && Math.hypot(q.x - o.x, q.y - o.y) < 135)
+        near.add(kin(q));
     return {
       o,
       p: Math.min(4, near.size),
@@ -4168,7 +5158,7 @@ function cozyScore() {
     };
   }).sort((a, b) => b.p + b.l - a.p - a.l);
   for (const { o, p, l } of rated) {
-    const n = (seen[o.k] = (seen[o.k] || 0) + 1),
+    const n = (seen[kin(o)] = (seen[kin(o)] || 0) + 1),
       w = 1 / (1 + 0.45 * (n - 1));
     if (CRITTERS[o.k]) home += BUILD[o.k].cz * w;
     else own += BUILD[o.k].cz * w;
@@ -4333,7 +5323,8 @@ function craftTick(dt) {
   for (const k in S.fx)
     if (S.fx[k] > 0 && (S.fx[k] -= dt) <= 0) {
       S.fx[k] = 0;
-      say('The ' + recipeOf(k).n + ' has worn off.');
+      say(k === 'dewdrop' && rainy ? 'Marsh’s rain has passed.' : 'The ' + recipeOf(k).n + ' has worn off.');
+      if (k === 'dewdrop') rainy = false;
     }
   if (S.fx.dewdrop > 0 && Math.random() < dt * 5) {
     const p = pick(S.plots);
@@ -4439,7 +5430,7 @@ function craftPage(b) {
     w.querySelector('.txt').append(g);
     page.append(w);
   });
-  if (craftTab === 2) page.append(el('p', 'sub', 'Give gifts when you talk to Hoots, Nimbus or Pip.'));
+  if (craftTab === 2) page.append(el('p', 'sub', 'Give gifts to any of your friends when you talk to them.'));
   if (craftTab === 3)
     page.append(
       el(
@@ -4459,23 +5450,67 @@ function craftPage(b) {
 /* ===== Friendship: hearts, gifts, and a three-step story for each friend ===== */
 // A new moon phase counts as a new day: one chat and one gift for each friend count towards their hearts
 const phaseNo = () => Math.floor(S.moon / PHASE_T),
-  taskFriend = (q) => (q.t === 'talk' ? q.a : FRIENDS.indexOf(TASK_FRIEND[q.t])),
+  // Glowcaps are for Marsh and Starcrystals for Silk, once you have met them
+  taskFriend = (q) =>
+    q.t === 'talk'
+      ? q.a
+      : q.t === 'harvest' && (q.a === 1 || q.a === 2) && S.met[q.a - 1] && here(q.a + 2)
+        ? q.a + 2
+        : FRIENDS.indexOf(TASK_FRIEND[q.t]),
   friendAt = (i) =>
-    ({
-      owl: () => ({ x: OWL.x, y: OWL.y, h: 130 }),
-      cat: () => ({ x: cat.p[0], y: cat.p[2], h: 200 }),
-      fly: () => ({ x: fly.x, y: fly.y + 20, h: 96 }),
-    })[FRIENDS[i]]();
+    SPOTS[FRIENDS[i]]
+      ? { x: crew[FRIENDS[i]].p[0], y: crew[FRIENDS[i]].p[2], h: 84 }
+      : {
+          owl: () => ({ x: perch.x, y: perch.y, h: owl.p[1] + 85 }),
+          cat: () => ({ x: cat.p[0], y: cat.p[2], h: cat.p[1] + 54 }),
+          fly: () => ({ x: fly.x, y: fly.y + 20, h: 96 }),
+        }[FRIENDS[i]]();
 
 // the step of their story that is waiting now, or null if you are not close enough friends yet
 function questStep(i) {
   const s = QUESTS[FRIENDS[i]]?.steps[S.quest[i]];
-  return s && hearts(i) >= s.h && (FRIENDS[i] !== 'owl' || S.stall) ? s : null;
+  return s && here(i) && hearts(i) >= s.h && (FRIENDS[i] !== 'owl' || S.stall) ? s : null;
 }
+
+// a lost thing rolls clear when something has been built on top of its place
+const clearOf = new Map(),
+  rollClear = (x, y) => {
+    const key = x + ',' + y,
+      was = clearOf.get(key);
+    if (was && T - was.t < 1 && T >= was.t) return was;
+    const on = (o, x, y, pad) => {
+        const b = foot(o),
+          [u, v] = local(b, x, y);
+        return Math.abs(u) < b.w + pad && Math.abs(v) < b.d + pad;
+      },
+      all = things();
+    let p = { x, y };
+    if (all.some((o) => on(o, x, y, 4)))
+      find: for (let r = 30; r < 400; r += 24)
+        for (let k = 0; k < 12; k++) {
+          const X = x + Math.sin((k * TAU) / 12) * r,
+            Y = y + Math.cos((k * TAU) / 12) * r;
+          if (edgeD(X, Y) > 0.93 || fogged(X + 20, Y) || wetUnder({ x: X, y: Y, a: 0, w: 14, d: 12, R: 19 }))
+            continue;
+          if (
+            all.some((o) => on(o, X, Y, 26)) ||
+            NATURE.some((n) => overlap(n, { x: X, y: Y, a: 0, w: 16, d: 14, R: 22 }))
+          )
+            continue;
+          p = { x: X, y: Y };
+          break find;
+        }
+    p.t = T;
+    clearOf.set(key, p);
+    return p;
+  };
 
 const questSpot = (i) => {
     const s = i >= 0 && questStep(i);
-    return s && s.find ? { m: s.find[0], x: s.find[1], y: s.find[2], s: s.find[3] } : null;
+    if (!s || !s.find) return null;
+    const [m, x, y, k] = s.find,
+      q = rollClear(x, y);
+    return { m, x: q.x, y: q.y, s: k };
   },
   canBring = ({ crops = [], dust = 0, shards = 0 }) =>
     crops.every(([c, n]) => S.basket[c] >= n) && S.dust >= dust && S.shards >= shards,
@@ -4484,7 +5519,7 @@ const questSpot = (i) => {
     return !!s && (S.qseen[i] <= S.quest[i] || (s.bring && canBring(s.bring)) || (!!s.moon && phase() === 3));
   },
   bang = (i) => (questReady(i) ? '  !' : ''),
-  bpLocked = (k) => !!KIND[k].bp && S.quest[FRIENDS.indexOf(KIND[k].bp)] < 3;
+  bpLocked = (k) => !admin && !!KIND[k].bp && S.quest[FRIENDS.indexOf(KIND[k].bp)] < 3;
 
 // Adds friendship. Every new heart comes with a small present, and the words for it are returned
 function befriend(i, n) {
@@ -4505,6 +5540,14 @@ function befriend(i, n) {
     } else if (who === 'cat') {
       earn(30);
       line += ' Here is 30 Glow Dust. I was only sleeping on it.';
+    } else if (who === 'marsh') {
+      S.seeds[1] += 3;
+      line += ' Here are 3 Glowcap seeds, still damp.';
+    } else if (who === 'silk') {
+      S.shards++;
+      S.shardAll++;
+      S.seeds[2]++;
+      line += ' Take this Moonshard and a Starcrystal seed. They were catching on my thread.';
     } else if (zoneOpen(2) && S.act > 2) {
       S.shards += 2;
       S.shardAll += 2;
@@ -4616,6 +5659,8 @@ function questAdvance(i) {
   if (q.wear) {
     S.look.cloth = q.wear;
     S.cosmetics.skin = 'classic';
+    delete S.cosmetics.wear.cloak;
+    delete S.cosmetics.wear.bag;
     applyLook();
   }
   save();
@@ -4745,6 +5790,7 @@ function friendList(b) {
     ),
   );
   FRIENDS.forEach((w, i) => {
+    if (!here(i)) return; // somebody still beyond the mist
     const d = el('div', 'pal'),
       c = el('canvas'),
       t = el('div', 'txt'),
@@ -4825,7 +5871,18 @@ function drawQuests() {
 // --- main menu, pause, settings, gallery ---
 // --- the Wardrobe page ---
 const SOON = 'Coming soon in a future update!';
-let soonT = 0;
+let soonT = 0,
+  trying = null, // [part, option]: tried on in the mirror, not bought yet
+  mirrorTurn = 0.3;
+
+// Luna in the mirror, wearing what is chosen or being tried on
+function mirror() {
+  dressLuna(getModel('mirror'), outfit(trying || []));
+  const c = snap('mirror', 200, mirrorTurn);
+  c.setAttribute('role', 'img');
+  c.setAttribute('aria-label', 'Luna in her outfit');
+  return c;
+}
 
 function wardrobe(card, back) {
   const at0 = card.scrollTop,
@@ -4835,15 +5892,41 @@ function wardrobe(card, back) {
   note.setAttribute('role', 'status');
   card.append(
     el('h2', '', 'Wardrobe'),
-    el('p', 'sub', 'Styles you have already earned are with Nimbus, under Style.'),
+    el(
+      'p',
+      'sub',
+      'Mix and match anything you like. Styles you have already earned are with Nimbus, under Style.',
+    ),
   );
+  // the mirror stays in sight while the list scrolls
+  const glassy = el('div', 'mirror'),
+    face = el('div', 'mface'),
+    turn = (d, t) => {
+      const b = el('button', 'mturn', d < 0 ? '‹' : '›');
+      b.type = 'button';
+      b.setAttribute('aria-label', t);
+      b.onclick = () => {
+        wake();
+        mirrorTurn += d * 0.8;
+        face.replaceChildren(mirror());
+      };
+      return b;
+    };
+  face.append(mirror());
+  glassy.append(
+    turn(-1, 'Turn Luna left'),
+    face,
+    turn(1, 'Turn Luna right'),
+    el('span', 'mdust', '✦ ' + S.dust),
+  );
+  card.append(glassy);
   const tell = (t) => {
     note.textContent = t;
     note.classList.add('on');
     clearTimeout(soonT);
     soonT = setTimeout(() => note.classList.remove('on'), 2400);
   };
-  const again = (id, t) => {
+  const again = (id, t, ms = 2400) => {
     const y = card.scrollTop;
     card.innerHTML = '';
     wardrobe(card, back);
@@ -4853,16 +5936,36 @@ function wardrobe(card, back) {
     n.textContent = t;
     n.classList.add('on');
     clearTimeout(soonT);
-    soonT = setTimeout(() => n.classList.remove('on'), 2400);
+    soonT = setTimeout(() => n.classList.remove('on'), ms);
+  };
+  // The first click asks, the second one pays. Gives true once it is Luna's
+  let asked = null;
+  const buy = (o, name, id) => {
+    if (S.dust < o.cost) {
+      sfx.no();
+      tell(name + ' costs ' + o.cost + ' Glow Dust. You have ' + S.dust + '.');
+      return false;
+    }
+    if (asked !== id) {
+      asked = id;
+      sfx.tap();
+      tell(name + ' costs ' + o.cost + ' Glow Dust. Click again to buy it.');
+      return false;
+    }
+    S.dust -= o.cost;
+    S.cosmetics.unlocked.push(o.id);
+    refresh();
+    return true;
   };
   // on: is it being worn. wear: put it on. Everything else is the same for all three lists
   const group = (title, list, kind, on, wear) => {
     const row = el('div', 'wrow');
     for (const o of list) {
       const ok = canWear(o),
+        price = !ok && o.cost,
         me = ok && on(o),
         id = 'wd-' + kind + '-' + o.id,
-        b = el('button', 'wcard' + (me ? ' on' : '') + (ok ? '' : ' soon')),
+        b = el('button', 'wcard' + (me ? ' on' : '') + (ok || price ? '' : ' soon')),
         pic = el('span', 'wpic');
       b.type = 'button';
       b.id = id;
@@ -4873,7 +5976,8 @@ function wardrobe(card, back) {
         pic.append(i);
       }
       b.append(pic, el('b', '', o.name), el('small', '', o.desc));
-      if (ok) b.setAttribute('aria-pressed', me);
+      if (price) b.append(el('span', 'wcost', '✦ ' + price));
+      if (ok || price) b.setAttribute('aria-pressed', me);
       else {
         // it stays clickable for the little message, but does nothing else
         b.setAttribute('aria-disabled', 'true');
@@ -4886,10 +5990,14 @@ function wardrobe(card, back) {
       b.onclick = () => {
         wake();
         if (!canWear(o)) {
-          sfx.no();
-          tell(SOON);
-          return;
+          if (!o.cost) {
+            sfx.no();
+            tell(SOON);
+            return;
+          }
+          if (!buy(o, o.name, id)) return;
         }
+        trying = null;
         const off = kind === 'pet' && on(o);
         wear(off ? null : o);
         applyLook();
@@ -4908,16 +6016,76 @@ function wardrobe(card, back) {
     }
     card.append(el('h3', 'lkh', title), row);
   };
+  // one part of Luna: small round buttons, the first of them follows the outfit
+  function part(k) {
+    const row = el('div', 'wmix'),
+      now = wearing(k);
+    for (const o of [null, ...WEAR[k].o]) {
+      if (!o && k === 'hat') continue; // the sprout is already the first of these
+      const ok = !o || canWear(o),
+        on = o ? now === o || (k === 'hat' && !now && o === WEAR.hat.o[0]) : !now,
+        id = 'wm-' + k + '-' + (o ? o.id : 'auto'),
+        b = el('button', 'wbit' + (on ? ' on' : '') + (trying && o && trying[1] === o ? ' try' : '')),
+        pic = el('span', 'wpic');
+      b.type = 'button';
+      b.id = id;
+      b.setAttribute('aria-pressed', on);
+      if (o?.pic) pic.append(icon(o.pic));
+      else {
+        const i = el('i', o && o.c !== null ? '' : 'bare');
+        if (o && o.c !== null) i.style.background = `linear-gradient(135deg,${o.s[0]} 50%,${o.s[1]} 50%)`;
+        pic.append(i);
+      }
+      b.append(pic, el('b', '', o ? o.n : 'Match outfit'));
+      if (!ok) b.append(el('span', 'wcost', '✦ ' + o.cost));
+      b.onclick = () => {
+        wake();
+        if (!ok) {
+          // the first click tries it on in the mirror, the second one buys it
+          if (!trying || trying[1] !== o) {
+            trying = [k, o];
+            sfx.tap();
+            again(
+              id,
+              S.dust < o.cost
+                ? 'Trying on: ' + o.n + '. It costs ' + o.cost + ' Glow Dust, and you have ' + S.dust + '.'
+                : 'Trying on: ' + o.n + '. Click it again to buy it for ' + o.cost + ' Glow Dust.',
+              6000,
+            );
+            return;
+          }
+          asked = id;
+          if (!buy(o, o.n, id)) return;
+        }
+        trying = null;
+        if (o) C1.wear[k] = o.id;
+        else delete C1.wear[k];
+        applyLook();
+        save();
+        sfx.chime();
+        again(id, o ? o.n + ' it is!' : 'Matching the outfit again.');
+      };
+      row.append(b);
+    }
+    card.append(el('h3', 'lkh', WEAR[k].n), row);
+  }
   group(
-    'Luna',
+    'Outfits',
     SKINS,
     'skin',
-    (o) => worn(SKINS, C1.skin) === o && (o !== SKINS[0] || (plain('cloth') && plain('lamp'))),
+    (o) =>
+      worn(SKINS, C1.skin) === o &&
+      (o !== SKINS[0] ||
+        (plain('cloth') && plain('lamp') && !C1.wear.cloak && !C1.wear.bag && !C1.wear.glow)),
     (o) => {
       C1.skin = o.id;
+      // the whole outfit goes on, so pieces chosen one by one make way for it
+      if (o.colors.leaf || o === SKINS[0]) (delete C1.wear.cloak, delete C1.wear.bag);
+      if (o.colors.lamp || o === SKINS[0]) delete C1.wear.glow;
       if (o === SKINS[0]) S.look.cloth = S.look.lamp = 0;
     },
   );
+  for (const k in WEAR) part(k);
   group(
     'Cottage',
     COTTAGE_THEMES,
@@ -4935,7 +6103,17 @@ function wardrobe(card, back) {
     (o) => C1.pet === o.id,
     (o) => (C1.pet = o ? o.id : null),
   );
-  card.append(note, pill('Back', back, 'gold'));
+  card.append(
+    note,
+    pill(
+      'Back',
+      () => {
+        trying = null;
+        back();
+      },
+      'gold',
+    ),
+  );
   card.scrollTop = at0;
 }
 
@@ -5003,6 +6181,7 @@ function show(name) {
         show('title');
       }),
     );
+  trying = null;
   if (name === 'wardrobe') wardrobe(c, back);
   if (name === 'how') {
     add(el('h2', '', 'How to play'));
@@ -5044,7 +6223,16 @@ function show(name) {
         'Build Mode',
         'B. Click to pick up and place. While you hold something, scroll, R or Q and E turn it, with Shift for small steps. X puts it away',
       ],
-      ['Wardrobe', 'In the pause menu. More outfits, themes and companions are on their way'],
+      [
+        'Shovel and Greenery',
+        'In Build Mode. Paint paths, grass and water, and plant or dig up trees and bushes. Z takes back the last stroke',
+      ],
+      ['Colours', 'In Build Mode. Hold something wooden or a house and pick a colour in the bar, or press C'],
+      [
+        'Village',
+        'In Build Mode. Each friend can have a house, once you reach 1 heart with them. Knock on the door to talk',
+      ],
+      ['Wardrobe', 'In the pause menu. Mix outfits, cloaks, hats, satchels and lantern lights'],
       ['Photo Mode', 'C, or the camera button'],
       ['Sound', 'M, or the speaker button'],
       ['Pause', 'Esc or P'],
@@ -5168,7 +6356,7 @@ function show(name) {
     t.id = 'code-out';
     t.readOnly = true;
     t.setAttribute('aria-label', 'Your save code');
-    t.value = exportCode();
+    t.value = asReal(exportCode);
     n.setAttribute('role', 'status');
     add(
       el('h2', '', 'Export Save'),
@@ -5493,7 +6681,15 @@ const chips = CROPS.map((c, i) => {
 function choose(i) {
   if (mode !== 'play') return;
   sfx.tap();
-  if (i < 3) {
+  if (glassAt() && i < 3 && S.seeds[i]) {
+    // with a greenhouse, the garden seeds can be picked too
+    S.sel = S.sel === i ? -1 : i;
+    say(
+      S.sel === i
+        ? 'Greenhouse beds will get ' + many(i) + '. Outside, they still grow only in the ' + ZONES[i].n + '.'
+        : 'Greenhouse beds will get whichever seed makes the best pair.',
+    );
+  } else if (i < 3) {
     S.sel = -1;
     say(CROPS[i].n + ' seeds grow in the ' + ZONES[i].n + '.');
   } else if (S.seeds[i]) {
@@ -5526,7 +6722,7 @@ storyB.onclick = () => {
 function hud() {
   const z = openZone(S.x, S.y),
     ph = phase(),
-    now = seedFor(z),
+    now = inGlass() ? glassSeed(S.plots.find((p) => p.g && !p.s) || S.plots.find((p) => p.g)) : seedFor(z),
     k = [
       S.dust,
       S.coins,
@@ -5617,7 +6813,135 @@ const bld = {
   touch: false,
   zoom: 1,
   turn: {},
+  style: {}, // the last colours chosen for each kind
+  brush: 2, // what the shovel paints: a t from GROUNDS
+  size: 1, // and how many tiles wide
+  dig: false, // digging up greenery
+  stroke: null, // the painting or digging going on right now
+  past: [], // what Undo takes back, newest last
 };
+
+const shovelling = () => mode === 'build' && bld.tab === SHOVEL && !bld.held,
+  digging = () => mode === 'build' && bld.tab === GREENERY && bld.dig && !bld.held;
+
+// the tiles under the brush, when the pointer is at x, y on the ground
+function brushTiles(x, y) {
+  const n = bld.size,
+    o = ((n - 1) * TILE) / 2,
+    out = [];
+  for (let j = 0; j < n; j++)
+    for (let i = 0; i < n; i++) out.push(tileIx(x - o + i * TILE, y - o + j * TILE));
+  return out;
+}
+
+// paints from the last place to this one, so a quick drag leaves no holes
+function paintTo(mx, my) {
+  const p = ground(mx, my),
+    k = bld.stroke;
+  if (!p || !k) return;
+  const a = k.at || p,
+    n = Math.max(1, Math.ceil(Math.hypot(p.x - a.x, p.y - a.y) / 18));
+  let why = '',
+    hits = 0;
+  for (let q = 1; q <= n; q++)
+    for (const i of brushTiles(a.x + ((p.x - a.x) * q) / n, a.y + ((p.y - a.y) * q) / n)) {
+      if (i >= 0 && turf[i] === bld.brush) continue;
+      const no = whyNotTile(i, bld.brush, k.feet);
+      if (no) {
+        why = no;
+        continue;
+      }
+      turf[i] = bld.brush;
+      hits++;
+      const c = tileMid(i);
+      if (k.n++ % 2 === 0)
+        sparkle(c.x, 6, c.y, ['#d9c8f2', '#a9e0b8', '#e8c9ae', '#9fe8f0'][bld.brush], 3, 0.45);
+    }
+  k.at = p;
+  if (hits) {
+    showTiles();
+    if (T - k.snd > 0.09) {
+      k.snd = T;
+      sfx.plant(((k.n * 3) % 9) + 1);
+    }
+  } else if (why && !k.n && !k.told) {
+    k.told = true;
+    say(why + '.');
+    sfx.no();
+  }
+}
+
+// digs up the plant under the pointer
+function digAt(mx, my) {
+  const o = pickAt(mx, my, (o) => KIND[o.k]?.free);
+  if (!o || !bld.stroke) return;
+  S.objs.splice(S.objs.indexOf(o), 1);
+  dropNode(o);
+  bld.stroke.dug.push(o);
+  bld.hover = null;
+  sparkle(o.x, 26, o.y, '#a9d8a0', 16, 0.9);
+  sfx.tap();
+}
+
+function startStroke(x, y) {
+  bld.stroke = {
+    t: performance.now(),
+    was: S.tiles,
+    feet: bld.brush === 3 ? waterFeet() : [],
+    at: null,
+    n: 0,
+    snd: -1,
+    dug: [],
+  };
+  bld.hover = null;
+  digging() ? digAt(x, y) : paintTo(x, y);
+}
+
+function endStroke(cancel) {
+  const k = bld.stroke;
+  bld.stroke = null;
+  if (!k) return;
+  if (cancel) {
+    loadTiles(k.was);
+    for (const o of k.dug) {
+      S.objs.push(o);
+      settleNode(o);
+    }
+    return;
+  }
+  if (!k.n && !k.dug.length) return;
+  S.tiles = packTiles();
+  bld.past.push(k);
+  if (bld.past.length > 30) bld.past.shift();
+  refresh();
+  save();
+  if (bld.past.length === 1) palette(); // Undo has something to do now
+}
+
+function undoStroke() {
+  const k = bld.past.pop();
+  if (!k) return;
+  if (k.n) {
+    const now = turf.slice(),
+      feet = waterFeet();
+    loadTiles(k.was);
+    // water does not come back where something has been placed since
+    turf.forEach((v, i) => {
+      if (v === 3 && now[i] !== 3 && whyNotTile(i, 3, feet)) turf[i] = now[i];
+    });
+    showTiles();
+    S.tiles = packTiles();
+  }
+  for (const o of k.dug)
+    if (!whyNot(o)) {
+      S.objs.push(o);
+      settleNode(o);
+    }
+  refresh();
+  save();
+  sfx.tap();
+  palette();
+}
 
 function build(on) {
   if (on) {
@@ -5641,6 +6965,9 @@ function build(on) {
     sfx.tap();
     palette();
   } else {
+    endStroke();
+    bld.past = [];
+    bld.dig = false;
     if (bld.held) cancelHeld();
     set.zoom = bld.zoom;
     mode = 'play';
@@ -5657,16 +6984,22 @@ function build(on) {
 function pickUp(o) {
   bld.held = o;
   bld.isNew = false;
-  bld.old = { x: o.x, y: o.y, rot: o.rot || 0 };
+  bld.old = { x: o.x, y: o.y, rot: o.rot || 0, v: o.v };
   bld.spin = 0;
   bld.why = '';
   sfx.tap();
   palette();
 }
 
+// a slightly different size and turn for every plant, so a grove never looks copied
+const shuffle = (o) => {
+  o.rot = Math.floor(Math.random() * 24) * 15;
+  o.sc = Math.round(rnd(0.84, 1.2) * 50) / 50;
+};
+
 function newItem(k, quiet) {
   const inStore = S.store[k] > 0;
-  if (!inStore && !KIND[k].cost) return false;
+  if (!inStore && !KIND[k].cost && !KIND[k].free) return false;
   if (!inStore && lockText(k)) {
     if (!quiet) {
       say(KIND[k].n + ': ' + lockText(k) + '.');
@@ -5688,19 +7021,29 @@ function newItem(k, quiet) {
     }
     return false;
   }
+  if (KIND[k].one && !inStore && S.objs.some((o) => o.k === k)) {
+    if (!quiet) {
+      say(KIND[k].n + ' is already in your village. Click it to move it.');
+      sfx.no();
+    }
+    return false;
+  }
   if (CRITTERS[k] && !inStore && !homeRoom(k)) {
     if (!quiet)
       say('The valley has room for ' + MAXHOMES + ' ' + CRITTERS[k].n + ' homes, and you have them all.');
     return false;
   }
-  if (k === 'bed' ? S.plots.filter((p) => !p.w).length >= MAXBEDS : S.objs.length >= MAXOBJ) {
+  if (isBed(k) ? S.plots.filter((p) => !p.w && !p.g).length >= MAXBEDS : S.objs.length >= MAXOBJ) {
     if (!quiet) say('That is as many as the valley can hold.');
     return false;
   }
   if (bld.held) cancelHeld();
   const p = (bld.ptr && !bld.touch && ground(bld.ptr.x, bld.ptr.y)) || cam,
-    o = k === 'bed' ? { x: p.x, y: p.y, rot: 0, z: 0, c: 0, s: 0, t: 0 } : { k, x: p.x, y: p.y, rot: 0 };
+    o = isBed(k) ? { x: p.x, y: p.y, rot: 0, z: 0, c: 0, s: 0, t: 0 } : { k, x: p.x, y: p.y, rot: 0 };
+  if (k === 'stonebed') o.st = 1;
   o.rot = bld.turn[k] || 0;
+  if (KIND[k].free) shuffle(o);
+  if (TINTED.has(k) && bld.style[k]) o.v = bld.style[k];
   bld.spin = 0;
   bld.held = o;
   bld.isNew = true;
@@ -5709,6 +7052,35 @@ function newItem(k, quiet) {
   if (!quiet) sfx.tap();
   palette();
   return true;
+}
+
+// Beds click together: close to another bed that faces the same way, the held one lines up edge to edge with it
+function besideBed(o, x, y) {
+  let best = null,
+    bd = 20;
+  for (const p of S.plots) {
+    if (p === o || p.w || p.g || Math.abs(p.x - x) > 130 || Math.abs(p.y - y) > 130) continue;
+    if (Math.abs(((o.rot || 0) - (p.rot || 0)) % 180) > 0.5) continue;
+    for (const [u, v] of [
+      [-87, 0],
+      [87, 0],
+      [0, -69],
+      [0, 69],
+    ]) {
+      const c = at(p, u, v),
+        d = Math.hypot(c.x - x, c.y - y);
+      if (d < bd) {
+        const was = { x: o.x, y: o.y };
+        Object.assign(o, { x: Math.round(c.x), y: Math.round(c.y) });
+        const ok = !whyNot(o);
+        Object.assign(o, was);
+        if (!ok) continue;
+        bd = d;
+        best = { x: Math.round(c.x), y: Math.round(c.y) };
+      }
+    }
+  }
+  return best;
 }
 
 function moveHeld(x, y) {
@@ -5720,6 +7092,8 @@ function moveHeld(x, y) {
   }
   o.x = Math.round(x / 10) * 10;
   o.y = Math.round(y / 10) * 10;
+  const q = isBed(kindOf(o)) && besideBed(o, x, y);
+  if (q) Object.assign(o, q);
   settleHeld();
   relight();
   bld.why = whyNot(o);
@@ -5806,7 +7180,7 @@ function dropHeld() {
   if (was) {
     if (S.store[k] > 0) S.store[k]--;
     else S[bld.pay] -= KIND[k].cost;
-    (k === 'bed' ? S.plots : S.objs).push(o);
+    (isBed(k) ? S.plots : S.objs).push(o);
     if (k === 'beetleHome' && !chestAt()) {
       addChest(S, o);
       settleNode(chestAt());
@@ -5817,7 +7191,7 @@ function dropHeld() {
       sfx.jingle();
     }
   }
-  if (k === 'bed') {
+  if (isBed(k)) {
     o.z = openZone(o.x, o.y);
     if (!o.s) o.c = o.z;
   }
@@ -5825,12 +7199,22 @@ function dropHeld() {
   if (MOVED.includes(k) && (o.x !== bld.old.x || o.y !== bld.old.y || (o.rot || 0) !== bld.old.rot))
     S.jr.moved++;
   bld.held = null;
+  if (isHouse(k)) {
+    syncHouses();
+    if (was) {
+      const w = FRIENDS.find((w) => HOUSES[w].k === k);
+      say(CAST[w].n + ' has a home in your village!');
+      msgT = 5;
+      sfx.hybrid();
+      sparkle(o.x, 70, o.y, '#ffd98a', 60, 1.8);
+    }
+  }
   refresh();
   syncStory();
   save();
   sfx.plant((Math.round((o.rot || 0) / STEP22) % 16) + 2);
   sparkle(o.x, 14, o.y, '#ffe08a', 16, 0.8);
-  if (was && !bld.touch && KIND[k].cost && KIND[k].cost <= 20) newItem(k, true);
+  if (was && !bld.touch && (KIND[k].free || (KIND[k].cost && KIND[k].cost <= 20))) newItem(k, true);
   palette();
 }
 
@@ -5841,7 +7225,9 @@ function cancelHeld() {
   if (!o) return;
   if (bld.isNew) dropNode(o);
   else {
+    if (o.v !== bld.old.v) dropNode(o); // its old colours come back too
     Object.assign(o, bld.old);
+    if (!o.v) delete o.v;
     settleNode(o);
   }
   relight();
@@ -5861,30 +7247,31 @@ function stash() {
     sfx.no();
     return;
   }
-  if (o.s === 1 && k === 'bed') {
+  if (o.s === 1 && isBed(k)) {
     say('Something is growing here. Harvest it before you put the bed away.');
     sfx.no();
     return;
   }
   bld.held = null;
-  const L = k === 'bed' ? S.plots : S.objs;
+  const L = isBed(k) ? S.plots : S.objs;
   L.splice(L.indexOf(o), 1);
   dropNode(o);
-  S.store[k] = (S.store[k] || 0) + 1;
+  if (!KIND[k].free) S.store[k] = (S.store[k] || 0) + 1;
+  if (isHouse(k)) syncHouses();
   refresh();
   save();
   sfx.tap();
-  say(KIND[k].n + ' put away. You can place it again for free.');
+  say(KIND[k].free ? KIND[k].n + ' dug up.' : KIND[k].n + ' put away. You can place it again for free.');
   palette();
 }
 
 // which object is under the pointer
-function pickAt(mx, my) {
+function pickAt(mx, my, only) {
   let best = null,
     bd = 1;
   const p = ground(mx, my);
   for (const o of things()) {
-    if (o.w || fogged(o.x, o.y)) continue;
+    if (o.w || o.g || (only && !only(o)) || fogged(o.x, o.y)) continue;
     const K = KIND[kindOf(o)],
       q = o.sc || 1,
       a = scr(o.x, 0, o.y);
@@ -5924,6 +7311,8 @@ const buildPtr = {
       const [a, b] = [...fingers.values()];
       pinch = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) / set.zoom;
       bld.pan = bld.downAt = null;
+      endStroke(true); // it was the start of a pinch, not a dab of paint
+      bld.two = { x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 };
       return;
     }
     // right or middle button: move the view. A plain right click is handled in lift()
@@ -5934,6 +7323,10 @@ const buildPtr = {
     try {
       cv.setPointerCapture(e.pointerId);
     } catch (_) {}
+    if (shovelling() || digging()) {
+      startStroke(e.clientX, e.clientY);
+      return;
+    }
     bld.downAt = { x: e.clientX, y: e.clientY, had: !!bld.held };
     if (bld.held) {
       if (bld.touch) grab(bld.held, e.clientX, e.clientY);
@@ -5951,6 +7344,18 @@ const buildPtr = {
       const [a, b] = [...fingers.values()];
       set.zoom = clamp(Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) / pinch, 0.45, 2.2);
       twist(a, b);
+      // two fingers also move the view
+      const q = { x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 };
+      if (bld.two) slideCam(q.x - bld.two.x, q.y - bld.two.y);
+      bld.two = q;
+      return;
+    }
+    if (bld.stroke) {
+      if (fingers.size) digging() ? digAt(e.clientX, e.clientY) : paintTo(e.clientX, e.clientY);
+      return;
+    }
+    if (shovelling()) {
+      bld.hover = null;
       return;
     }
     if (bld.pan && fingers.size) {
@@ -5958,9 +7363,14 @@ const buildPtr = {
       bld.pan = { x: e.clientX, y: e.clientY };
     } else if (bld.held) {
       if (!bld.touch || fingers.size) follow3();
-    } else if (!bld.touch) bld.hover = pickAt(e.clientX, e.clientY);
+    } else if (!bld.touch)
+      bld.hover = pickAt(e.clientX, e.clientY, digging() ? (o) => KIND[o.k]?.free : null);
   },
   up(e) {
+    if (bld.stroke) {
+      endStroke();
+      return;
+    }
     const d = bld.downAt;
     bld.downAt = bld.pan = null;
     if (!bld.held || !d || bld.touch) return;
@@ -5968,13 +7378,38 @@ const buildPtr = {
   },
 };
 
+// gives the held thing other colours
+function setSwatch(v) {
+  const o = bld.held;
+  if (!o || !TINTED.has(kindOf(o))) return;
+  if (v) o.v = v;
+  else delete o.v;
+  bld.style[kindOf(o)] = v;
+  dropNode(o);
+  settleHeld();
+  sfx.tap();
+  palette();
+}
+
+const setDig = (on) => {
+  bld.dig = on;
+  bld.hover = null;
+  palette();
+};
+
 function buildKey(e) {
   const c = e.code;
+  if (c === 'KeyZ' && !bld.held) {
+    e.preventDefault();
+    undoStroke();
+    return;
+  }
   if (e.ctrlKey || e.metaKey) return;
-  if (c === 'Escape') bld.held ? cancelHeld() : build(false);
+  if (c === 'Escape') bld.held ? cancelHeld() : bld.dig ? setDig(false) : build(false);
   else if (c === 'KeyB' && !e.repeat) build(false);
   else if (c === 'KeyR' || (c === 'KeyE' && bld.held)) turnHeld(1, e.shiftKey ? 15 : 45);
   else if (c === 'KeyQ' && bld.held) turnHeld(-1, e.shiftKey ? 15 : 45);
+  else if (c === 'KeyC' && bld.held) e.repeat || setSwatch(((bld.held.v || 0) + 1) % SWATCHES.length);
   else if (c === 'Delete' || c === 'Backspace' || c === 'KeyX') stash();
   else if (c === 'Enter') dropHeld();
   else if (c === 'KeyL' || c === 'Home') e.repeat || resetAngle();
@@ -6004,39 +7439,70 @@ function buildTick(dt) {
   hud();
 }
 
+// draws an object's footprint on the ground
+const shapeOf = (o, fill, line, w, grow = 0) => {
+  const f = foot(o),
+    c = Math.cos(f.a),
+    s = Math.sin(f.a),
+    R = Math.min(f.w, f.d) * 0.45,
+    pt = (u, v) => scr(f.x + c * u + s * v, 2, f.y - s * u + c * v);
+  g.beginPath();
+  [
+    [1, 1],
+    [-1, 1],
+    [-1, -1],
+    [1, -1],
+  ].forEach(([a, b], q) => {
+    for (let i = 0; i <= 4; i++) {
+      const t = ((q + i / 4) * Math.PI) / 2,
+        W = f.w + grow,
+        D = f.d + grow,
+        z = pt(a * (W - R) + Math.cos(t) * R, b * (D - R) + Math.sin(t) * R);
+      q || i ? g.lineTo(z.x, z.y) : g.moveTo(z.x, z.y);
+    }
+  });
+  g.closePath();
+  if (fill) {
+    g.fillStyle = fill;
+    g.fill();
+  }
+  g.strokeStyle = line;
+  g.lineWidth = w;
+  g.lineJoin = 'round';
+  g.stroke();
+};
+
 // glowing outlines on the ground: green fits, red is blocked, gold is under your pointer
 function buildOverlay() {
-  const shapeOf = (o, fill, line, w, grow = 0) => {
-    const f = foot(o),
-      c = Math.cos(f.a),
-      s = Math.sin(f.a),
-      R = Math.min(f.w, f.d) * 0.45,
-      pt = (u, v) => scr(f.x + c * u + s * v, 2, f.y - s * u + c * v);
-    g.beginPath();
-    [
-      [1, 1],
-      [-1, 1],
-      [-1, -1],
-      [1, -1],
-    ].forEach(([a, b], q) => {
-      for (let i = 0; i <= 4; i++) {
-        const t = ((q + i / 4) * Math.PI) / 2,
-          W = f.w + grow,
-          D = f.d + grow,
-          z = pt(a * (W - R) + Math.cos(t) * R, b * (D - R) + Math.sin(t) * R);
-        q || i ? g.lineTo(z.x, z.y) : g.moveTo(z.x, z.y);
+  if (shovelling() && bld.ptr && (!bld.touch || bld.stroke)) {
+    const p = ground(bld.ptr.x, bld.ptr.y);
+    if (p) {
+      bld.feet =
+        !bld.feet || T - (bld.feetT || 0) > 0.6 || T < bld.feetT ? ((bld.feetT = T), waterFeet()) : bld.feet;
+      for (const i of brushTiles(p.x, p.y)) {
+        if (i < 0) continue;
+        const c = tileMid(i),
+          bad = whyNotTile(i, bld.brush, bld.stroke?.feet || bld.feet);
+        g.beginPath();
+        [
+          [-1, -1],
+          [1, -1],
+          [1, 1],
+          [-1, 1],
+        ].forEach(([u, v], q) => {
+          const z = scr(c.x + u * 18, 1, c.y + v * 18);
+          q ? g.lineTo(z.x, z.y) : g.moveTo(z.x, z.y);
+        });
+        g.closePath();
+        g.fillStyle = bad ? '#ff7f7f40' : '#fff6dc38';
+        g.strokeStyle = bad ? '#ff9c9c' : '#ffe08a';
+        g.lineWidth = 2.5;
+        g.lineJoin = 'round';
+        g.fill();
+        g.stroke();
       }
-    });
-    g.closePath();
-    if (fill) {
-      g.fillStyle = fill;
-      g.fill();
     }
-    g.strokeStyle = line;
-    g.lineWidth = w;
-    g.lineJoin = 'round';
-    g.stroke();
-  };
+  }
   const h = bld.held,
     look = h || bld.hover;
   // critter rings: bright for the one you are placing, faint for the others while you move homes or beds
@@ -6047,7 +7513,7 @@ function buildOverlay() {
     for (const p of bedsNear(look)) shapeOf(p, '#fff3c42e', '#fff3c4aa', 2, 1);
   }
   for (const o of things()) {
-    if (o === h || fogged(o.x, o.y)) continue;
+    if (o === h || (o.g && h?.k === 'greenhouse') || fogged(o.x, o.y)) continue;
     const a = scr(o.x, 0, o.y);
     if (a.x > -160 && a.x < vw + 160 && a.y > -80 && a.y < vh + 120)
       shapeOf(o, null, h ? '#fff1d23d' : '#fff1d224', 1.5);
@@ -6095,7 +7561,7 @@ function palette() {
     k = h && kindOf(h);
   // on a phone, make room while something is being placed
   const small = !!h && vw <= 760;
-  cozyBar(b, small);
+  if (vw > 760 || bld.tab < SHOVEL) cozyBar(b, small);
   const tabs = el('div', 'btabs');
   tabs.hidden = small;
   tabs.setAttribute('role', 'tablist');
@@ -6106,25 +7572,64 @@ function palette() {
     q.setAttribute('aria-selected', bld.tab === i);
     q.onclick = () => {
       q.blur();
+      if (i === SHOVEL && bld.held) cancelHeld();
       bld.tab = i;
+      bld.dig = false;
+      bld.hover = null;
       sfx.tap();
       palette();
     };
     tabs.append(q);
   });
   b.append(tabs);
+  // on a phone the tabs are one row to swipe, so keep the open one in view
+  const on = tabs.children[bld.tab];
+  tabs.scrollLeft = on.offsetLeft - tabs.offsetLeft - (tabs.clientWidth - on.offsetWidth) / 2;
   const row = el('div', 'brow');
   // anything put away that is not on a page, such as the alchemy table, shows on the first one
   const kinds = [
     ...Object.keys(BUILD).filter((q) => BUILD[q].tab === bld.tab),
     ...(bld.tab ? [] : Object.keys(S.store).filter((q) => S.store[q] > 0 && !BUILD[q])),
   ];
+  if (bld.tab === SHOVEL)
+    for (const q of GROUNDS) {
+      const c = el('button', 'chip bchip gchip' + (bld.brush === q.t ? ' sel' : ''));
+      c.type = 'button';
+      c.setAttribute('aria-pressed', bld.brush === q.t);
+      c.title = q.n + '. ' + q.d;
+      const w = el('i', q.t ? '' : 'undo');
+      w.style.background = `radial-gradient(circle at 40% 34%, ${q.c[0]}, ${q.c[1]})`;
+      c.append(w, el('b', '', q.n));
+      c.onclick = () => {
+        c.blur();
+        bld.brush = q.t;
+        sfx.tap();
+        palette();
+      };
+      row.append(c);
+    }
+  if (bld.tab === GREENERY) {
+    const c = el('button', 'chip bchip gchip' + (bld.dig ? ' sel' : ''));
+    c.type = 'button';
+    c.setAttribute('aria-pressed', bld.dig);
+    c.title = 'Dig up. Click or drag over trees and bushes to remove them';
+    c.innerHTML =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="#fff1d2" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.500 9.500L20 4M17.500 2.500l4 4"/><path d="M13 8l3 3-4.500 7.500c-1 1.700-5.500 3-8 2.500-.5-2.500.8-7 2.500-8z" fill="#8f82b4"/></svg>';
+    c.append(el('b', '', 'Dig up'));
+    c.onclick = () => {
+      c.blur();
+      if (bld.held) cancelHeld();
+      sfx.tap();
+      setDig(!bld.dig);
+    };
+    row.append(c);
+  }
   for (const q of kinds) {
     const n = S.store[q] || 0,
       lock = n ? '' : lockText(q);
     const c = el('button', 'chip bchip' + (h && bld.isNew && k === q ? ' sel' : '') + (lock ? ' shut' : ''));
     c.type = 'button';
-    const tag = el('span', '', lock ? '' : n ? 'x' + n : KIND[q].cost);
+    const tag = el('span', '', lock ? '' : KIND[q].free ? 'Free' : n ? 'x' + n : KIND[q].cost);
     if (lock)
       tag.innerHTML =
         '<svg viewBox="0 0 24 24" fill="none" stroke="#ffe7a8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 11h14v9H5zM8 11V8a4 4 0 0 1 8 0v3"/></svg>';
@@ -6133,17 +7638,20 @@ function palette() {
       KIND[q].n +
       (lock
         ? '. ' + lock
-        : n
-          ? ', ' + n + ' ready to place'
-          : ', ' +
-            KIND[q].cost +
-            (bld.pay === 'dust' ? ' Glow Dust' : ' Moon Coins') +
-            (BUILD[q]?.cz ? ', ' + BUILD[q].cz + ' cozy points' : ''));
+        : KIND[q].free
+          ? '. Free to plant'
+          : n
+            ? ', ' + n + ' ready to place'
+            : ', ' +
+              KIND[q].cost +
+              (bld.pay === 'dust' ? ' Glow Dust' : ' Moon Coins') +
+              (BUILD[q]?.cz ? ', ' + BUILD[q].cz + ' cozy points' : ''));
     c.title = t;
     c.setAttribute('aria-label', t);
     if (!n && !lock && !canPay(q)) c.classList.add('dear');
     c.onclick = () => {
       c.blur();
+      bld.dig = false;
       newItem(q);
     };
     row.append(c);
@@ -6167,9 +7675,14 @@ function palette() {
       'bhint',
       h
         ? KIND[k].n + (bld.touch ? ': drag it, then tap Place.' : ': click to place, Esc to cancel.')
-        : bld.touch
-          ? 'Tap something to pick it up, or choose something new.'
-          : 'Click anything to pick it up, or choose something new.',
+        : bld.tab === SHOVEL
+          ? GROUNDS.find((q) => q.t === bld.brush).d +
+            (bld.touch ? '. Two fingers look around.' : '. Click or drag to paint.')
+          : bld.dig
+            ? (bld.touch ? 'Tap' : 'Click') + ' or drag over trees and bushes to dig them up.'
+            : bld.touch
+              ? 'Tap something to pick it up, or choose something new.'
+              : 'Click anything to pick it up, or choose something new.',
     ),
   );
   if (h && !bld.touch) {
@@ -6190,9 +7703,60 @@ function palette() {
   if (h) {
     if (bld.touch) B('Place', dropHeld, 'gold');
     B('Turn', () => turnHeld(1));
+    if (TINTED.has(k)) {
+      const s = el('div', 'sizes tints');
+      s.setAttribute('role', 'group');
+      s.setAttribute('aria-label', 'Colours');
+      SWATCHES.forEach((p, v) => {
+        const q = el('button', (h.v || 0) === v ? 'on' : '');
+        q.type = 'button';
+        q.title = p.n + ' (C changes colours)';
+        q.setAttribute('aria-label', p.n);
+        q.setAttribute('aria-pressed', (h.v || 0) === v);
+        q.style.setProperty('--c', `linear-gradient(135deg, ${p.s[0]} 50%, ${p.s[1]} 50%)`);
+        q.onclick = () => {
+          q.blur();
+          setSwatch(v);
+        };
+        s.append(q);
+      });
+      a.append(s);
+    }
+    if (KIND[k].free)
+      B('Shuffle', () => {
+        shuffle(h);
+        bld.spin = 0;
+        settleHeld();
+        bld.why = whyNot(h);
+        sfx.tap();
+        showTurn();
+      });
     if (!KIND[k].fix) B(bld.isNew ? 'Never mind' : 'Put away', stash);
     if (!bld.isNew) B('Cancel', cancelHeld);
-  } else
+  } else if (bld.tab === SHOVEL || bld.dig) {
+    if (bld.tab === SHOVEL) {
+      const s = el('div', 'sizes');
+      s.setAttribute('role', 'group');
+      s.setAttribute('aria-label', 'Brush size');
+      for (const n of [1, 2, 3]) {
+        const q = el('button', bld.size === n ? 'on' : '');
+        q.type = 'button';
+        q.title = 'Brush: ' + n + ' by ' + n;
+        q.setAttribute('aria-label', q.title);
+        q.setAttribute('aria-pressed', bld.size === n);
+        q.style.setProperty('--n', 6 + n * 5 + 'px');
+        q.onclick = () => {
+          q.blur();
+          bld.size = n;
+          sfx.tap();
+          palette();
+        };
+        s.append(q);
+      }
+      a.append(s);
+    }
+    B('Undo', undoStroke).disabled = !bld.past.length;
+  } else if (bld.tab !== GREENERY)
     B('Pay with ' + (bld.pay === 'dust' ? 'Glow Dust' : 'Moon Coins'), () => {
       bld.pay = bld.pay === 'dust' ? 'coins' : 'dust';
       palette();
@@ -6590,7 +8154,25 @@ function hit(mx, my) {
       t = clamp((a.y - my) / (a.y - b.y || 1), 0, 1);
     return Math.hypot(a.x + (b.x - a.x) * t - mx, a.y + (b.y - a.y) * t - my) < Math.max(20, r * a.s);
   };
-  if (near(fly3.p[0], fly3.p[1], fly3.p[1], fly3.p[2], 20)) return { k: 'fly' };
+  // Inside the greenhouse the beds come first, so its frame, Pip and the things behind it never get in the way
+  let glass = null,
+    gs = 0;
+  const gp = glassAt() && ground(mx, my);
+  if (gp) {
+    let d = 1e9;
+    for (const p of S.plots)
+      if (p.g) {
+        const q = scr(p.x, 12, p.y),
+          v = Math.hypot(q.x - mx, (q.y - my) * 1.15),
+          [a, b] = local({ x: p.x, y: p.y, a: ang(p) }, gp.x, gp.y);
+        if (v < d && (v < 56 * q.s || (Math.abs(a) < 46 && Math.abs(b) < 37))) {
+          d = v;
+          glass = { k: 'plot', p };
+          gs = q.s;
+        }
+      }
+  }
+  if (!glass && near(fly3.p[0], fly3.p[1], fly3.p[1], fly3.p[2], 20)) return { k: 'fly' };
   for (const f of S.frags) if (near(f.x, 4, 34, f.y, 24)) return { k: 'frag', f };
   // the big things can stand in front of each other, so the one nearest the camera wins
   let top = null,
@@ -6615,24 +8197,38 @@ function hit(mx, my) {
     const t = tableAt();
     if (t) big(t.x, 14, 62, t.y, 38, { k: 'alchemy' });
     for (const [k, , z] of storySites())
-      if (k === 'gate' ? near(WAY[z].x, 6, 70, WAY[z].y, 24) : k === 'pondsite' && near(1015, 6, 6, 358, 50))
+      if (k === 'gate' ? near(WAY[z].x, 6, 70, WAY[z].y, 24) : k === 'pondsite' && near(PONDX, 6, 6, 358, 50))
         return { k, z };
     for (let i = 0; i < SHARDS.length; i++)
       if (shardUp(i) && near(SHARDS[i].x, 4, 26, SHARDS[i].y, 20)) return { k: 'shard', i };
   }
-  const ct = at(HOME, -2, 40),
+  const ct = at({ x: 0, y: 0, rot: cat.r[1] / RAD }, -2, 7),
     dr = at(HOME, 0, 55);
-  big(ct.x, 170, 205, ct.y, 42, { k: 'cat' });
+  big(cat.p[0] + ct.x, cat.p[1] + 23, cat.p[1] + 58, cat.p[2] + ct.y, 42, { k: 'cat' });
+  if (perch !== OWL) big(owl.p[0], owl.p[1] + 5, owl.p[1] + 70, owl.p[2], 40, { k: 'owl' });
+  for (const w of FRIENDS) {
+    const h = homeOf(w);
+    if (h && !fogged(h.x, h.y)) big(h.x, 14, 84, h.y, 46, { k: w });
+  }
   big(dr.x, 18, 56, dr.y, 28, { k: 'cat' });
   big(BOARD.x, 20, 95, BOARD.y, 46, { k: 'tasks' });
+  for (const w of NEWER) if (crew[w].on) big(crew[w].p[0], 8, 66, crew[w].p[2], 30, { k: w });
+  if (glass && !(top && ts > gs * 1.04)) return glass;
   if (top) return top;
   let best = null,
     bd = 1e9;
+  const on = ground(mx, my),
+    // is the pointer on this bed's own square?
+    over = (p) => {
+      if (!on || Math.abs(p.x - on.x) > 60 || Math.abs(p.y - on.y) > 60) return false;
+      const [a, b] = local({ x: p.x, y: p.y, a: ang(p) }, on.x, on.y);
+      return Math.abs(a) < 44 && Math.abs(b) < 35;
+    };
   for (const p of S.plots) {
     if (fogged(p.x, p.y)) continue;
     const q = scr(p.x, 12, p.y),
       d = Math.hypot(q.x - mx, (q.y - my) * 1.15);
-    if (d < Math.max(26, 60 * q.s) && d < bd) {
+    if ((d < Math.max(26, 60 * q.s) || over(p)) && d < bd) {
       bd = d;
       best = p;
     }
@@ -6647,6 +8243,8 @@ const NEAR = () => [
   ['owl', OWL.door],
   ['cat', HOME.door],
   ['tasks', BOARD.door],
+  ...NEWER.filter((w) => spotOf(w)).map((w) => [w, friendDoor(w)]),
+  ...['owl', 'cat', 'fly'].filter((w) => homeOf(w)).map((w) => [w, at(homeOf(w), ...HOUSES[w].door)]),
 ];
 
 function target() {
@@ -6728,7 +8326,7 @@ function enqueue(p) {
   if ((!goal || goal.p !== p) && !queue.includes(p)) queue.push(p);
 }
 
-const useful = (p) => ripe(p) || (!p.s && S.seeds[seedFor(p.z)] > queue.filter((q) => !q.s).length);
+const useful = (p) => ripe(p) || (!p.s && S.seeds[seedOf(p)] > queue.filter((q) => !q.s).length);
 
 function setZoom(z) {
   set.zoom = clamp(z, 0.6, 2.2);
@@ -7023,7 +8621,7 @@ const lift = (e) => {
     return;
   }
   if (mode === 'build' && mine && fingers.size === 1)
-    e.type === 'pointerup' ? buildPtr.up(e) : (bld.pan = bld.downAt = null);
+    e.type === 'pointerup' ? buildPtr.up(e) : ((bld.pan = bld.downAt = null), endStroke(true));
   fingers.delete(e.pointerId);
   if (fingers.size < 2) pinch = 0;
   gal.drag = shot.drag = look3.two = null;
@@ -7097,6 +8695,7 @@ tool('all', plantAll);
 // --- game rules, every frame ---
 function update(dt) {
   T += dt;
+  adminTick();
   checkJournal(dt);
   storyTick(dt);
   craftTick(dt);
@@ -7108,7 +8707,7 @@ function update(dt) {
   if (phase() !== was) {
     skyPhase();
     S.stock = STOCK;
-    if (S.sel > 2 && !S.seeds[S.sel]) S.sel = -1;
+    if (S.sel >= 0 && !S.seeds[S.sel]) S.sel = -1;
     say(
       phase() === 3
         ? 'Full Moon! Moon crops burst with double dust tonight.'
@@ -7124,11 +8723,12 @@ function update(dt) {
       const gd =
           dt *
           growRate() *
+          (admin ? 1e6 : 1) *
           (p.w ? 1.3 : 1) *
           (S.fx.dewdrop > 0 ? 2 : 1) *
           (misted.has(p) ? CRITTERS.frogHome.grow : 1),
         near = p.t < CROPS[p.c].time && p.t + gd >= CROPS[p.c].time ? partners(p) : null;
-      p.t += gd;
+      p.t = Math.min(p.t + gd, Math.max(p.t, 1e6));
       if (near) ripen(p, near);
     }
   if (comboT > 0 && (comboT -= dt) <= 0) combo = 0;
@@ -7143,7 +8743,8 @@ function update(dt) {
   }
   plantQ = plantQ.filter((q) => !q.x);
   let dx = 0,
-    dy = 0;
+    dy = 0,
+    left = 1e9; // how far the next stop is, so a slow device never sends Luna past it
   if (!open) {
     // W always walks away from you, whichever way the camera faces
     const w = turned(!!keys.KeyD - !!keys.KeyA, !!keys.KeyS - !!keys.KeyW);
@@ -7193,6 +8794,7 @@ function update(dt) {
           }
         }
       } else {
+        left = q;
         dx = gx / q;
         dy = gy / q;
       }
@@ -7200,7 +8802,7 @@ function update(dt) {
   }
   const m = Math.hypot(dx, dy);
   if (m > 1e-6) {
-    const st = (Math.min(1, m) * (goal && goal.p ? 275 : 245) * dt) / m,
+    const st = Math.min(left, Math.min(1, m) * (goal && goal.p ? 275 : 245) * dt) / m,
       ox = S.x,
       oy = S.y;
     S.x += dx * st;
@@ -7208,13 +8810,20 @@ function update(dt) {
     pushOut(S);
     if (goal) {
       goal.stuck = Math.hypot(S.x - ox, S.y - oy) < st * 0.35 ? (goal.stuck || 0) + dt : 0;
-      if (goal.stuck > 0.5) goal = null;
+      // caught on something: try again more carefully, and only give up after that
+      if (goal.stuck > 0.3) {
+        goal.tries = (goal.tries || 0) + 1;
+        goal.stuck = 0;
+        if (goal.tries > 3) goal = null;
+        else goal.way = route(S, goal, true);
+      }
     }
     walk += dt * 11;
     const n = Math.floor(walk / Math.PI);
     if (n !== stepN) {
       stepN = n;
       sfx.step();
+      if (tileAt(S.x, S.y) === 3 && !bridgeAt(S.x, S.y)) sparkle(S.x, 5, S.y + 6, '#b8f2f4', 5, 0.55);
       sparkle(S.x, 3, S.y + 4, '#8f86b8', 2, 0.25);
     }
     const a = Math.atan2(dx, dy) - face;
@@ -7258,9 +8867,18 @@ function update(dt) {
     0,
     100,
   );
+  glassTick(dt);
+  meetTick(dt);
   const k = 1 - Math.pow(0.08, dt);
-  fly.x += (S.x - 62 + Math.cos(T * 1.3) * 16 - fly.x) * k;
-  fly.y += (S.y - 22 + Math.sin(T * 1.1) * 14 - fly.y) * k;
+  // Pip keeps to Luna's side, but slips home for a moment when she stops near the nook
+  const nook = homeOf('fly'),
+    home =
+      nook &&
+      !luna.moving &&
+      Math.hypot(S.x - nook.x, S.y - nook.y) < 210 &&
+      at(nook, HOUSES.fly.seat[0], HOUSES.fly.seat[2]);
+  fly.x += ((home ? home.x : S.x - 62) + Math.cos(T * 1.3) * 16 - fly.x) * k;
+  fly.y += ((home ? home.y - 26 : S.y - 22) + Math.sin(T * 1.1) * 14 - fly.y) * k;
   if (msgT > 0 && (msgT -= dt) <= 0) $('msg').classList.remove('on');
   tipT -= dt;
   if (tipT < -16 && !open) {
@@ -7277,7 +8895,9 @@ function update(dt) {
       'Check the task board for bonus Glow Dust.',
       'Press F to plant a whole garden at once.',
       'Press B to rearrange the whole valley.',
-      'Different crops in neighbouring beds can make secret hybrids.',
+      glassAt()
+        ? 'Any seed grows in the greenhouse. It is the best place for hybrids!'
+        : 'Different crops in neighbouring beds can make secret hybrids.',
       'Follow the paths. There are landmarks to find.',
       'Critter homes can water, gather and pollinate for you. Look in Build Mode!',
       'Use the arrow keys to look around. L brings you back to Luna.',
@@ -7320,35 +8940,77 @@ const motes = Array.from({ length: 70 }, (_, i) => ({
   f: i % 3 === 0,
 }));
 
-/* ===== Storybook Test (V key). Only the look changes: nothing here is saved, and it starts on Original every time ===== */
-const visT = el('div'),
-  visV = el('div');
+/* ===== The storybook look: soft paper light, warm halos and drifting motes ===== */
+const visV = el('div'); // the warm and cool edges of the picture
 
-visT.id = 'vis';
-visT.setAttribute('role', 'status');
 visV.id = 'visv';
 $('shade').after(visV);
-document.body.append(visT);
 
-let visTimer = 0;
-
-function toggleStory() {
-  const ok = setStory(!story);
+// a device that cannot draw it keeps the plain look
+function storybook(on) {
+  setStory(on);
   // parts that never move keep a prepared copy, so those are made again
   for (const n of world) n.cache = null;
   document.body.classList.toggle('storybook', story);
-  visT.textContent = !ok
-    ? 'Storybook Test does not work on this device'
-    : 'Visual: ' + (story ? 'Storybook Test' : 'Original');
-  visT.classList.add('on');
-  clearTimeout(visTimer);
-  visTimer = setTimeout(() => visT.classList.remove('on'), 2200);
+}
+
+storybook(true);
+
+/* ===== The testing switch: its key and its label (see TESTING SWITCH above) ===== */
+const adminTag = el('div');
+
+adminTag.id = 'admin';
+adminTag.setAttribute('role', 'status');
+document.body.append(adminTag);
+
+let undoAsk = 0;
+
+function setAdmin(on) {
+  if (on === !!admin) return;
+  if (on) {
+    // the garden as it was is kept, so Shift+V can bring it back
+    save(true);
+    try {
+      localStorage.setItem('luna1-before-testing', JSON.stringify(S));
+    } catch (e) {}
+    admin = { of: S, own: purse() };
+    adminTick();
+  } else {
+    if (admin.of === S) Object.assign(S, admin.own);
+    admin = null;
+    if (S.sel >= 0 && !S.seeds[S.sel]) S.sel = -1;
+  }
+  adminTag.textContent = on
+    ? 'Testing mode: all free, instant growth. V turns it off'
+    : 'Testing mode is off';
+  adminTag.classList.add('on');
+  if (!on) setTimeout(() => admin || adminTag.classList.remove('on'), 2200);
+  applyLook();
+  refresh();
+  if (bld.on) palette();
+}
+
+// back to the garden from just before testing was switched on
+function undoAdmin() {
+  const v = localStorage.getItem('luna1-before-testing');
+  if (!v) return;
+  if (performance.now() - undoAsk > 4000) {
+    undoAsk = performance.now();
+    adminTag.textContent = 'Press Shift+V again to go back to your garden from before testing';
+    adminTag.classList.add('on');
+    return;
+  }
+  admin = null;
+  S.started = false; // so leaving the page does not save over it
+  localStorage.setItem('luna1', v);
+  location.reload();
 }
 
 addEventListener('keydown', (e) => {
   if (e.code !== 'KeyV' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-  if (/INPUT|TEXTAREA/.test(e.target.tagName)) return;
-  toggleStory();
+  if (/INPUT|TEXTAREA/.test(e.target.tagName) || mode !== 'play') return;
+  if (e.shiftKey) undoAdmin();
+  else setAdmin(!admin);
 });
 
 // extra fireflies: two gold ones for every blue one
@@ -7389,6 +9051,34 @@ function storyGlow(cm, glow) {
   }
 }
 
+// Every biome has its own lights in the air: warm petals in the meadow, rising spores in the marsh, slow glitter in the
+// cavern. Between them, the river shimmers
+function wildAir(cm, title) {
+  const side = Math.max(cm.hx * 2.6, cm.hy * 3.4) + 200,
+    wrap = (v, c) => ((((v - c) % side) + side) % side) - side / 2 + c;
+  for (let i = 0; i < 44; i++) {
+    const p = hz(i, 21) * TAU,
+      v = 0.6 + hz(i, 22) * 0.8,
+      x = wrap(hz(i, 23) * side + T * 9 * v + Math.sin(T * 0.5 * v + p) * 30, cam.x),
+      y = wrap(hz(i, 24) * side + Math.cos(T * 0.4 * v + p) * 34, cam.y);
+    if (fogged(x, y) && !title) continue;
+    const z = zoneAt(x, y),
+      a = 0.5 + 0.5 * Math.sin(T * 1.1 * v + p);
+    if (z === 0) spr(x, 20 + hz(i, 25) * 60 + 10 * Math.sin(T * v + p), y, 10, 1, 0.66, 0.6, 0.45 * a);
+    else if (z === 1) {
+      const u = (T * 0.09 * v + hz(i, 26)) % 1;
+      spr(x, 6 + u * 120, y, 13, 0.3, 1, 0.72, 0.8 * Math.sin(Math.PI * u));
+    } else spr(x, 30 + hz(i, 25) * 90, y, 8 + 12 * a ** 6, 0.82, 0.66, 1, 0.3 + 0.8 * a ** 6);
+  }
+  if (Math.abs(cam.x - riverX(cam.y)) > cm.hx * 1.8 + 400 || (fogged(riverX(cam.y), cam.y) && !title)) return;
+  for (let i = 0; i < 26; i++) {
+    const y = wrap(i * (side / 26) + T * 34, cam.y),
+      a = Math.sin(T * 1.4 + i * 2.6) ** 2,
+      x = riverX(y) + Math.sin(i * 4.1) * 38;
+    spr(x, 5, y, 16 + 12 * a, 0.5, 0.95, 1, 0.42 * a);
+  }
+}
+
 const TRAIL = Array.from({ length: 46 }, () => ({ l: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, s: 0, g: 0 }));
 
 let trI = 0,
@@ -7406,7 +9096,7 @@ const LAMP = [1, 0.61, 0.29],
     [6, 66, 210, [1, 0.85, 0.5]],
   ];
 
-const WEDGE = [WX, WY, WRX, WRY];
+const WEDGE = [850, WY, 1760, WRY]; // the shaders open the valley themselves, with GAP
 
 function scene(dt) {
   const cm = setCam(dt),
@@ -7426,7 +9116,8 @@ function scene(dt) {
   const mv = luna.moving && mode === 'play' && !open,
     sq = mv ? Math.sin(walk * 2) * 0.06 : Math.sin(T * 2.2) * 0.02,
     j = Math.sin(hop * Math.PI);
-  luna.p = [S.x, bridgeY(S.x, S.y) + (mv ? Math.abs(Math.sin(walk)) * 5 : 0) + j * 13, S.y];
+  const wade = tileAt(S.x, S.y) === 3 && !bridgeAt(S.x, S.y) ? -4 : 0;
+  luna.p = [S.x, wade + bridgeY(S.x, S.y) + (mv ? Math.abs(Math.sin(walk)) * 5 : 0) + j * 13, S.y];
   luna.r = [0, face, mv ? Math.sin(walk) * 0.05 : 0];
   luna.body.s = [1 - sq - j * 0.05, 1 + sq + j * 0.09, 1 - sq - j * 0.05];
   luna.feet.forEach((f, i) => {
@@ -7436,18 +9127,38 @@ function scene(dt) {
   luna.lan.r = [Math.sin(T * 2.1) * 0.08 + (mv ? Math.sin(walk) * 0.16 : 0), 0, Math.sin(T * 1.7) * 0.09];
   shutEyes(luna, T % 4 < 0.14);
   shutEyes(owl, (T + 1.3) % 3.7 < 0.16);
+  // Marsh and Silk breathe and blink, and turn to Luna when she comes close
+  for (const w of NEWER) {
+    const n = crew[w];
+    if (!n.on) continue;
+    idle[w](n, T);
+    const x = S.x - n.p[0],
+      y = S.y - n.p[2],
+      want =
+        !title && Math.hypot(x, y) < 190
+          ? Math.atan2(Math.sin(Math.atan2(x, y) - n.face), Math.cos(Math.atan2(x, y) - n.face))
+          : 0;
+    n.turn += (clamp(want, -1, 1) - n.turn) * Math.min(1, dt * 4);
+    n.r[1] = n.face + n.turn * 0.6;
+    n.head.r[1] += n.turn * 0.4;
+  }
   shutEyes(cat, (T + 2.1) % 5 < 0.2);
   shutEyes(fly3, (T + 0.6) % 3.1 < 0.12);
   owl.s = [0.95 - Math.sin(T * 2) * 0.012, 0.95 + Math.sin(T * 2) * 0.022, 0.95];
-  owl.wings.forEach((w, i) => (w.r[2] = (i ? 1 : -1) * Math.max(0, Math.sin(T * 0.9)) * 0.1));
+  owl.wings.forEach(
+    (w, i) =>
+      (w.r[2] =
+        (i ? 1 : -1) * (flight ? 1.1 + Math.sin(T * 17) * 0.6 : Math.max(0, Math.sin(T * 0.9)) * 0.1)),
+  );
   // Hoots turns and gently tilts its head when Luna comes near
-  const rel = Math.atan2(S.x - OWL.x, S.y - OWL.y) - ang(OWL),
-    od = Math.hypot(S.x - OWL.x, S.y - OWL.y),
+  if (mode !== 'fest') seatOwl(title, dt);
+  const rel = Math.atan2(S.x - perch.x, S.y - perch.y) - ang(perch),
+    od = Math.hypot(S.x - perch.x, S.y - perch.y),
     want = title ? 0 : clamp((215 - od) / 80, 0, 1),
     kk = Math.min(1, dt * 3.2);
   owlNear += (want - owlNear) * kk;
   owlTurn += (clamp(Math.atan2(Math.sin(rel), Math.cos(rel)), -0.75, 0.75) * want - owlTurn) * kk;
-  const lean = S.x < OWL.x ? 1 : -1;
+  const lean = S.x < perch.x ? 1 : -1;
   {
     const t = [
       owlNear * 0.12,
@@ -7455,7 +9166,7 @@ function scene(dt) {
       lean * owlNear * (0.24 + Math.sin(T * 1.6) * 0.05) + Math.sin(T * 0.7) * 0.03,
     ];
     if (owl.head) owl.head.r = t;
-    else owl.r = [0, ang(OWL) + t[1] * 0.6, t[2] * 0.6];
+    else owl.r = [0, ang(perch) + t[1] * 0.6, t[2] * 0.6];
   }
   cat.s[1] = 1.15 * (1 + Math.sin(T * 1.7) * 0.02);
   cat.tail.r = [0, Math.sin(T * 1.3) * 0.3, -0.12 + Math.sin(T * 1.9) * 0.2];
@@ -7495,6 +9206,8 @@ function scene(dt) {
   pile.on = !!S.up[0];
   house.panes.forEach((p) => (p.g.e = S.up[0] ? 1.7 + Math.sin(T * 3) * 0.12 : 0.8));
   for (const [o, n] of nodes) if (o.k) idle[o.k]?.(n, T);
+  drawGlass(dt, title);
+  wildAir(cm, title);
   // crops
   const lit = [];
   S.plots.forEach((p, i) => {
@@ -7508,6 +9221,12 @@ function scene(dt) {
       b.key = key;
       b.crop.k = st < 0 ? [] : [st === 0 ? mk.seed(c) : st === 1 ? mk.sprout(c) : mk['crop' + c]()];
       b.t = T;
+    }
+    if (b.soil) {
+      // damp earth is darker: Dew-Frogs, Dew Nights and Dewdrop Elixir all water the beds
+      const to = misted.has(p) || skyIs(2) || S.fx.dewdrop > 0 ? 1 : 0,
+        w = b.wet || 0;
+      if (w !== to) wetSoil(b, (b.wet = Math.abs(to - w) < 0.03 ? to : w + (to - w) * Math.min(1, dt * 3)));
     }
     const gr = 1 - Math.pow(1 - Math.min(1, (T - (b.t || 0)) * 2.6), 3),
       el2 = 1 + Math.sin(Math.min(1, (T - (b.t || 0)) * 2.2) * Math.PI) * 0.18,
@@ -7671,7 +9390,12 @@ function scene(dt) {
       edge: WEDGE,
       grid:
         mode === 'build'
-          ? [(bld.held || cam).x, (bld.held || cam).y, bld.held ? 420 : 900, bld.held ? 1 : 0.55]
+          ? [
+              (bld.held || cam).x,
+              (bld.held || cam).y,
+              bld.held ? 420 : 900,
+              bld.held || bld.tab === SHOVEL ? 1 : 0.55,
+            ]
           : null,
       time: T,
       ink: clamp(1.9 * Math.pow(cm.far, 0.6), 1.1, 3),
@@ -7777,6 +9501,49 @@ function spotArrow(x, y) {
   g.fill();
 }
 
+// the greenhouse: fades what stands in front of Luna, and adds glints on the glass and sparkles over the beds
+function fadeArch(dt) {
+  const n = gateArch,
+    q = unturned(S.x - n.p[0], S.y - n.p[2]),
+    to = mode !== 'title' && Math.hypot(S.x - n.p[0], S.y - n.p[2]) < 210 && Math.abs(q.x) < 120 ? 0.3 : 1,
+    f = n.fade ?? 1;
+  if (f === to) return;
+  n.fade = Math.abs(to - f) < 0.02 ? to : f + (to - f) * Math.min(1, dt * 6);
+  for (const c of n.k) for (const p of [c, ...c.k]) if (p.g) p.g.a = n.fade;
+  n.cache = null;
+}
+
+function drawGlass(dt, title) {
+  fadeArch(dt || 0.016);
+  const o = glassAt(),
+    n = o && nodes.get(o);
+  if (!n || Math.hypot(o.x - cam.x, o.y - cam.y) > 1500) return;
+  // how far to the right of it Luna is on the screen, and how far towards the camera
+  const me = unturned(S.x - o.x, S.y - o.y),
+    hid = !title && !(bld.held === o) && Math.abs(me.x) < 135 && me.y > -270 && me.y < 110;
+  fadeGlass(n, dt || 0.016, (q) => {
+    if (!hid) return false;
+    const c = at(o, q.x, q.z);
+    return unturned(c.x - o.x, c.y - o.y).y > me.y - 4;
+  });
+  n.glints.forEach(([x, y, z], i) => {
+    const k = Math.pow(Math.max(0, Math.sin(T * 0.7 + i * 1.9)), 10),
+      c = at(o, x, z);
+    if (k > 0.02) spr(c.x, y, c.y, 13 + 9 * k, 0.8, 0.92, 1, 0.75 * k);
+  });
+  for (const p of S.plots)
+    if (p.g)
+      for (let i = 0; i < 3; i++) {
+        const a = (T * 0.24 + i / 3 + p.g * 0.17) % 1,
+          c = at(
+            o,
+            GLASS[p.g - 1][0] + Math.sin(i * 2.4 + p.g) * 27,
+            GLASS[p.g - 1][1] + Math.cos(i * 3.1 + p.g) * 19,
+          );
+        spr(c.x, 10 + a * 34, c.y, 8, 0.78, 0.86, 1, 0.6 * Math.sin(Math.PI * a) * (p.s ? 0.5 : 1));
+      }
+}
+
 let hover = null,
   questR = { right: 0, bottom: 0 },
   questRT = -9;
@@ -7796,8 +9563,10 @@ function overlay() {
   const live = mode === 'play' && !open;
   hover = live && mouse ? hit(mouse.x, mouse.y) : null;
   if (hover?.p) {
-    const q = scr(hover.p.x, 6, hover.p.y);
-    ring(q.x, q.y, 50 * q.s, '#fff6dccc');
+    if (hover.p.w) {
+      const q = scr(hover.p.x, 6, hover.p.y);
+      ring(q.x, q.y, 50 * q.s, '#fff6dccc');
+    } else shapeOf(hover.p, '#fff6dc1c', '#fff6dccc', 3, 4);
   }
   if (mark && T - mark.t < 0.6) {
     const q = scr(mark.x, 4, mark.y),
@@ -7815,11 +9584,21 @@ function overlay() {
   if (live) {
     const names = {
       owl: [S.stall ? 'Hoots’ stall' + bang(0) : 'Hoots’ stall (closed)', OWL.x, 176, OWL.y],
-      cat: ['Nimbus' + bang(1), cat.p[0], 232, cat.p[2]],
+      cat: ['Nimbus' + bang(1), cat.p[0], cat.p[1] + 86, cat.p[2]],
       tasks: ['Nightly Tasks', BOARD.x, 118, BOARD.y],
       beacon: ['Great Lantern', beaconAt().x, S.beacon[0] ? 196 : 88, beaconAt().y],
     };
-    const tb = tableAt();
+    const tb = tableAt(),
+      gh = glassAt();
+    for (const w of NEWER)
+      if (crew[w].on)
+        names[w] = [
+          CAST[w].n + (S.met[NEWER.indexOf(w)] ? bang(FRIENDS.indexOf(w)) : '  !'),
+          crew[w].p[0],
+          spotOf(w)?.k === SPOTS[w].k ? SPOTS[w].h : 92,
+          crew[w].p[2],
+        ];
+    if (gh) names.greenhouse = ['Moonlight Greenhouse', gh.x, 186, gh.y];
     const hc = chestAt();
     if (hc) names.chest = ['Harvest Chest' + (S.chest.dust ? ': ' + S.chest.dust : ''), hc.x, 62, hc.y];
     if (tb) names.alchemy = ['Alchemy table', tb.x, 104, tb.y];
@@ -7842,21 +9621,23 @@ function overlay() {
             : 'E: help Hoots'
           : o.k === 'cat'
             ? 'E: talk to Nimbus'
-            : o.k === 'tasks'
-              ? 'E: read the tasks'
-              : SITE_TIP[o.k]
-                ? SITE_TIP[o.k]
-                : !p.s
-                  ? 'Plant ' + CROPS[seedFor(p.z)].n
-                  : ripe(p)
-                    ? 'Harvest ' + CROPS[p.c].n
-                    : CROPS[p.c].n +
-                      ' ' +
-                      Math.floor((p.t / CROPS[p.c].time) * 100) +
-                      '%' +
-                      ((n) => (n ? ', ' + Math.round(mixChance(n, p) * 100) + '% chance of a hybrid' : ''))(
-                        partners(p).length,
-                      ),
+            : SPOTS[o.k] || o.k === 'fly'
+              ? 'E: talk to ' + CAST[o.k].n
+              : o.k === 'tasks'
+                ? 'E: read the tasks'
+                : SITE_TIP[o.k]
+                  ? SITE_TIP[o.k]
+                  : !p.s
+                    ? plantLabel(p)
+                    : ripe(p)
+                      ? 'Harvest ' + CROPS[p.c].n
+                      : CROPS[p.c].n +
+                        ' ' +
+                        Math.floor((p.t / CROPS[p.c].time) * 100) +
+                        '%' +
+                        ((n) => (n ? ', ' + Math.round(mixChance(n, p) * 100) + '% chance of a hybrid' : ''))(
+                          partners(p).length,
+                        ),
         q.x,
         q.y,
       );
@@ -7892,6 +9673,21 @@ function overlay() {
       }
     };
     lost('Home', HOME.x, HOME.y);
+    // somebody you have not met yet
+    for (const w of NEWER)
+      if (crew[w].on && !S.met[NEWER.indexOf(w)]) {
+        lost('Someone new', crew[w].p[0], crew[w].p[2]);
+        const a = scr(crew[w].p[0], SPOTS[w].h + 26, crew[w].p[2]);
+        if (a.s > 0) spotArrow(a.x, a.y);
+      }
+    if (!S.glassSeen && glassT > 6.5) {
+      const o = glassAt();
+      if (o) {
+        lost('Greenhouse', o.x, o.y);
+        const a = scr(o.x, 214, o.y);
+        if (a.s > 0) spotArrow(a.x, a.y);
+      }
+    }
     {
       const q = questSpot(track);
       if (q) {
@@ -8021,6 +9817,8 @@ function loop(t) {
         quality *= 0.8;
         resize();
       }
+      // still very slow at the lowest quality: the plain look is lighter
+      else if (slow / 80 > 45 && story) storybook(false);
       slow = frames = 0;
     }
   }

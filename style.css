@@ -1842,6 +1842,115 @@ h3 {
 .wcard.soon:focus-visible {
   border-color: #ffe49a;
 }
+/* mix and match: the mirror and its small buttons */
+.mirror {
+  position: sticky;
+  top: -14px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 0 -22px 6px;
+  padding: 12px 22px 10px;
+  background: linear-gradient(#2a2550 90%, #2a255000);
+}
+.mface {
+  width: 150px;
+  height: 150px;
+  border: 2px solid #e0b071;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 38%, #7a66b0, #352a62 72%);
+  overflow: hidden;
+}
+.mface canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform: scale(1.22);
+}
+@media (max-width: 560px), (max-height: 560px) {
+  .mface {
+    width: 112px;
+    height: 112px;
+  }
+}
+.mturn {
+  width: 44px;
+  height: 44px;
+  border: 2px solid #e0b07188;
+  border-radius: 50%;
+  background: #3a2c66;
+  font-size: 24px;
+  line-height: 1;
+  color: var(--cream);
+}
+.mturn:hover,
+.mturn:focus-visible {
+  border-color: #ffe49a;
+  outline: 0;
+}
+.mdust {
+  position: absolute;
+  right: 24px;
+  top: 16px;
+  font-weight: 700;
+  color: #ffe08a;
+}
+.wmix {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 8px;
+  margin: 10px 0 16px;
+}
+.wbit {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 6px 4px 8px;
+  background: #322758;
+  border: 2px solid #e0b07155;
+  border-radius: 14px;
+  font-size: 13px;
+  line-height: 1.2;
+  color: var(--cream);
+}
+.wbit .wpic {
+  height: 44px;
+}
+.wbit .wpic i {
+  width: 34px;
+  height: 34px;
+}
+.wbit .wpic i.bare {
+  border-style: dashed;
+  border-color: #e0b071;
+}
+.wbit .wpic img {
+  width: 58px;
+  height: 58px;
+  margin: -7px;
+}
+.wbit:hover,
+.wbit:focus-visible {
+  border-color: #ffe49a;
+  outline: 0;
+}
+.wbit.on {
+  border-color: var(--gold);
+  background: #57407f;
+}
+.wbit.try {
+  border-style: dashed;
+  border-color: #ffb0cf;
+}
+.wcost {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #ffe08a;
+}
 .wsoon {
   position: absolute;
   top: -11px;
@@ -1883,30 +1992,33 @@ h3 {
   opacity: 1;
 }
 
-/* Storybook Test: its message, and the warm and cool edges of the picture */
-#vis {
+/* the label of the testing switch */
+#admin {
   position: fixed;
-  right: calc(var(--r) + 14px);
-  bottom: calc(var(--b) + 14px);
+  left: 50%;
+  top: calc(var(--t, 0px) + 14px);
   z-index: 20;
+  max-width: calc(100vw - 32px);
   padding: 5px 16px;
-  background: #2a2550f2;
-  border: 2px solid #e0b071;
+  background: #6b2f58f2;
+  border: 2px solid #ffb0cf;
   border-radius: 16px;
   font-weight: 700;
   font-size: 14px;
   color: #fff1d2;
   opacity: 0;
-  transform: translateY(8px);
+  transform: translate(-50%, -8px);
   transition:
     opacity 0.25s,
     transform 0.25s;
   pointer-events: none;
 }
-#vis.on {
+#admin.on {
   opacity: 1;
-  transform: none;
+  transform: translate(-50%, 0);
 }
+
+/* the storybook look: warm and cool edges of the picture */
 #visv {
   position: fixed;
   inset: 0;
@@ -1919,4 +2031,110 @@ h3 {
 }
 .storybook #visv {
   opacity: 1;
+}
+
+/* the shovel and greenery pages of the Build Mode bar */
+.gchip {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 3px;
+  width: 88px;
+}
+.gchip i {
+  width: 30px;
+  height: 30px;
+  border: 2px solid #6b3f35;
+  border-radius: 9px;
+}
+.gchip i.undo {
+  border-style: dashed;
+  border-color: #e0b071;
+}
+.gchip svg {
+  width: 30px;
+  height: 30px;
+}
+.gchip b {
+  font-size: 13px;
+  line-height: 1.1;
+}
+.sizes {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  background: #1b174066;
+  border: 2px solid #e0b07188;
+  border-radius: 22px;
+}
+.sizes button {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 36px;
+  background: none;
+  border: 0;
+  border-radius: 18px;
+}
+.sizes button::before {
+  content: "";
+  width: var(--n);
+  height: var(--n);
+  background: #dcc9ee;
+  border-radius: 4px;
+}
+.sizes .on {
+  background: var(--plum);
+}
+.sizes .on::before {
+  background: var(--gold);
+}
+.sizes button:hover,
+.sizes button:focus-visible {
+  background: #775aa6;
+  outline: 0;
+}
+@media (max-width: 760px) {
+  .btabs {
+    justify-content: safe center;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .btab {
+    flex: none;
+  }
+  .gchip {
+    width: 78px;
+  }
+}
+@media (min-width: 761px) {
+  #bdock {
+    width: min(1010px, calc(100% - 24px));
+  }
+  #bdock .btab {
+    padding-inline: 9px;
+  }
+  #bdock .rate {
+    white-space: nowrap;
+  }
+  #bdock .rate .bar {
+    min-width: 24px;
+  }
+}
+
+/* colours for the thing being held in Build Mode */
+.tints button {
+  width: 34px;
+}
+.tints button::before {
+  width: 22px;
+  height: 22px;
+  background: var(--c);
+  border: 2px solid #6b3f35;
+  border-radius: 50%;
+}
+.tints .on::before {
+  background: var(--c);
+  border-color: var(--gold);
+  box-shadow: 0 0 0 2px #ffd98a88;
 }

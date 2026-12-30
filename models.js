@@ -3302,7 +3302,7 @@ const MODELS = [
       : ['New Moon', 'Crescent Moon', 'Half Moon', 'Full Moon'][c.moon] + ' rare crop.',
     c.moon === undefined ? c.z : 4,
   ]),
-  ['bed', 'Soil bed', 'Where crops grow.', 0],
+  ['bed', 'Log bed', 'Where crops grow, in a frame of honey-brown logs.', 0],
   ['tree', 'Meadow tree', 'Moonlit Meadow scenery.', 0],
   ['willow', 'Glow willow', 'Bioluminescent Marsh scenery.', 1],
   ['pine', 'Star pine', 'Crystal Cavern scenery.', 2],
@@ -3549,7 +3549,7 @@ CROPS.push(
     time: 22,
     z: -1,
     leaf: '#4fa58c',
-    hint: 'Where the meadow meets the marsh, a blue flower and a glowing cap lean close.',
+    hint: 'Side by side on a marsh pond, a blue flower and a glowing cap lean close.',
     bloom(n) {
       pet(n, 6, 2, 13, 5.4, 1.15, '#4fa39a', 0.12);
       for (const [x, h, s, r] of [
@@ -3585,7 +3585,7 @@ CROPS.push(
     time: 30,
     z: -1,
     leaf: '#6fd0b8',
-    hint: 'On the edge of the cavern, a glowing cap whispers to a crystal.',
+    hint: 'Under old moonlit glass, a glowing cap whispers to a crystal.',
     bloom(n) {
       pet(n, 5, 2, 12, 5.4, 1.15, '#6fbfae', 0.15, 0.3);
       P(n, Cyl, '#7fd6b8', 0, 23, 0, 3.2, 23.5, 3.2, { e: 0.15, sway: 0.02 });
@@ -4169,29 +4169,44 @@ function classicModels() {
     P(b, LunaBody, s, 0, BODY_AT.y, 0, BODY_AT.w, BODY_AT.h, BODY_AT.d, { r: 0 });
     P(b, Ball, s, 0, 56, 0, 23, 22.5, 21.5, {});
     n.eyes = mkface(b, 54, 20.3, 8.5, 2.9, { smile: 1, back: 3.2, sz: 0.8 });
-    // the sprout grows out of a little mound with a collar of leaves
-    P(b, Tail, stem, -1, 76, 0, 10, 11, 10, { rot: [0, 0, 0.35] });
-    P(b, Ball, leaf, 10, 88, 0, 7, 3.2, 4.5, { rot: [0, 0, 0.5] });
-    P(b, Ball, leaf, 4, 89, 0, 5, 2.6, 3.6, { rot: [0, 0, 2.5] });
-    P(b, Ball, stem, 5.4, 77.9, 0, 3.6, 2.4, 3.6, { o: 0.6, rot: [0, 0, -0.22] });
+    // colours the Wardrobe can change are kept in n.tint, so every outfit dresses the same parts
+    const tint = (n.tint = {
+        leaf: [],
+        stem: [],
+        bag: [],
+        flap: [],
+        strap: [],
+        cloak: [],
+        trim: [],
+        lamp: [],
+        glow: [],
+      }),
+      T = (k, q) => (tint[k].push(q), q);
+    // the sprout grows out of a little mound with a collar of leaves. Hats that cover the head hide it
+    const top = (n.sprout = G(b));
+    T('stem', P(top, Tail, stem, -1, 76, 0, 10, 11, 10, { rot: [0, 0, 0.35] }));
+    T('leaf', P(top, Ball, leaf, 10, 88, 0, 7, 3.2, 4.5, { rot: [0, 0, 0.5] }));
+    T('leaf', P(top, Ball, leaf, 4, 89, 0, 5, 2.6, 3.6, { rot: [0, 0, 2.5] }));
+    T('stem', P(top, Ball, stem, 5.4, 77.9, 0, 3.6, 2.4, 3.6, { o: 0.6, rot: [0, 0, -0.22] }));
     for (let i = 0; i < 5; i++) {
-      const t = G(b, 5.4, 78, 0, [0, 0, -0.22]),
+      const t = G(top, 5.4, 78, 0, [0, 0, -0.22]),
         q = G(t, 0, 0, 0, [0, (i * TAU) / 5 + 0.3, 0]);
-      P(q, Ball, leaf, 4.2, -0.5, 0, 3.5, 1, 2.1, { rot: [0, 0, -0.24], o: 0.5 });
+      T('leaf', P(q, Ball, leaf, 4.2, -0.5, 0, 3.5, 1, 2.1, { rot: [0, 0, -0.24], o: 0.5 }));
     }
     // satchel
-    P(b, Strap, '#9a674e', 0, 0, 0, 1, 1, 1, { o: 0.6 });
+    const strap = (n.strap = G(b)); // hidden under a cloak, so nothing shows through
+    T('strap', P(strap, Strap, '#9a674e', 0, 0, 0, 1, 1, 1, { o: 0.6 }));
     const bag = G(b, -17, 14, -1);
-    P(bag, Box, '#bd8260', 0, 0, 0, 7.5, 9.5, 11, { r: 5 });
-    P(bag, Box, '#a56d51', -1, 4, 0, 8, 5, 11.6, { r: 4 });
+    T('bag', P(bag, Box, '#bd8260', 0, 0, 0, 7.5, 9.5, 11, { r: 5 }));
+    T('flap', P(bag, Box, '#a56d51', -1, 4, 0, 8, 5, 11.6, { r: 4 }));
     P(bag, Ball, GOLD, -8.6, 1, 0, 1.8, 2.2, 2.2, { e: 0.3 });
     // rounded leather ends with a brass stud
     for (const [[x, y, z], k] of [
       [STRAP_A, 1],
       [STRAP_B, -1],
     ]) {
-      P(b, Ball, '#9a674e', x, y, z, 2.6, 2.6, 1.7, { o: 0.6 });
-      P(b, Ball, GOLD, x, y, z + k * 1.5, 1.25, 1.25, 0.8, { e: 0.3, o: 0.4 });
+      T('strap', P(strap, Ball, '#9a674e', x, y, z, 2.6, 2.6, 1.7, { o: 0.6 }));
+      P(strap, Ball, GOLD, x, y, z + k * 1.5, 1.25, 1.25, 0.8, { e: 0.3, o: 0.4 });
     }
     // arms. The lantern hangs from its handle inside her hand
     P(b, Ball, s, -14, 27, 5, 5.5, 9, 5.5, { rot: [0, 0, -0.35] });
@@ -4202,6 +4217,46 @@ function classicModels() {
     l.k.shift(); // the shared handle is swapped for one that reaches her hand
     l.p[1] = -1.6;
     P(n.lan, Handle, DARKW, 0, 0, 0, 1, 1, 1, { rot: [0, 0.75, 0] });
+    const warm = C('#ffe6a0');
+    (function find(q) {
+      if (q.g && q.g.c === warm) T('lamp', q);
+      if (q.glow) T('glow', q);
+      q.k.forEach(find);
+    })(n.lan);
+    // the cloak: it sits over the shoulders and under the satchel's strap
+    const cape = (n.cape = G(b));
+    T('cloak', P(cape, Cone, '#c4603f', 0, 31.5, -0.5, 24, 14.5, 21, { r: 4 }));
+    T('trim', P(cape, RingF, '#f3c06a', 0, 39, 0, 11, 9, 10, { o: 0.6 }));
+    T('trim', P(cape, Star, '#f3c06a', 0, 34, 15.6, 4, 4, 1.6, { r: 1, e: 0.4, o: 0.6 }));
+    for (let i = 0; i < 14; i++) {
+      const a = ((i + 0.5) * TAU) / 14;
+      T(
+        'trim',
+        P(cape, Ball, '#f3c06a', Math.sin(a) * 22.8, 19.6, Math.cos(a) * 19.8 - 0.5, 1.8, 1.8, 1.8, {
+          o: 0.3,
+        }),
+      );
+    }
+    cape.on = false;
+    // Pip's present: small glowing wings
+    const wings = (n.wings = G(b, 0, 30, -17));
+    for (const w of [-1, 1]) {
+      P(wings, Ball, '#fff0b8', w * 13, 7, 0, 12, 8, 1.6, { e: 0.55, o: 0.6, rot: [0, w * 0.35, w * 0.5] });
+      P(wings, Ball, '#d9ffe6', w * 10, -5, 0, 8, 5.6, 1.4, {
+        e: 0.55,
+        o: 0.6,
+        rot: [0, w * 0.35, -w * 0.4],
+      });
+    }
+    shine(wings, '#ffe59a', 70, 0.4, 0, 2, -6);
+    wings.on = false;
+    // one of each thing for her head. Only the one she wears is shown
+    n.hats = {};
+    for (const k in HATS) {
+      const h = (n.hats[k] = G(b));
+      HATS[k](h, T);
+      h.on = false;
+    }
     return n;
   };
   function lantern(to, k) {
@@ -4761,33 +4816,18 @@ function classicModels() {
   });
   mk.seed = (i = 0) => {
     const n = new Node();
-    P(n, Ball, '#7a5866', 0, 2, 0, 13, 5, 11);
+    P(n, Ball, '#7f5637', 0, 2, 0, 13, 5, 11);
     P(n, Ball, CROPS[i].col, 0, 8, 0, 5, 6.5, 5, { e: 0.5 });
     return n;
   };
   mk.sprout = (i = 0) => {
     const n = new Node(),
       c = CROPS[i];
-    P(n, Ball, '#7a5866', 0, 1, 0, 13, 4, 11);
+    P(n, Ball, '#7f5637', 0, 1, 0, 13, 4, 11);
     P(n, Cyl, c.leaf, 0, 9, 0, 2.4, 9, 2.4);
     petals(n, 2, 14, 9, 4.6, 0.95, c.leaf, 0.12, 1.57, 1);
     petals(n, 2, 8, 7, 4, 1.15, c.leaf, 0.12, 0.2, 1);
     P(n, Ball, c.col, 0, 20, 0, 4.6, 5.6, 4.6, { e: 0.6 });
-    return n;
-  };
-  mk.bed = () => {
-    const n = new Node();
-    P(n, Cyl, '#6e4b58', 0, -1, 0, 42, 8, 33, { r: 5 });
-    P(n, Cyl, '#84596a', 0, 4, 0, 35.5, 4.4, 26.5, { r: 3.5, o: 0 });
-    for (const [x, z] of [
-      [-20, -10],
-      [17, -13],
-      [22, 9],
-      [-15, 13],
-      [-28, 3],
-      [4, 18],
-    ])
-      P(n, Ball, '#9a6d79', x, 7, z, 4, 2, 3.2, { o: 0 });
     return n;
   };
 
@@ -5142,7 +5182,7 @@ function classicModels() {
         ? ['Moonlit Meadow', 'Bioluminescent Marsh', 'Crystal Cavern'][c.z] + ' crop.'
         : ['New Moon', 'Crescent Moon', 'Half Moon', 'Full Moon'][c.moon] + ' rare crop.',
     ]),
-    ['bed', 'Soil bed', 'Where crops grow.'],
+    ['bed', 'Log bed', 'Where crops grow, in a frame of honey-brown logs.'],
     ['tree', 'Meadow tree', 'Moonlit Meadow scenery.'],
     ['willow', 'Glow willow', 'Bioluminescent Marsh scenery.'],
     ['pine', 'Star pine', 'Crystal Cavern scenery.'],
@@ -5762,7 +5802,7 @@ MODELS.push(
   ['alchemy', 'Alchemy table', 'Turns plants into elixirs, lantern oils and gifts.', 3],
   ['dewdrop', 'Dewdrop Elixir', 'Crops grow twice as fast for a minute.', 1],
   ['starlight', 'Starlight Oil', 'Makes Luna’s lantern shine further, for good.', 2],
-  ['dreamtea', 'Dream Tea', 'The favourite gift of all three of the Nightcrew.', 3],
+  ['dreamtea', 'Dream Tea', 'The favourite gift of everyone in the Nightcrew.', 3],
 );
 
 /* ===== Spirit Critters, their homes and the Harvest Chest ===== */
@@ -6263,7 +6303,1715 @@ mk.moonharp = () => {
   return n;
 };
 
+/* ===== Marsh and Silk, the newer friends. Both stand on the ground, at y 0 ===== */
+mk.marsh = () => {
+  const n = new Node(),
+    f = '#8cbf96', // moss green
+    d = '#6fa585',
+    c = '#eaf3d3';
+  for (const s of [-1, 1]) {
+    P(n, Ball, d, s * 10, 2.8, 10, 8.2, 2.8, 8.6); // feet
+    for (const t of [-1, 0, 1])
+      P(n, Dot, d, s * 10 + t * 4.6, 2, 17.4 - Math.abs(t) * 1.4, 2.5, 2, 2.6, { o: 0.6 });
+    P(n, Ball, f, s * 12.5, 9.4, 0, 9, 9.4, 11.5); // folded legs
+  }
+  n.body = G(n);
+  const b = n.body;
+  P(b, Pear, f, 0, 20.5, 0, 17, 19, 14, { r: 4 });
+  P(b, Ball, c, 0, 17, 5, 12, 14, 10.4, { o: 0 });
+  // his arms rest on his tummy
+  n.arms = [-1, 1].map((s) => {
+    const a = G(b, s * 14.5, 28, 3, [0.5, 0, 0]);
+    P(a, Ball, f, 0, -6.5, 1, 4.5, 9, 4.7, { rot: [0, 0, s * 0.28] });
+    P(a, Ball, d, -s * 2.8, -14, 2.4, 3.9, 3.4, 3.7, { o: 0.7 });
+    return a;
+  });
+  n.head = G(b, 0, 45, 1);
+  const h = n.head;
+  P(h, Ball, f, 0, 0, 0, 23, 16.8, 18);
+  P(h, Ball, c, 0, -5.4, 5.6, 17.4, 8.6, 12.8, { o: 0 });
+  for (const s of [-1, 1]) P(h, Ball, f, s * 12, 13.6, 4, 7.8, 7.8, 7.4);
+  n.eyes = mkface(h, 14.4, 9.3, 12.2, 3.7, { cheek: 0 });
+  blush(h, [0, 0, 0], [23, 16.8, 18], 15.6, -1.4, 3.9, 2.5);
+  P(onBall(h, [0, -5.4, 5.6], [17.4, 8.6, 12.8], 0, -1.6, 0.4), Smile, INKY, 0, 0, 0, 5.4, 4, 2.4, { o: 0 });
+  for (const s of [-1, 1]) P(h, Dot, '#6b9a78', s * 2.2, 3, 17.6, 0.8, 0.7, 0.6, { o: 0 });
+  // the lily that grew on him
+  const pad = G(h, 0, 17.6, -3.4, [-0.06, 0.3, 0.05]);
+  P(pad, Cyl, '#5f9f78', 0, 0, 0, 13.4, 1.5, 11.6, { r: 1.3 });
+  P(pad, Cyl, '#79b98d', 0, 1.3, 0, 10.6, 0.7, 9, { r: 0.6, o: 0 });
+  const lily = G(pad, -2, 2, 1);
+  for (let i = 0; i < 6; i++) {
+    const a = (i * TAU) / 6;
+    P(lily, Ball, i % 2 ? '#ffc3dd' : '#ffd9ea', Math.sin(a) * 3.8, 2.2, Math.cos(a) * 3.8, 2.7, 3.3, 2.7, {
+      o: 0.6,
+      e: 0.12,
+    });
+  }
+  P(lily, Dot, '#ffe59a', 0, 4, 0, 2.3, 2.2, 2.3, { e: 0.8, o: 0.3 });
+  // a scarf of two leaves, tied at the front
+  P(b, RingF, '#4f8f86', 0, 32.6, 1, 14.2, 13, 12.4, { m: CLO, o: 0.8 });
+  P(b, Leaf, '#5fa593', -4.6, 25.6, 14.4, 4.2, 7.4, 2, { rot: [0.22, 0, 0.32], o: 0.7 });
+  P(b, Leaf, '#4f8f86', 4.2, 26.6, 14.6, 3.7, 6.4, 1.9, { rot: [0.2, 0, -0.38], o: 0.7 });
+  P(b, Ball, '#6db7a3', 0, 31.6, 15, 3, 2.8, 2.5, { o: 0.7 });
+  return n;
+};
+
+mk.silk = () => {
+  const n = new Node(),
+    gown = '#9b7bb8', // soft plum
+    dark = '#7f619e',
+    cream = '#fdf0e2';
+  // wings first, folded like a cloak behind her
+  n.wings = [-1, 1].map((s) => {
+    const w = G(n, s * 6, 31, -8.5, [0, s * 0.42, 0]);
+    P(w, Ball, '#c3a4dd', s * 14, 7, 0, 17, 15.5, 2.5, { rot: [0, 0, s * 0.42] });
+    P(w, Ball, '#a888c9', s * 11.5, -13, 0.4, 12.6, 14.5, 2.3, { rot: [0, 0, -s * 0.3] });
+    // the same marks front and back, so she looks right from every side
+    for (const z of [-1, 1]) {
+      P(w, Ball, '#fbe0a8', s * 17.5, 9, z * 2, 6.4, 6.4, 1, { o: 0, e: 0.35 });
+      P(w, Dot, '#8a62a6', s * 17.5, 9, z * 2.7, 2.7, 2.7, 0.7, { o: 0 });
+      P(w, Dot, '#fbe0a8', s * 13.5, -17, z * 2, 3.6, 4, 0.9, { o: 0, e: 0.35 });
+    }
+    return w;
+  });
+  for (const s of [-1, 1]) P(n, Ball, dark, s * 5.8, 2.7, 7.4, 5.2, 2.7, 6.4);
+  n.body = G(n);
+  const b = n.body;
+  P(b, Pear, gown, 0, 20.4, 0, 15.6, 19.2, 13, { r: 4, m: CLO });
+  P(b, Ball, '#efe0f2', 0, 15.4, 5.6, 9, 13, 8.3, { o: 0, m: CLO });
+  for (const y of [9.5, 15.5, 21.5])
+    P(b, Dot, GOLD, 0, y, 13.9 - Math.abs(y - 15) * 0.12, 1.3, 1.3, 0.9, { o: 0, e: 0.4 });
+  // a warm shawl, and a ruff of moth fluff
+  P(b, RingF, '#f0c983', 0, 32, 0.4, 14.4, 15, 12.6, { m: CLO, o: 0.8 });
+  for (let i = 0; i < 11; i++) {
+    const a = (i * TAU) / 11;
+    P(
+      b,
+      Ball,
+      i % 2 ? '#fff7ec' : cream,
+      Math.sin(a) * 10.6,
+      36.4 - Math.cos(a) * 1.2,
+      Math.cos(a) * 9.6 + 0.6,
+      4.7,
+      4.1,
+      4.3,
+      { o: 0.6 },
+    );
+  }
+  n.head = G(b, 0, 50, 1);
+  const h = n.head;
+  P(h, Ball, cream, 0, 0, 0, 17.6, 15.8, 15.6);
+  P(h, Ball, '#fff9ef', 0, 9.6, 5.6, 8.4, 5, 7, { o: 0 }); // a tuft on her brow
+  n.eyes = mkface(h, 0.4, 13.7, 6.9, 3.3, { cheek: 0 });
+  blush(h, [0, 0, 0], [17.6, 15.8, 15.6], 11.4, -4.6, 3.3, 2.1);
+  P(h, Smile, INKY, 0, -4.4, 15.1, 2.7, 2.3, 2, { o: 0 });
+  n.ants = [-1, 1].map((s) => {
+    const a = G(h, s * 6, 13.2, 1.5, [0.12, 0, -s * 0.5]);
+    P(a, Barrel, dark, 0, 9, 0, 1.15, 10.4, 1.15, { o: 0.5 });
+    for (let i = 0; i < 5; i++)
+      for (const q of [-1, 1])
+        P(a, Ball, '#c9a6dd', q * (3.5 - i * 0.35), 7 + i * 3, 0, 3.4 - i * 0.35, 1.35, 1.2, {
+          o: 0.4,
+          rot: [0, 0, q * 0.55],
+        });
+    P(a, Dot, GOLD, 0, 21, 0, 2.3, 2.3, 2.3, { e: 0.9, o: 0.5 });
+    return a;
+  });
+  // one arm rests, and the other holds up a little lantern on a ribbon
+  const rest = G(b, -13, 29, 3, [0.45, 0, -0.2]);
+  P(rest, Ball, gown, 0, -6, 1, 3.9, 8, 4.1, { m: CLO });
+  P(rest, Ball, cream, 2, -13, 2, 3, 2.8, 2.9, { o: 0.6 });
+  const up = G(b, 13, 29, 4);
+  P(up, Ball, gown, 4.2, 1, 3, 7.8, 3.9, 4.2, { m: CLO, rot: [0, -0.4, 0.34] });
+  P(up, Ball, cream, 11, 4.4, 6, 3, 2.9, 2.9, { o: 0.6 });
+  n.lan = G(b, 24.4, 32.4, 10.4);
+  P(n.lan, Barrel, '#f3a6bd', 0, -2.6, 0, 0.9, 4.4, 0.9, { o: 0.3 });
+  P(n.lan, Ball, '#ffdf9e', 0, -13, 0, 6.4, 7.2, 6.4, { e: 0.85, o: 0.8 });
+  for (const y of [-6.4, -19.6]) P(n.lan, Cyl, '#c98a50', 0, y, 0, 3.5, 1.2, 3.5, { r: 0.9, o: 0.6 });
+  for (const s of [-1, 1])
+    P(n.lan, Ball, '#f3a6bd', s * 2.6, 0.6, 0.6, 2.8, 1.6, 1.2, { o: 0.5, rot: [0, 0, s * 0.5] });
+  shine(n.lan, '#ffc987', 76, 0.5, 0, -13, 0);
+  return n;
+};
+
+idle.marsh = (n, T) => {
+  shutEyes(n, (T + 0.9) % 4.4 < 0.17);
+  const q = Math.sin(T * 1.7) * 0.018;
+  n.body.s = [1 - q, 1 + q, 1 - q];
+  n.head.r = [Math.sin(T * 0.85) * 0.035, Math.sin(T * 0.5) * 0.1, Math.sin(T * 0.62) * 0.05];
+  n.arms.forEach((a, i) => (a.r[0] = 0.5 + Math.sin(T * 1.7 + i * 0.6) * 0.05));
+};
+
+idle.silk = (n, T) => {
+  shutEyes(n, (T + 2.4) % 3.9 < 0.15);
+  const q = Math.sin(T * 2) * 0.015;
+  n.body.s = [1 - q, 1 + q, 1 - q];
+  n.head.r = [Math.sin(T * 0.9) * 0.03, Math.sin(T * 0.55) * 0.09, Math.sin(T * 0.75) * 0.06];
+  n.ants.forEach((a, i) => (a.r[2] = (i ? -1 : 1) * (0.5 + Math.sin(T * 2.3 + i) * 0.06)));
+  n.wings.forEach((w, i) => (w.r[1] = (i ? 1 : -1) * (0.42 + Math.sin(T * 1.3) * 0.12)));
+  n.lan.r = [Math.sin(T * 1.6) * 0.09, 0, Math.sin(T * 1.9) * 0.1];
+};
+
+// Marsh's place: a toadstool seat with his watering can, a jar of glow, and some reeds
+mk.marshspot = () => {
+  const n = new Node();
+  P(n, Cyl, '#8fa79f', 0, -0.6, 1, 42, 2.2, 20, { r: 1.8, o: 0.7 });
+  P(n, Barrel, '#f3e6d2', -20, 9, -3, 6.4, 10, 6.4);
+  P(n, Cap, '#7fbf9f', -20, 20, -3, 14, 7, 13, { r: 3 });
+  for (const [x, z] of [
+    [-26, 4],
+    [-16, 6],
+    [-21, -10],
+  ])
+    P(n, Ball, '#eafbe4', x, 24, z - 1, 2.4, 1.4, 2.2, { o: 0 });
+  const c = mk.can();
+  c.p = [-21, 27, -2];
+  c.s = [0.62, 0.62, 0.62];
+  c.r = [0, 0.5, 0];
+  n.add(c);
+  P(n, Cyl, '#b9e8df', -35, 8, 9, 4.4, 6.4, 4.4, { r: 1.8, a: 0.5, o: 0, sp: 0.9, e: 0.3 });
+  P(n, Ball, '#b6ffd8', -35, 7, 9, 2.6, 3.2, 2.6, { e: 1.2, o: 0 });
+  P(n, Cyl, '#a8734f', -35, 15.4, 9, 3.6, 1.6, 3.6, { r: 1, o: 0.6 });
+  for (const [x, z, h] of [
+    [-36, -11, 25],
+    [-31, -14, 31],
+    [-40, -7, 18],
+  ]) {
+    P(n, Cyl, '#5f9f86', x, h * 0.6, z, 1.1, h * 0.7, 1.1, { sway: 0.06, o: 0.5 });
+    P(n, Barrel, '#a8734f', x, h * 1.32, z, 2.7, 6, 2.7, { sway: 0.06 });
+  }
+  shine(n, '#9dffcf', 70, 0.32, -35, 9, 12);
+  return n;
+};
+
+// Silk's place: a small loom with a half-finished weave, and two paper lanterns
+mk.silkspot = () => {
+  const n = new Node();
+  P(n, Cyl, '#8f86ad', 0, -0.6, 1, 43, 2.2, 20, { r: 1.8, o: 0.7 });
+  for (const x of [-39, -5]) P(n, Barrel, WOOD, x, 28, -5, 2.9, 30, 2.9);
+  P(n, Barrel, PALEW, -22, 56, -5, 2.6, 23, 2.6, { rot: [0, 0, Math.PI / 2] });
+  P(n, Barrel, PALEW, -22, 12, -5, 2.2, 19, 2.2, { rot: [0, 0, Math.PI / 2] });
+  // the weave: bands of colour, then bare threads waiting above
+  for (const [y, h, c] of [
+    [17, 3.4, '#9b7bb8'],
+    [23.6, 3.2, '#f3a6bd'],
+    [29.8, 3, '#f0c983'],
+    [35, 2.2, '#c3a4dd'],
+  ])
+    P(n, Box, c, -22, y, -5, 13.4, h, 1, { r: 0.8, o: 0.5, m: CLO, e: 0.08 });
+  for (let i = 0; i < 6; i++)
+    P(n, Cyl, '#fff3dc', -33 + i * 4.4, 46, -5, 0.45, 9.4, 0.45, { r: 0.3, o: 0, e: 0.5 });
+  // lanterns on the crossbar
+  for (const [x, c, s] of [
+    [-44, '#ffd08a', 1],
+    [2, '#f6b0c6', 0.85],
+  ]) {
+    P(n, Cyl, '#8d5f4c', x, 53, -4, 0.7, 4, 0.7, { r: 0.4, o: 0.3 });
+    P(n, Ball, c, x, 42, -4, 7 * s, 8 * s, 7 * s, { e: 0.75, o: 0.8 });
+    for (const q of [-1, 1]) P(n, Cyl, '#c98a50', x, 42 + q * 7.6 * s, -4, 3.6, 1.1, 3.6, { r: 0.8, o: 0.5 });
+  }
+  // a basket of thread
+  P(n, Barrel, '#c99a68', -24, 5.4, 10, 9, 5.6, 7.4, { r: 2 });
+  for (const [x, z, c] of [
+    [-28, 9, '#c3a4dd'],
+    [-20, 9, '#f3a6bd'],
+    [-24, 13, '#f0c983'],
+  ])
+    P(n, Ball, c, x, 11.4, z, 4, 3.6, 3.8, { o: 0.6, m: CLO });
+  shine(n, '#ffc48a', 90, 0.34, -22, 44, 4);
+  return n;
+};
+
+// a copper watering can, with a dent like a smile
+mk.can = () => {
+  const n = new Node();
+  P(n, Barrel, '#c98a5a', 0, 9, 0, 10, 9, 8.6, { m: MET, r: 2.4 });
+  P(n, Cyl, '#a86c46', 0, 17.4, 0, 7.4, 1.2, 6.4, { m: MET, r: 0.9, o: 0.6 });
+  P(n, Barrel, '#c98a5a', 14.4, 13, 0, 2.1, 9.4, 2.1, { m: MET, rot: [0, 0, -0.85] });
+  P(n, Cyl, '#a86c46', 21.6, 19.4, 0, 4, 1.5, 4, { m: MET, r: 1, rot: [0, 0, -0.85], o: 0.7 });
+  P(n, Hoop, '#a86c46', 0, 17, 0, 8, 9.4, 14, { m: MET, o: 0.6 });
+  P(n, Smile, '#8a5236', -0.4, 9, 8.6, 3.6, 2.6, 1.4, { o: 0 });
+  P(n, Ball, '#bff6ff', 0, 17.8, 0, 5.4, 1, 4.6, { e: 0.9, o: 0 });
+  return n;
+};
+
+// a spool of moonthread
+mk.spool = () => {
+  const n = new Node(),
+    q = G(n, 0, 8.4, 0, [0, 0.5, 1.35]);
+  for (const y of [-9, 9]) P(q, Cyl, PALEW, 0, y, 0, 8.4, 1.7, 8.4, { r: 1.1 });
+  P(q, Barrel, '#e9e2ff', 0, 0, 0, 6.8, 8, 6.8, { e: 0.8, o: 0.7 });
+  for (const y of [-4.6, -1.5, 1.6, 4.7]) P(q, RingT, '#b7a8ee', 0, y, 0, 7, 8, 7, { o: 0 });
+  shine(n, '#d9d0ff', 80, 0.6, 0, 9, 0);
+  return n;
+};
+
+// Marsh's and Silk's gifts: blueprints for Build Mode
+mk.reedlamp = () => {
+  const n = new Node();
+  P(n, Ball, '#7fae7c', 0, 1.4, 0, 16, 3.4, 12.6, { o: 0.7 });
+  for (const [x, z, t] of [
+    [-6, 0, -0.1],
+    [6, 1, 0.1],
+    [0, -5, 0],
+  ])
+    P(n, Cyl, '#5f9f86', x, 27, z, 1.5, 27, 1.5, { rot: [0, 0, t], o: 0.6 });
+  P(n, Ball, '#c4ffd9', 0, 46, 0, 9.4, 11, 9.4, { e: 0.95, o: 0.8 });
+  for (let i = 0; i < 6; i++) {
+    const a = (i * TAU) / 6;
+    P(n, Leaf, i % 2 ? '#6fae8c' : '#5f9f86', Math.sin(a) * 8.4, 40, Math.cos(a) * 8.4, 3.6, 9, 1.7, {
+      rot: [Math.cos(a) * 0.3, a, -Math.sin(a) * 0.3],
+      o: 0.6,
+    });
+  }
+  P(n, Barrel, '#a8734f', 0, 62, 0, 2.9, 7, 2.9);
+  shine(n, '#9dffcf', 120, 0.5, 0, 46, 8);
+  return n;
+};
+
+mk.silkline = () => {
+  const n = new Node();
+  for (const s of [-1, 1]) {
+    P(n, Barrel, WOOD, s * 56, 38, 0, 3.4, 40, 3.4);
+    P(n, Ball, GOLD, s * 56, 80, 0, 4, 4, 4, { e: 0.6, o: 0.6 });
+    P(n, Ball, '#8a83aa', s * 56, 1.6, 0, 7.4, 3.4, 7, { o: 0.7 });
+  }
+  const Y = (x) => 74 - 15 * (1 - (x / 56) ** 2);
+  for (let i = 0; i < 12; i++) {
+    const x = -51.3 + i * 9.33;
+    P(n, Ball, i % 2 ? '#f3a6bd' : '#c3a4dd', x, Y(x), 0, 5.4, 1.1, 1.1, {
+      o: 0.3,
+      rot: [0, 0, (30 * x) / 56 / 56],
+      m: CLO,
+    });
+  }
+  for (const [x, c, k] of [
+    [-36, '#ffd08a', 0.9],
+    [-12.5, '#f6b0c6', 1.08],
+    [12.5, '#cdb4f2', 1.08],
+    [36, '#ffd08a', 0.9],
+  ]) {
+    const l = G(n, x, Y(x), 0);
+    P(l, Cyl, '#8d5f4c', 0, -3.6, 0, 0.6, 3.6, 0.6, { r: 0.4, o: 0.2, sway: 0.02 });
+    P(l, Ball, c, 0, -7 - 8 * k, 0, 7.4 * k, 8.4 * k, 7.4 * k, { e: 0.8, o: 0.8, sway: 0.02 });
+    P(l, Cyl, '#c98a50', 0, -7, 0, 3.4, 1.1, 3.4, { r: 0.8, o: 0.5, sway: 0.02 });
+    P(l, Barrel, c, 0, -11 - 17 * k, 0, 1, 3.6, 1, { o: 0.3, sway: 0.03 });
+  }
+  shine(n, '#ffb9a0', 150, 0.42, 0, 50, 8);
+  return n;
+};
+
+/* ===== Things for Luna's head. They are built around her head: its middle is 56 high and it is 23 wide, 22.5 tall
+   and 21.5 deep, so anything that keeps above 63 at the front stays clear of her eyes. T marks a colour that changes ===== */
+const HATS = {
+  // a cap of leaves with a curly stem. It takes the colour of her sprout
+  leaf(n, T) {
+    T('leaf', P(n, Ball, '#93c47d', 0, 70, -1.5, 24.4, 12.4, 22.8, { r: 3 }));
+    for (let i = 0; i < 9; i++) {
+      const q = G(n, 0, 0, -1.5, [0, (i * TAU) / 9 + 0.35, 0]);
+      T(
+        i % 2 ? 'leaf' : 'stem',
+        P(q, Leaf, '#93c47d', 0, 72.6, 20.2, 8.4, 9, 4, { rot: [2.05, 0, 0], o: 0.7 }),
+      );
+    }
+    for (let i = 0; i < 5; i++) {
+      const q = G(n, 0, 0, -1.5, [0, (i * TAU) / 5, 0]);
+      T(i % 2 ? 'stem' : 'leaf', P(q, Leaf, '#93c47d', 0, 81.4, 8.4, 7, 8, 3, { rot: [1.72, 0, 0], o: 0.6 }));
+    }
+    T('stem', P(n, Tail, '#7fa86c', -1, 80, -1, 8, 9, 8, { rot: [0, 0, 0.3] }));
+  },
+  // a Moonflower tucked over one eye. The sprout stays
+  clip(n) {
+    const q = onBall(n, [0, 56, 0], [23, 22.5, 21.5], 13.5, 69.5, -0.6);
+    for (const a of [0.5, 2.3, 4.3])
+      P(q, Leaf, '#7fae7c', Math.sin(a) * 6.4, Math.cos(a) * 6.4, 0.6, 3.6, 5.4, 1.4, {
+        rot: [0, 0, -a],
+        o: 0.6,
+      });
+    for (let i = 0; i < 6; i++) {
+      const a = (i * TAU) / 6;
+      P(q, Ball, i % 2 ? '#c9c4ff' : '#dcd9ff', Math.sin(a) * 4.7, Math.cos(a) * 4.7, 1.8, 3.1, 4.5, 1.7, {
+        rot: [0, 0, -a],
+        o: 0.6,
+        e: 0.22,
+      });
+    }
+    P(q, Ball, '#ffe59a', 0, 0, 3.2, 2.7, 2.7, 2, { e: 0.8, o: 0.4 });
+  },
+  // a small witch hat with a bent tip
+  witch(n) {
+    const h = G(n, 0, 71.4, -2, [-0.1, 0, 0.09]);
+    P(h, Cyl, '#5b478f', 0, 0, 0, 27.5, 1.8, 26, { r: 1.6 });
+    P(h, Cone, '#6a55a2', 0, 10.4, 0, 18.6, 12, 17.6, { r: 4 });
+    P(h, Cyl, '#f3c06a', 0, 3, 0, 18.9, 2.1, 17.9, { r: 1.6, o: 0.6 });
+    const t = G(h, 0.4, 17.4, 0, [0, 0, -0.7]);
+    P(t, Cone, '#6a55a2', 0, 5.4, 0, 6.8, 7.6, 6.4, { r: 2.4 });
+    P(t, Star, '#ffe59a', 0, 14.4, 0, 3.8, 3.8, 1.5, { e: 0.9, r: 1, o: 0.6 });
+  },
+  // a bow with a tiny lantern hanging from it. The sprout stays
+  ribbon(n, T) {
+    const q = onBall(n, [0, 56, 0], [23, 22.5, 21.5], -14.5, 69, 0.5);
+    for (const s of [-1, 1]) {
+      P(q, Ball, '#e58aa6', s * 6, 1, 1.6, 5.6, 4.2, 2.4, { rot: [0, 0, s * 0.35], o: 0.7, m: CLO });
+      P(q, Ball, '#c96a8a', s * 5.4, 0.8, 3, 2.6, 1.7, 1.4, { rot: [0, 0, s * 0.35], o: 0, m: CLO });
+    }
+    P(q, Ball, '#d9789a', 0, 0, 2.8, 2.7, 3, 2.2, { o: 0.6, m: CLO });
+    // it hangs straight down beside her cheek
+    P(n, Barrel, '#d9789a', -24.6, 62.4, 7.4, 0.8, 6, 0.8, { o: 0.4, rot: [0, 0, -0.34], m: CLO });
+    P(n, Cone, '#c98a50', -26.6, 56, 7.6, 3.7, 1.6, 3.7, { r: 0.7, o: 0.6 });
+    T('lamp', P(n, Barrel, '#ffe6a0', -26.6, 52, 7.6, 2.9, 3.3, 2.9, { e: 1.3, o: 0.6 }));
+    P(n, Cyl, '#c98a50', -26.6, 48.4, 7.6, 3.4, 0.9, 3.4, { r: 0.6, o: 0.6 });
+    T('glow', shine(n, '#ffb45c', 26, 0.4, -26.6, 52, 8));
+  },
+};
+
+/* Dresses Luna. Every combination goes through here, for the Luna in the garden and the one in the Wardrobe.
+   o: { leaf: [leaf, stem], bag, cape: [cloth, trim] or nothing, wings, hat: a key of HATS or nothing, lamp: { c, g } } */
+function dressLuna(n, o) {
+  const t = n.tint,
+    paint = (k, h) => t[k].forEach((q) => (q.g.c = C(h))),
+    plain = o.bag === '#bd8260';
+  paint('leaf', o.leaf[0]);
+  paint('stem', o.leaf[1]);
+  paint('bag', o.bag);
+  paint('flap', plain ? '#a56d51' : blend(o.bag, '#1d1430', 0.16));
+  paint('strap', plain ? '#9a674e' : blend(o.bag, '#1d1430', 0.24));
+  n.cape.on = !!o.cape;
+  n.strap.on = !o.cape;
+  if (o.cape) {
+    paint('cloak', o.cape[0]);
+    paint('trim', o.cape[1]);
+  }
+  n.wings.on = !!o.wings;
+  for (const k in n.hats) n.hats[k].on = k === o.hat;
+  n.sprout.on = o.hat !== 'leaf' && o.hat !== 'witch';
+  paint('lamp', o.lamp.c);
+  t.glow.forEach((q) => (q.glow[1] = C(o.lamp.g)));
+}
+
+// the Luna in the Wardrobe mirror, and a picture of each thing for her head
+mk.mirror = () => {
+  const n = mk.luna();
+  n.hats.witch.on = true; // the tallest one, so the picture leaves room for it
+  return n;
+};
+for (const k in HATS)
+  mk['hat_' + k] = () => {
+    const n = new Node();
+    HATS[k](n, (_, q) => q);
+    return n;
+  };
+
+/* ===== The village houses ===== */
+const HalfRound = extrude(arcPts(23, 0, Math.PI), [0, 0.35]), // half a barrel: Nimbus's roof
+  RoofLip = tube(
+    arcPts(23, 0, Math.PI).map(([x, y]) => [x * 57, y * 41, 0]),
+    () => 4,
+    9,
+  ),
+  PerchRail = tube(
+    arcPts(21, -Math.PI * 1.06, Math.PI * 0.06).map(([x, y]) => [x * 46, y * 38, 0]),
+    () => 2.1,
+    8,
+  ),
+  ReedRing = tube(
+    arcPts(33, 0, TAU).map(([x, y]) => [x * 37.6, y * 31.6, 0]),
+    () => 1.5,
+    6,
+  );
+
+// a round window that glows, with a wooden rim and a cross
+const roundWin = (n, x, y, z, s, turn = 0, rim = DARKW) => {
+    const w = G(n, x, y, z, [0, turn, 0]);
+    P(w, Cyl, rim, 0, 0, 0, s + 3.4, 2.6, s + 3.4, { rot: [Math.PI / 2, 0, 0], r: 2 });
+    P(w, Cyl, '#ffdf96', 0, 0, 1.4, s, 2, s, { rot: [Math.PI / 2, 0, 0], r: 1.4, e: 1.05, o: 0.4 });
+    P(w, Box, rim, 0, 0, 3.6, 0.9, s, 0.7, { o: 0 });
+    P(w, Box, rim, 0, 0, 3.6, s, 0.9, 0.7, { o: 0 });
+    return w;
+  },
+  // an arched door with boards and a knob
+  arched = (n, x, y, z, w, h, turn = 0, col = '#a56d4a') => {
+    const q = G(n, x, y, z, [0, turn, 0]);
+    P(q, Arch, DARKW, 0, 0, 0, w + 4.4, h + 3.6, 3.4, { r: 3 });
+    P(q, Arch, col, 0, -1.2, 2.4, w, h, 3, { r: 2.4, o: 0.7 });
+    for (const t of [-0.34, 0.34]) P(q, Box, '#84573f', t * w, -3, 5.4, 0.6, h * 0.72, 0.4, { o: 0 });
+    P(q, Ball, GOLD, w * 0.58, -h * 0.12, 6.2, 1.8, 1.8, 1.6, { e: 0.3, o: 0.4 });
+    return q;
+  },
+  // a paper lantern on a string. y is the top of the string
+  paper = (n, x, y, z, c, s = 1) => {
+    P(n, Cyl, DARKW, x, y - 3, z, 0.6, 3.4, 0.6, { r: 0.4, o: 0.2, sway: 0.01 });
+    P(n, Ball, c, x, y - 6 - 7 * s, z, 6.4 * s, 7.4 * s, 6.4 * s, { e: 0.8, o: 0.8, sway: 0.01 });
+    P(n, Cyl, '#c98a50', x, y - 6.4, z, 3 * s, 1, 3 * s, { r: 0.7, o: 0.5, sway: 0.01 });
+    P(n, Cyl, '#c98a50', x, y - 6 - 14.2 * s, z, 2.6 * s, 0.9, 2.6 * s, { r: 0.7, o: 0.5, sway: 0.01 });
+  },
+  tuftOf = (n, x, y, z, s, c = '#7fae7c') =>
+    P(n, Ball, c, x, y, z, s * 1.4, s * 0.5, s, { o: 0.6, sp: 0.08 });
+
+// Hoots: a hollow oak stump with a lookout on top
+mk.owlhouse = () => {
+  const n = new Node();
+  P(n, Barrel, '#9c6b4d', 0, 42, 0, 43, 48, 36, { r: 6 });
+  P(n, Cyl, '#8d5f4c', 0, 12, 0, 46, 16, 39, { r: 9 });
+  for (let i = 0; i < 9; i++) {
+    const a = (i * TAU) / 9 + 0.35,
+      l = 10 + hz(i, 41) * 6;
+    P(n, Ball, i % 2 ? '#8d5f4c' : '#9c6b4d', Math.sin(a) * 46, 5, Math.cos(a) * 38, 8, 7, l, {
+      rot: [0, a, 0],
+    });
+  }
+  // bark lines
+  for (const [x, y, h] of [
+    [-34, 48, 13],
+    [-25, 26, 9],
+    [31, 54, 14],
+    [36, 30, 8],
+  ]) {
+    const z = 36 * Math.sqrt(Math.max(0.05, 1 - (x / 44) ** 2));
+    P(n, Box, '#75503c', x, y, z + 0.4, 0.9, h, 0.8, {
+      o: 0,
+      r: 0.6,
+      rot: [0, Math.atan2(x / 44, z / 36), 0],
+    });
+  }
+  arched(n, -7, 25, 36.5, 13, 20);
+  roundWin(n, 21, 53, 33, 8.4, 0.42);
+  // the awning over his door
+  for (let i = 0; i < 5; i++)
+    P(n, Box, i % 2 ? '#fff0dc' : '#c9735f', -23 + i * 8, 51.4, 44, 4.2, 1.7, 10.6, {
+      rot: [0.5, 0, 0],
+      r: 1.3,
+      o: 0.6,
+    });
+  // the lookout: a deck, a railing round the back and sides, and moss creeping over the edge
+  P(n, Cyl, '#b5805a', 0, 94, 0, 52, 4, 44, { r: 2.6 });
+  P(n, Cyl, '#cf9c70', 0, 98, 0, 46, 0.9, 38, { r: 0.7, o: 0 });
+  for (let i = 0; i < 7; i++) {
+    const a = 1.75 + (i * 2.78) / 6,
+      x = Math.sin(a) * 46,
+      z = Math.cos(a) * 38;
+    P(n, Barrel, '#8d5f4c', x, 108, z, 2.3, 11, 2.3, { o: 0.7 });
+  }
+  P(n, PerchRail, '#b5805a', 0, 118, 0, 1, 1, 1, { o: 0.7, rot: [Math.PI / 2, 0, 0] });
+  for (const [x, z, s] of [
+    [-38, 25, 9],
+    [-46, 6, 8],
+    [40, 23, 8.4],
+    [47, 0, 7],
+  ])
+    tuftOf(n, x, 97, z, s);
+  for (const [x, l] of [
+    [-43, 5],
+    [41, 4],
+  ])
+    for (let i = 0; i < l; i++)
+      P(
+        n,
+        Ball,
+        i % 2 ? '#7fae7c' : '#6d9a72',
+        x + Math.sin(i * 1.4) * 2,
+        90 - i * 6.4,
+        24 - Math.abs(i - 2),
+        4.6 - i * 0.5,
+        4 - i * 0.4,
+        3.4,
+        { o: 0.6, sway: 0.01 },
+      );
+  // a lantern hung from the branch at the side
+  P(n, Barrel, '#8d5f4c', 51, 74, 10, 3.4, 13, 3.4, { rot: [0, 0, -1.15] });
+  paper(n, 60, 78, 10, '#ffd08a', 0.95);
+  shine(n, '#ffc46b', 150, 0.36, 0, 52, 48);
+  return n;
+};
+
+// Nimbus: a pale cabin under a curved, starry roof, resting on a cloud
+mk.cathouse = () => {
+  const n = new Node(),
+    ROOFS = ['#7d8cc9', '#97a6de'];
+  for (const [x, z, s] of [
+    [-50, 14, 15],
+    [-30, 38, 14],
+    [30, 39, 14],
+    [51, 12, 15],
+    [44, -26, 15],
+    [-45, -26, 14],
+    [0, -40, 15],
+    [-10, 43, 8],
+    [12, 44, 8],
+  ])
+    P(n, Ball, '#eef0fb', x, s * 0.42, z, s, s * 0.66, s * 0.86, { o: 0.8, sp: 0.08 });
+  P(n, Box, '#e6d8c6', 0, 32, 0, 46, 30, 36, { r: 7 });
+  for (const y of [18, 30, 42])
+    for (const s of [-1, 1]) P(n, Box, '#c9b59f', 0, y, s * 36.2, 40, 0.7, 0.5, { o: 0, r: 0.4 });
+  for (const x of [-43, 43]) for (const z of [-33, 33]) P(n, Barrel, '#cf9c70', x, 31, z, 4.4, 32, 4.4);
+  // the roof is half a barrel, running from front to back
+  P(n, HalfRound, ROOFS[0], 0, 58, 0, 57, 41, 45, { r: 2 });
+  for (const z of [-44, 46]) P(n, RoofLip, ROOFS[1], 0, 58, z, 1, 1, 1, { o: 0.9 });
+  // the gable under it, then the moon and stars
+  P(n, HalfRound, '#f3e9dc', 0, 58, 44, 51, 35, 2.4, { o: 0.4, r: 1 });
+  P(n, Moonlet, GOLD, 0, 76, 47.4, 9.4, 9.4, 3, { e: 0.6, o: 0.7 });
+  for (const [x, y, z, s] of [
+    [-37, 88, 20, 4.6],
+    [38, 88, 4, 5],
+    [-31, 92, -18, 4],
+    [30, 93, -26, 4.4],
+    [47, 78, 28, 3.6],
+    [-48, 77, -2, 3.8],
+  ])
+    P(n, Star, '#fff0b8', x, y + 1, z, s, s, 1.6, { e: 0.9, o: 0.4, r: 1, rot: [-0.3, 0, -x * 0.018] });
+  arched(n, -13, 24, 36.4, 12, 19, 0, '#8d7fb4');
+  roundWin(n, 20, 36, 36, 8.6, 0, '#cf9c70');
+  P(n, Box, '#cf9c70', 20, 24, 41, 11, 2, 3.4, { r: 1.4, o: 0.7 });
+  for (const x of [13, 20, 27])
+    P(n, Ball, ['#ffc3dd', '#fff0c4', '#cdb4f2'][(x - 13) / 7], x, 28, 42, 3.4, 3, 3, { o: 0.6, e: 0.15 });
+  // wind chimes by the door
+  const w = G(n, -44, 54, 46);
+  P(w, Cyl, '#cf9c70', 0, 0, 0, 6.4, 1.2, 6.4, { r: 0.9, o: 0.6 });
+  for (let i = 0; i < 4; i++) {
+    const a = (i * TAU) / 4 + 0.4;
+    P(
+      w,
+      Barrel,
+      ['#dfe6ff', '#cdb4f2'][i % 2],
+      Math.sin(a) * 4,
+      -10 - (i % 3) * 2,
+      Math.cos(a) * 4,
+      1.1,
+      7.4 + (i % 3) * 1.6,
+      1.1,
+      { o: 0.4, e: 0.2, sway: 0.05 },
+    );
+  }
+  P(w, Star, GOLD, 0, -25, 0, 3.4, 3.4, 1.3, { e: 0.7, o: 0.4, sway: 0.06 });
+  shine(n, '#c9d2ff', 150, 0.34, 0, 50, 50);
+  return n;
+};
+
+// Pip: an acorn-capped mushroom with a glowing chimney
+mk.flyhouse = () => {
+  const n = new Node();
+  P(n, Barrel, '#f8ead2', 0, 26, 0, 32, 30, 28, { r: 5 });
+  P(n, Cyl, '#7fae7c', 0, 1.4, 0, 40, 3, 34, { r: 2.4, o: 0.7 });
+  for (let i = 0; i < 9; i++) {
+    const a = (i * TAU) / 9 + 0.6;
+    P(n, Leaf, i % 2 ? '#7fae7c' : '#6d9a72', Math.sin(a) * 34, 6, Math.cos(a) * 29, 5, 9.4, 2.4, {
+      rot: [0.5, a, 0],
+      o: 0.6,
+    });
+  }
+  P(n, Cap, '#d98a52', 0, 66, 0, 52, 34, 46, { r: 6 });
+  P(n, Cap, '#e6a066', 0, 82, 0, 36, 20, 32, { r: 5, o: 0 });
+  // acorn scales, and the stalk
+  for (const [k, y, q, s] of [
+    [11, 62, 0.97, 6.4],
+    [9, 74, 0.86, 5.8],
+    [7, 85, 0.65, 5],
+  ])
+    for (let i = 0; i < k; i++) {
+      const a = (i * TAU) / k + y;
+      P(
+        n,
+        Ball,
+        i % 2 ? '#c4743f' : '#cf8049',
+        Math.sin(a) * 51 * q,
+        y,
+        Math.cos(a) * 45 * q,
+        s,
+        s * 0.8,
+        s * 0.6,
+        { rot: [0, a, 0], o: 0.3 },
+      );
+    }
+  P(n, Barrel, '#8d5f4c', 3, 104, 0, 3.6, 8, 3.6, { rot: [0, 0, -0.3] });
+  P(n, Leaf, '#7fae7c', 13, 108, 0, 4.6, 10, 2, { rot: [0, 0, -1.1], o: 0.7 });
+  // the chimney glows, because a light lives here
+  P(n, Barrel, '#b9a9b0', -28, 88, -6, 7, 14, 7);
+  P(n, Cyl, '#cfc2c9', -28, 102, -6, 8.6, 2.6, 8.6, { r: 1.8 });
+  P(n, Ball, '#ffe48a', -28, 105, -6, 5.4, 4, 5.4, { e: 1.4, o: 0 });
+  arched(n, 0, 21, 28.6, 11, 17, 0, '#c9824a');
+  roundWin(n, -21, 33, 21, 5.8, -0.72);
+  roundWin(n, 21, 33, 21, 5.8, 0.72);
+  // a leaf for a porch roof, and a ring of tiny lamps
+  P(n, Leaf, '#8dbb86', 0, 43.6, 36, 9, 17, 3, { rot: [1.75, 0, 0], o: 0.8 });
+  for (let i = 0; i < 7; i++) {
+    const a = -1.2 + (i * 2.4) / 6;
+    P(n, Dot, '#ffe08a', Math.sin(a) * 46, 47 - Math.cos(a) * 1.4, Math.cos(a) * 40.4, 2.6, 2.9, 2.6, {
+      e: 1.2,
+      o: 0.4,
+    });
+  }
+  shine(n, '#ffd27a', 120, 0.5, -28, 108, -6);
+  shine(n, '#ffc46b', 110, 0.3, 0, 34, 42);
+  return n;
+};
+
+// Marsh: a reed hut on stilts, happiest beside water
+mk.marshhouse = () => {
+  const n = new Node(),
+    REED = ['#a3b06a', '#8f9d5c', '#b7c27e'];
+  for (const x of [-36, 36]) for (const z of [-28, 28]) P(n, Barrel, '#75594a', x, 11, z, 4.6, 14, 4.6);
+  for (const z of [-28, 28])
+    P(n, Barrel, '#8d6a55', 0, 10, z, 2.2, 36, 2.2, { rot: [0, 0, Math.PI / 2], o: 0.7 });
+  P(n, Box, '#a8805f', 0, 24, 4, 49, 3.4, 42, { r: 2.4 });
+  for (let i = -3; i < 4; i++) P(n, Box, '#84644c', i * 13, 27.4, 4, 0.7, 0.4, 40, { o: 0 });
+  // woven walls
+  P(n, Barrel, '#d8c69a', 0, 50, -3, 37, 25, 31, { r: 5 });
+  for (const y of [38, 50, 62])
+    P(n, ReedRing, '#a8805f', 0, y, -3, 1, 1, 1, { o: 0.3, rot: [Math.PI / 2, 0, 0] });
+  // a shaggy roof in three layers
+  for (const [y, w, h, k] of [
+    [84, 56, 18, 0],
+    [98, 42, 17, 1],
+    [112, 27, 16, 2],
+  ]) {
+    P(n, Cone, REED[k], 0, y, -3, w, h, w * 0.86, { r: 5, sp: 0.08 });
+    const c = Math.round(w / 3.4);
+    for (let i = 0; i < c; i++) {
+      const a = (i * TAU) / c;
+      P(
+        n,
+        Barrel,
+        REED[(k + 1 + (i % 2)) % 3],
+        Math.sin(a) * w * 0.93,
+        y - h - 1 - (i % 3),
+        Math.cos(a) * w * 0.8 - 3,
+        2.6,
+        4.6,
+        2.6,
+        { o: 0.3, sp: 0.06 },
+      );
+    }
+  }
+  P(n, Ball, '#ffc3dd', 0, 129, -3, 5, 4.6, 5, { e: 0.2, o: 0.7 });
+  for (let i = 0; i < 5; i++) {
+    const a = (i * TAU) / 5;
+    P(n, Ball, '#ffd9ea', Math.sin(a) * 5.4, 127, Math.cos(a) * 5.4 - 3, 3.6, 4, 3.6, { o: 0.5 });
+  }
+  arched(n, -9, 46, 28, 11.4, 18, 0, '#6f8f6c');
+  roundWin(n, 19, 52, 24, 7.4, 0.5);
+  // steps down, a railing, lily pads and a lantern on a reed
+  for (let i = 0; i < 3; i++)
+    P(n, Box, '#a8805f', -9, 18.4 - i * 7.6, 50 + i * 5, 13, 2.2, 4.4, { r: 1.6, o: 0.8 });
+  for (const x of [-46, 14, 46]) P(n, Barrel, '#75594a', x, 34, 43, 2.3, 10, 2.3, { o: 0.7 });
+  P(n, Barrel, '#a8805f', 30, 42, 43, 1.9, 17, 1.9, { rot: [0, 0, Math.PI / 2], o: 0.7 });
+  for (const [x, z, s] of [
+    [-50, 44, 9],
+    [-40, 52, 6],
+  ])
+    P(n, Cyl, '#6fae7f', x, 1.4, z, s, 1.2, s * 0.8, { r: 1, o: 0.6 });
+  paper(n, 46, 62, 43, '#b6ffd0', 0.9);
+  P(n, Barrel, '#75594a', 46, 52, 41, 1.7, 13, 1.7, { o: 0.5 });
+  shine(n, '#a9ffcf', 140, 0.34, 0, 52, 48);
+  return n;
+};
+
+// Silk: a tent of draped silk, with banners and paper lanterns
+mk.silkhouse = () => {
+  const n = new Node(),
+    SILKS = ['#a884c6', '#c3a4dd', '#f0c4d4'];
+  P(n, Cyl, '#8f86ad', 0, 1, 0, 52, 3.4, 44, { r: 2.6, o: 0.8 });
+  P(n, Barrel, '#fbeee4', 0, 32, 0, 42, 31, 35, { r: 6, m: CLO });
+  for (let i = 0; i < 10; i++) {
+    const a = (i * TAU) / 10 + 0.31;
+    P(n, Barrel, i % 2 ? '#f0c4d4' : '#e3d3f0', Math.sin(a) * 41, 31, Math.cos(a) * 34, 4, 29, 4, {
+      o: 0,
+      m: CLO,
+    });
+  }
+  P(n, Cone, SILKS[0], 0, 84, 0, 60, 27, 52, { r: 8, m: CLO });
+  P(n, Cone, SILKS[1], 0, 108, 0, 34, 23, 30, { r: 6, m: CLO });
+  // scallops along the edge of the canopy
+  for (let i = 0; i < 18; i++) {
+    const a = (i * TAU) / 18;
+    P(n, Ball, SILKS[(i % 2) + 1], Math.sin(a) * 55, 57, Math.cos(a) * 47.6, 9.8, 6.4, 3.4, {
+      rot: [0, a, 0],
+      o: 0.6,
+      m: CLO,
+    });
+    P(n, Dot, GOLD, Math.sin(a) * 56.4, 51.4, Math.cos(a) * 49, 1.7, 1.7, 1.7, { e: 0.6, o: 0 });
+  }
+  for (let i = 0; i < 12; i++) {
+    const a = (i * TAU) / 12 + 0.2;
+    P(n, Ball, SILKS[2], Math.sin(a) * 32, 87, Math.cos(a) * 28, 8, 4.4, 2.8, {
+      rot: [0, a, 0],
+      o: 0.5,
+      m: CLO,
+    });
+  }
+  P(n, Barrel, '#cf9c70', 0, 134, 0, 2, 7, 2, { o: 0.6 });
+  P(n, Star, '#ffe59a', 0, 145, 0, 8, 8, 2.8, { e: 1, r: 1.5, o: 0.7 });
+  // drapes tied back at the door
+  P(n, Arch, '#5d4470', 0, 25, 34.6, 14, 23, 3, { r: 3, o: 0.7 });
+  P(n, Arch, '#ffd9a0', 0, 22, 36, 9.4, 18, 2.4, { r: 2.4, o: 0, e: 0.6 });
+  for (const s of [-1, 1]) {
+    P(n, Ball, SILKS[1], s * 14, 34, 38, 6.4, 13, 4, { rot: [0, 0, s * 0.2], o: 0.7, m: CLO });
+    P(n, Ball, SILKS[1], s * 17, 15, 38, 5, 11, 3.8, { rot: [0, 0, -s * 0.12], o: 0.7, m: CLO });
+    P(n, Ball, GOLD, s * 17.6, 24, 40, 3.4, 2.2, 2.4, { e: 0.4, o: 0.4 });
+    // a banner on a pole each side
+    P(n, Barrel, '#cf9c70', s * 47, 28, 38, 2, 30, 2, { o: 0.7 });
+    P(n, Box, s > 0 ? '#f3a6bd' : '#f0c983', s * 47 - s * 7, 42, 38.4, 6, 12, 0.9, {
+      r: 0.8,
+      o: 0.6,
+      m: CLO,
+      sway: 0.012,
+    });
+    P(n, Dot, '#fff3dc', s * 40, 43, 40, 3, 3, 0.8, { e: 0.4, o: 0 });
+  }
+  paper(n, -47, 53, 46, '#ffd08a', 0.85);
+  paper(n, -30, 50, 47, '#f6b0c6', 0.72);
+  paper(n, 30, 50, 47, '#cdb4f2', 0.72);
+  paper(n, 47, 53, 46, '#ffd08a', 0.85);
+  shine(n, '#ffb9a0', 170, 0.42, 0, 44, 50);
+  return n;
+};
+
+/* ===== Recolouring: gives the wood and the cloth of a model the colours of one palette ===== */
+const hexOf = new Map(), // finds a colour's code again from the numbers a part holds
+  hsl = (h) => {
+    const [a, b, c] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255),
+      M = Math.max(a, b, c),
+      m = Math.min(a, b, c),
+      l = (M + m) / 2,
+      d = M - m,
+      s = d ? d / (1 - Math.abs(2 * l - 1)) : 0;
+    let u = 0;
+    if (d) u = M === a ? ((b - c) / d) % 6 : M === b ? (c - a) / d + 2 : (a - b) / d + 4;
+    return [(u * 60 + 360) % 360, s, l];
+  },
+  blend = (a, b, t) =>
+    '#' +
+    [1, 3, 5]
+      .map((i) => Math.round(lerp(parseInt(a.slice(i, i + 2), 16), parseInt(b.slice(i, i + 2), 16), t)))
+      .map((v) => v.toString(16).padStart(2, '0'))
+      .join('');
+
+// the new colour for one part, or null to leave it alone. house: greens count as cloth too, for thatch and reeds
+function tintHex(h, p, house) {
+  const [u, s, l] = hsl(h);
+  // wood: warm browns that are not too bright. Dark stays dark and light stays light
+  if (u > 8 && u < 46 && s > 0.12 && s < 0.68 && l < 0.82) {
+    const t = clamp((l - 0.32) / 0.42, 0, 1);
+    return t < 0.5 ? blend(p.wood[0], p.wood[1], t * 2) : blend(p.wood[1], p.wood[2], t * 2 - 1);
+  }
+  if (s < 0.2 || l > 0.9 || (!house && u > 70 && u < 175)) return null;
+  // cloth: keeps how light or dark the part was
+  return l > 0.55
+    ? blend(p.cloth, '#ffffff', clamp((l - 0.55) * 1.3, 0, 0.6))
+    : blend(p.cloth, '#2a1c3a', clamp((0.55 - l) * 1.2, 0, 0.45));
+}
+
+function tintModel(n, k, v) {
+  const p = SWATCHES[v];
+  if (!p?.wood) return;
+  for (const h in cols) if (!hexOf.has(cols[h])) hexOf.set(cols[h], h);
+  const keep = new Set((n.soil || []).map((q) => q.g)),
+    house = /house$/.test(k),
+    walk = (q) => {
+      // lamps and stars keep shining in their own colour
+      if (q.g && !keep.has(q.g) && q.g.e < 0.5) {
+        const h = hexOf.get(q.g.c),
+          to = h && tintHex(h, p, house);
+        if (to) q.g.c = C(to);
+      }
+      q.k.forEach(walk);
+    };
+  walk(n);
+}
+
+/* ===== Stones: five shapes of outcrop, and four of ridge, so the same rock is not seen twice in a row ===== */
+{
+  const S1 = ['#a8a2ba', '#b8b2c6', '#c2bccd', '#9a94ae', '#b3a9b6'],
+    MOS = '#7fb08f',
+    pad = (n, x, y, z, s, c = MOS) => P(n, Ball, c, x, y, z, s * 1.5, s * 0.5, s, { o: 0.6 }),
+    pile = mk.rocks;
+  const shapes = [
+    pile,
+    // flat slabs, one on another
+    () => {
+      const n = new Node();
+      for (const [x, y, z, a, b, c, t, q] of [
+        [0, 5, 0, 34, 6, 20, 0.06, 0],
+        [-4, 15.5, -2, 26, 5.4, 16, -0.24, 1],
+        [5, 25, -1, 18, 4.8, 12, 0.32, 2],
+        [27, 4, 12, 9, 4.6, 7, 0.5, 3],
+      ])
+        P(n, Rock, S1[q], x, y, z, a, b, c, { rot: [0, t, t * 0.16] });
+      pad(n, -18, 21, 6, 5);
+      pad(n, 8, 30, 1, 5.4);
+      for (const x of [-26, -20]) P(n, Dot, '#ffc3d4', x, 13, 13 + x * 0.1, 2, 2, 2, { o: 0.4, e: 0.2 });
+      return n;
+    },
+    // two standing stones, leaning together
+    () => {
+      const n = new Node();
+      P(n, Rock, S1[3], -10, 22, -2, 12, 27, 10, { rot: [0, 0.4, 0.13] });
+      P(n, Rock, S1[0], 14, 15, 2, 11, 19, 9, { rot: [0, -0.3, -0.2] });
+      P(n, Rock, S1[2], 0, 4, 13, 12, 6, 8);
+      P(n, Rock, S1[1], -27, 4, 8, 8, 5.4, 7);
+      pad(n, -13, 48, -2, 5);
+      pad(n, 17, 33, 2, 4.4);
+      // an old spiral somebody carved, still faintly glowing
+      for (let i = 0; i < 9; i++) {
+        const a = i * 0.9,
+          s = 0.9 + i * 0.55;
+        P(
+          n,
+          Dot,
+          '#cfe6ff',
+          -9 + Math.cos(a) * s,
+          25 + Math.sin(a) * s,
+          8.6 - Math.abs(s) * 0.12,
+          0.95,
+          0.95,
+          0.8,
+          { o: 0, e: 0.75 },
+        );
+      }
+      return n;
+    },
+    // one big mossy boulder with toadstools
+    () => {
+      const n = new Node();
+      P(n, Rock, S1[1], 0, 15, 0, 28, 21, 19, { rot: [0, 0.5, 0] });
+      P(n, Rock, S1[4], 25, 5, 11, 9, 7, 8);
+      P(n, Ball, MOS, -3, 32, 0, 20, 5.4, 14, { o: 0.6, sp: 0.08 });
+      P(n, Ball, '#6fa07f', -17, 24, 8, 9, 5, 7, { o: 0.5, sp: 0.08 });
+      for (const [x, z, h] of [
+        [-29, 11, 7],
+        [-23, 16, 5],
+      ]) {
+        P(n, Cyl, '#fff1e2', x, h * 0.6, z, 2, h * 0.7, 2, { o: 0.5 });
+        P(n, Cap, '#e8857c', x, h * 1.35, z, 5, 3.6, 5, { o: 0.7 });
+      }
+      return n;
+    },
+    // a little cairn, with wild flowers around it
+    () => {
+      const n = new Node();
+      for (const [y, a, b, q, t] of [
+        [6, 19, 8, 0, 0],
+        [18, 14.5, 6.4, 2, 0.7],
+        [28, 10.5, 5.2, 3, 1.6],
+        [36, 7, 4, 1, 2.3],
+      ])
+        P(n, Rock, S1[q], Math.sin(t * 5) * 1.6, y, 0, a, b, a * 0.84, { rot: [0, t, 0] });
+      P(n, Rock, S1[4], 24, 5, 8, 11, 7, 9);
+      P(n, Rock, S1[3], -22, 4, 9, 9, 5.6, 8);
+      pad(n, -8, 13, 11, 4.4);
+      for (const [x, z, c] of [
+        [-12, 17, '#fff0c4'],
+        [11, 16, '#c8b4ff'],
+        [29, 16, '#ffb0c8'],
+      ]) {
+        P(n, Cyl, '#6fa78f', x, 4, z, 0.9, 4.4, 0.9, { o: 0.3, sway: 0.08 });
+        P(n, Dot, c, x, 9, z, 3, 2.4, 3, { o: 0.4, e: 0.2, sway: 0.08 });
+      }
+      return n;
+    },
+  ];
+  mk.rocks = (v = 0) => shapes[Math.abs(Math.round(v) || 0) % shapes.length]();
+}
+
+/* ===== Greenery you can plant anywhere, for free ===== */
+mk.bush = () => {
+  const n = new Node();
+  for (const [x, y, z, r, c] of [
+    [0, 13, 0, 15, '#6fa58c'],
+    [-13, 9, 4, 10.5, '#5c947f'],
+    [13, 9, 3, 11, '#64998a'],
+    [2, 8, 10, 10, '#79b096'],
+  ])
+    P(n, Ball, c, x, y, z, r, r * 0.88, r * 0.92, { sway: 0.025, sp: 0.12 });
+  for (const [x, y, z] of [
+    [-5, 21, 9],
+    [8, 18, 11],
+    [-14, 13, 12],
+  ])
+    P(n, Ball, '#97c8a8', x, y, z, 4, 2.4, 2.6, { o: 0, sway: 0.025 });
+  return n;
+};
+
+mk.berrybush = () => {
+  const n = new Node();
+  for (const [x, y, z, r, c] of [
+    [-6, 15, -2, 15, '#5a8f8a'],
+    [11, 12, 1, 12.5, '#4f827f'],
+    [-1, 9, 10, 11, '#6aa096'],
+  ])
+    P(n, Ball, c, x, y, z, r, r * 0.92, r * 0.92, { sway: 0.025, sp: 0.12 });
+  // small blossoms, and berries that hold a little moonlight
+  for (const [x, y, z] of [
+    [-11, 24, 9],
+    [6, 21, 11],
+    [17, 15, 10],
+    [-5, 12, 20],
+  ]) {
+    for (let i = 0; i < 5; i++) {
+      const a = (i * TAU) / 5;
+      P(n, Dot, '#efe2ff', x + Math.cos(a) * 2.4, y + Math.sin(a) * 2.4, z, 1.9, 1.9, 1.3, {
+        o: 0.3,
+        e: 0.25,
+        sway: 0.025,
+      });
+    }
+    P(n, Dot, '#ffe59a', x, y, z + 1, 1.4, 1.4, 1.2, { o: 0, e: 0.7, sway: 0.025 });
+  }
+  for (const [x, y, z] of [
+    [-17, 17, 9],
+    [0, 17, 16.5],
+    [12, 9, 13],
+    [7, 25, 6],
+    [-9, 6, 18],
+  ])
+    P(n, Dot, '#9db4ff', x, y, z, 2.7, 2.7, 2.5, { o: 0.45, e: 0.7, sp: 0.9, sway: 0.025 });
+  return n;
+};
+
+mk.mossbush = () => {
+  const n = new Node();
+  for (const [x, z, r, c] of [
+    [-9, 0, 11, '#6d9a72'],
+    [8, 2, 12, '#7fae7c'],
+    [0, 8, 9, '#8dbb86'],
+    [17, -4, 7, '#5b8a6c'],
+  ])
+    P(n, Ball, c, x, r * 0.36, z, r, r * 0.52, r * 0.82, { o: 0.7, sp: 0.06 });
+  for (const [x, z, h] of [
+    [-12, 6, 5],
+    [-6, 9, 7],
+    [11, 8, 6],
+    [15, 4, 4.4],
+  ]) {
+    P(n, Cyl, '#a9cc94', x, 4 + h * 0.6, z, 0.6, h * 0.7, 0.6, { o: 0, sway: 0.09 });
+    P(n, Dot, '#ffd9a0', x, 5 + h * 1.25, z, 1.5, 1.8, 1.5, { o: 0.3, e: 0.35, sway: 0.09 });
+  }
+  return n;
+};
+
+mk.weepwillow = () => {
+  const n = new Node();
+  P(n, Cyl, '#8d6a55', 0, 34, 0, 9.5, 38, 9.5, { r: 4 });
+  for (const [s, y] of [
+    [-1, 66],
+    [1, 60],
+  ])
+    P(n, Cyl, '#8d6a55', s * 13, y, 0, 4.6, 19, 4.6, { rot: [0, 0, -s * 0.75], r: 2.4 });
+  for (const [x, y, z, r, c] of [
+    [0, 104, 0, 34, '#7cab78'],
+    [-25, 92, 5, 24, '#6b9b70'],
+    [26, 91, 3, 25, '#6b9b70'],
+    [0, 90, 17, 25, '#8ab983'],
+  ])
+    P(n, Ball, c, x, y, z, r, r * 0.76, r * 0.92, { sway: 0.03, sp: 0.12 });
+  // long curtains of leaves, open at the front so the trunk shows
+  for (let i = 0; i < 15; i++) {
+    const a = (i * TAU) / 15 + 0.2,
+      x = Math.sin(a) * 41,
+      z = Math.cos(a) * 34,
+      front = Math.cos(a) > 0.72,
+      top = 92 - (i % 3) * 3,
+      end = front ? 62 : 26 + hz(i, 6) * 16;
+    P(
+      n,
+      Barrel,
+      ['#8ab983', '#74a676', '#9ac98e'][i % 3],
+      x,
+      (top + end) / 2,
+      z,
+      5.4 + hz(i, 2) * 2,
+      (top - end) / 2,
+      4.6,
+      {
+        o: 0.6,
+        sp: 0.1,
+        sway: 0.05,
+      },
+    );
+    P(n, Dot, '#c3e6a8', x, end - 1, z, 2.6, 3.8, 2.6, { o: 0.4, e: 0.12, sway: 0.05 });
+  }
+  return n;
+};
+
+mk.evergreen = () => {
+  const n = new Node();
+  P(n, Cyl, DARKW, 0, 12, 0, 7, 15, 7, { r: 3 });
+  for (const [y, r, h, c] of [
+    [36, 36, 21, '#3f7a68'],
+    [59, 29.5, 19, '#4a8872'],
+    [80, 22.5, 17.5, '#57987e'],
+    [100, 14.5, 16, '#68aa8c'],
+  ])
+    P(n, Cone, c, 0, y, 0, r, h, r * 0.96, { r: 6, sway: 0.018, sp: 0.1 });
+  // cones, and a dusting of moonlight on the branch tips
+  for (const [a, y, r] of [
+    [0.4, 27, 30],
+    [-0.8, 51, 24],
+    [0.9, 73, 18],
+  ])
+    P(n, Dot, '#b57a4f', Math.sin(a) * r, y - 4, Math.cos(a) * r, 2.6, 4, 2.6, { o: 0.5, sway: 0.018 });
+  for (let i = 0; i < 9; i++) {
+    const a = i * 2.4,
+      l = i % 3,
+      r = [32, 26, 19][l];
+    P(n, Dot, '#d9f2e6', Math.sin(a) * r, [28, 51, 73][l], Math.cos(a) * r, 3.4, 1.7, 3, {
+      o: 0,
+      sway: 0.018,
+    });
+  }
+  return n;
+};
+
+mk.blossomtree = () => {
+  const n = new Node();
+  P(n, Cyl, '#8a5f63', 0, 21, 0, 8, 25, 8, { r: 3.6 });
+  P(n, Cyl, '#8a5f63', 14, 43, 2, 4.4, 15, 4.4, { rot: [0, 0, -0.8], r: 2.2 });
+  P(n, Cyl, '#8a5f63', -13, 45, 1, 4.2, 14, 4.2, { rot: [0, 0, 0.75], r: 2.2 });
+  for (const [x, y, z, r, c] of [
+    [0, 76, -2, 32, '#f0a6c6'],
+    [-27, 62, 5, 22, '#e694ba'],
+    [28, 61, 4, 23, '#e694ba'],
+    [2, 60, 19, 21, '#f7bcd6'],
+    [8, 94, -3, 19, '#f9cadf'],
+  ])
+    P(n, Ball, c, x, y, z, r, r * 0.84, r * 0.9, { sway: 0.03, sp: 0.12, e: 0.08 });
+  for (let i = 0; i < 9; i++) {
+    const a = i * 0.72 - 2.6,
+      q = i % 3;
+    P(
+      n,
+      Dot,
+      q ? '#fff0f6' : '#ffe59a',
+      Math.sin(a) * (30 + q * 5),
+      60 + ((i * 17) % 34),
+      Math.cos(a) * 25 + 8,
+      2.8,
+      2.8,
+      2.6,
+      { o: 0.3, e: q ? 0.55 : 1, sway: 0.03 },
+    );
+  }
+  // fallen petals
+  for (const [x, z] of [
+    [-17, 14],
+    [12, 20],
+    [24, 9],
+    [-5, 24],
+  ])
+    P(n, Dot, '#f7bcd6', x, 1.2, z, 2.6, 0.8, 1.9, { o: 0 });
+  shine(n, '#ffa6cf', 130, 0.28, 0, 68, 14);
+  return n;
+};
+
+/* ===== The wild land between the biomes: a river, and a ridge with a crystal gate ===== */
+mk.lilies = () => {
+  const n = new Node();
+  for (const [x, z, r] of [
+    [-9, 3, 9],
+    [8, -6, 11],
+    [7, 10, 6.5],
+  ])
+    P(n, Cyl, '#5fae86', x, 3.4, z, r, 1.2, r * 0.82, { r: 1, o: 0.6 });
+  for (let i = 0; i < 5; i++) {
+    const a = (i * TAU) / 5;
+    P(n, Dot, '#ffc3dd', 8 + Math.sin(a) * 3.4, 7, -6 + Math.cos(a) * 3.4, 2.7, 2.5, 2.7, {
+      e: 0.35,
+      o: 0.5,
+    });
+  }
+  P(n, Dot, '#ffe59a', 8, 8.6, -6, 2, 1.8, 2, { e: 0.9, o: 0 });
+  return n;
+};
+
+// heaped boulders
+const cragA = (k = 1) => {
+  const n = new Node(),
+    s = (k * 97) % 1;
+  for (const [x, z, a, h, b, c] of [
+    [-20, -14, 40, 96, 36, '#77739a'],
+    [22, -6, 38, 74, 34, '#8580a6'],
+    [-6, 18, 34, 48, 28, '#918cb0'],
+    [40, 22, 20, 26, 20, '#a09bbd'],
+    [-46, 20, 20, 30, 20, '#86819f'],
+  ])
+    P(n, Rock, c, x, h * k * 0.55, z, a, h * k * 0.72, b, {
+      rot: [0, x * 0.11 + s * 3, (s - 0.5) * 0.24],
+      r: 4,
+    });
+  for (const [x, y, z, r] of [
+    [-22, 98, -4, 17],
+    [22, 78, 6, 15],
+    [-4, 50, 28, 13],
+  ])
+    P(n, Ball, '#6f9c8c', x, y * k * 1.08, z, r * 1.2, r * 0.36, r, { o: 0.5, sp: 0.08 });
+  for (const [x, z, h, t, c] of [
+    [46, 34, 17, -0.35, '#b58cf2'],
+    [54, 26, 11, -0.6, '#8fb4ff'],
+    [-54, 34, 14, 0.4, '#d79cf2'],
+  ])
+    P(n, Gem, c, x, h * 0.8, z, h * 0.3, h, h * 0.3, { r: 2, e: 0.45, rot: [0.15, 0, t], sp: 1 });
+  return n;
+};
+
+// tall columns, packed together like organ pipes
+const cragB = (k) => {
+  const n = new Node();
+  for (let i = 0; i < 13; i++) {
+    const a = i * 2.4,
+      r = 9 + 4.6 * Math.sqrt(i) * 3,
+      x = Math.sin(a) * r * 1.05,
+      z = Math.cos(a) * r * 0.74,
+      h = (z < -4 ? 88 : z < 14 ? 62 : 32) * (0.82 + hz(i, 31) * 0.36) * k + 8;
+    P(
+      n,
+      Log,
+      ['#77739a', '#8580a6', '#918cb0', '#6d698f'][i % 4],
+      x,
+      h * 0.5 - 4,
+      z,
+      13.5,
+      h * 0.5 + 4,
+      12.5,
+      { r: 3.4, sp: 0.12, rot: [0, i, 0] },
+    );
+    if (i % 3 === 0) P(n, Ball, '#6f9c8c', x, h + 0.6, z, 10.5, 2.6, 9.6, { o: 0.4, sp: 0.08 });
+  }
+  for (const [x, z, h, t, c] of [
+    [44, 32, 15, -0.3, '#8fb4ff'],
+    [-46, 33, 12, 0.35, '#d79cf2'],
+  ])
+    P(n, Gem, c, x, h * 0.8, z, h * 0.3, h, h * 0.3, { r: 2, e: 0.45, rot: [0.15, 0, t], sp: 1 });
+  return n;
+};
+
+// wide shelves, worn by wind, with grass on the ledges
+const cragC = (k) => {
+  const n = new Node();
+  for (const [x, y, z, a, b, c, q, t] of [
+    [0, 10, 4, 60, 14, 40, '#6d698f', 0],
+    [-8, 34, -4, 47, 13, 32, '#807ba2', 0.2],
+    [4, 56, -9, 37, 12, 26, '#8d88ae', -0.25],
+    [-5, 77, -12, 25, 11, 20, '#9c97ba', 0.4],
+  ])
+    P(n, Rock, q, x, y * k + (k < 0.6 ? 3 : 0), z, a, b * Math.max(k, 0.55), c, { rot: [0, t, 0], r: 4 });
+  for (const [x, y, z, s] of [
+    [-32, 45, 12, 10],
+    [30, 66, 6, 9],
+    [-6, 90, -10, 13],
+    [40, 23, 22, 11],
+  ])
+    P(n, Ball, '#6f9c8c', x, y * k, z, s * 1.4, s * 0.34, s, { o: 0.5, sp: 0.08 });
+  for (const [x, y, z] of [
+    [-26, 49, 16],
+    [36, 27, 28],
+  ])
+    P(n, Dot, '#c9b0ff', x, y * k, z, 3, 2.4, 3, { o: 0.4, e: 0.5 });
+  return n;
+};
+
+// a split boulder with a crystal heart
+const cragD = (k) => {
+  const n = new Node();
+  P(n, Rock, '#77739a', -30, 44 * k, -4, 30, 62 * k, 38, { rot: [0, 0.3, 0.14], r: 4 });
+  P(n, Rock, '#8580a6', 31, 38 * k, -2, 29, 54 * k, 36, { rot: [0, -0.4, -0.17], r: 4 });
+  P(n, Rock, '#918cb0', 2, 14 * k, 26, 34, 22 * k, 17, { r: 4 });
+  for (const [x, z, h, t, c] of [
+    [0, 4, 44, 0.02, '#a58be8'],
+    [-10, 12, 30, 0.2, '#cf9bf0'],
+    [11, 11, 33, -0.2, '#8fa4f0'],
+    [2, 19, 19, -0.05, '#a6e6ff'],
+  ])
+    P(n, Gem, c, x, h * k + 6, z, h * 0.24, h * k, h * 0.24, { r: 2.4, e: 0.5, rot: [0, 0, t], sp: 1 });
+  for (const [x, y, r] of [
+    [-34, 100, 15],
+    [35, 88, 14],
+  ])
+    P(n, Ball, '#6f9c8c', x, y * k, -4, r * 1.2, r * 0.36, r, { o: 0.5, sp: 0.08 });
+  shine(n, '#b79cff', 120, 0.3, 0, 48 * k, 24);
+  return n;
+};
+
+// one piece of the ridge. k is how tall it is, and v which of the four shapes
+mk.crag = ({ k = 1, v = 0 } = {}) => [cragA, cragB, cragC, cragD][v % 4](k);
+
+// a cluster of tall crystals, on each side of a pass
+mk.gatepost = (k = 1) => {
+  const n = new Node();
+  P(n, Rock, '#77739a', 0, 7, 2, 28, 13, 22, { r: 4 });
+  for (const [x, z, h, t, c] of [
+    [0, 0, 47, 0.03, '#a084e8'],
+    [-12, 6, 29, 0.24, '#cf92f0'],
+    [13, 5, 32, -0.22, '#8fa8ff'],
+    [3, 14, 17, -0.08, '#a9ecff'],
+  ])
+    P(n, Gem, c, x, h * k * 0.92, z, h * 0.26, h * k, h * 0.25, { r: 2, e: 0.42, rot: [0, 0, t], sp: 1 });
+  shine(n, '#b79cff', 140, 0.35, 0, 44 * k, 8);
+  return n;
+};
+
+// crystals that float over the main pass, from one post to the other
+mk.gatearch = () => {
+  const n = new Node();
+  for (let i = 0; i <= 10; i++) {
+    const a = (i / 10) * Math.PI,
+      q = G(n, 0, 84 + Math.sin(a) * 62 + Math.cos(a) * 14, -Math.cos(a) * 94, [-Math.cos(a) * 1.05, 0, 0]);
+    P(q, Gem, ['#d3a0ff', '#9fe4ff', '#f0a9ee'][i % 3], 0, 0, 0, 6, i === 5 ? 17 : 10 + (i % 2) * 2, 7, {
+      r: 1,
+      e: 0.6,
+      sp: 0.95,
+    });
+  }
+  P(n, Star, '#ffe59a', 0, 174, 0, 10, 10, 3.4, { r: 1.8, e: 1, o: 0.8 });
+  shine(n, '#c9a6ff', 190, 0.45, 0, 130, 0);
+  return n;
+};
+
+/* ===== The Moonlight Greenhouse: the gift for opening the Crystal Cavern ===== */
+// Half its width, how high the walls go before they curve, and how far the roof rises above that
+const GH = { w: 112, wall: 58, rise: 98, d: 84 };
+
+// where the arch is at u: 0 is the top of a wall and 1 is the ridge
+const archAt = (u) => [GH.w * (1 - Math.pow(u, 1.9)), GH.wall + GH.rise * (1.35 * u - 0.35 * u * u)],
+  // how high the arch is, x away from the middle
+  archH = (x) => archAt(Math.pow(clamp(1 - Math.abs(x) / GH.w, 0, 1), 1 / 1.9))[1],
+  GhRib = ((side) =>
+    [3.3, 5].map((r) =>
+      tube([...side.map(([x, y]) => [-x, y]), ...side.slice(0, -1).reverse()], () => r, 8),
+    ))([[GH.w, 0], [GH.w, 26], [GH.w, 46], ...[...Array(10)].map((_, i) => archAt(i / 9))]);
+
+/* ===== Garden beds: a frame of logs, or a stone trim. Both hold the same soil ===== */
+const BARK = ['#c79a68', '#bd8d5c', '#d0a673'], // honey-brown logs
+  GRAIN = '#8f6240', // bark lines and tree rings
+  CUT = '#e6c594', // the pale cut top of a post
+  // lighter shapes than usual, because a garden can hold eighty beds
+  Log = lathe(CP, 14, 0.55),
+  TreeRing = torus(0.07, 12, 3);
+
+for (const c of [...BARK, CUT]) WOODY.add(c);
+
+// a flat square of earth, a little lower than its frame. n.soil lets game.js darken it when it is watered
+function soilIn(n, w, d, y) {
+  n.soil = [
+    P(n, Box, '#6f4a38', 0, y - 4.6, 0, w, 4.4, d, { r: 2.4, o: 0 }),
+    P(n, Box, '#96683f', 0, y - 2, 0, w - 1.6, 2, d - 1.6, { r: 1.6, o: 0, sp: 0.06 }),
+  ];
+  // small clods, kept near the edges so a crop never sits on one
+  for (const [x, z, s, c] of [
+    [-0.78, -0.6, 3, 0],
+    [-0.3, -0.8, 2.1, 1],
+    [0.52, -0.74, 2.7, 0],
+    [0.84, -0.12, 2, 1],
+    [0.74, 0.64, 3.1, 0],
+    [0.16, 0.82, 2.2, 1],
+    [-0.5, 0.74, 2.6, 0],
+    [-0.86, 0.16, 1.9, 1],
+  ])
+    n.soil.push(
+      P(n, Ball, c ? '#b28250' : '#7f5637', x * (w - 5), y + 0.3, z * (d - 5), s, s * 0.6, s * 0.85, {
+        o: 0,
+        sp: 0.08,
+      }),
+    );
+  // the colour of each part when dry, and when wet
+  n.soil = n.soil.map((q) => ({
+    g: q.g,
+    dry: [...q.g.c],
+    wet: q.g.c.map((v, i) => v * [0.5, 0.47, 0.56][i]),
+  }));
+}
+
+// w runs from 0 (dry) to 1 (freshly watered)
+function wetSoil(n, w) {
+  for (const { g, dry, wet } of n.soil) g.c = dry.map((v, i) => v + (wet[i] - v) * w);
+  n.cache = null;
+}
+
+mk.bed = () => {
+  const n = new Node();
+  soilIn(n, 34, 25, 8);
+  // four logs lying down, with bark lines along the parts you can see
+  const log = (x, z, len, turn, i) => {
+    const g = G(n, x, 6.6, z, [0, turn, 0]);
+    P(g, Log, BARK[i % 3], 0, 0, 0, 5.7, len, 5.7, { rot: [0, 0, Math.PI / 2], r: 2.2, sp: 0.16 });
+    for (const [a, from, to] of [
+      [0.35, -0.86, 0.1],
+      [0.95, -0.4, 0.84],
+      [2.2, -0.2, 0.8],
+      [2.8, -0.78, 0.5],
+    ])
+      P(
+        g,
+        Box,
+        GRAIN,
+        ((from + to) / 2) * (len - 5),
+        Math.sin(a) * 5.6,
+        Math.cos(a) * 5.6,
+        ((to - from) / 2) * (len - 5),
+        0.42,
+        0.42,
+        { r: 0.3, o: 0, sp: 0.05 },
+      );
+  };
+  log(0, 28, 35, 0, 0);
+  log(0, -28, 35, Math.PI, 1);
+  log(37, 0, 26, Math.PI / 2, 2);
+  log(-37, 0, 26, -Math.PI / 2, 0);
+  // a taller post on each corner, with tree rings on its rounded top
+  let i = 0;
+  for (const x of [-36.4, 36.4])
+    for (const z of [-27.4, 27.4]) {
+      const h = 9.4 + hz(i, 3) * 1.2;
+      P(n, Log, BARK[(i + 1) % 3], x, h - 1, z, 6.6, h, 6.6, { r: 2.8, sp: 0.16 });
+      const y = h * 2 - 1;
+      P(n, Log, CUT, x, y - 0.2, z, 5, 0.9, 5, { r: 0.8, o: 0, sp: 0.1 });
+      for (const [q, k] of [
+        [3.9, 0],
+        [2.5, 0.35],
+        [1.2, 0.6],
+      ])
+        P(n, TreeRing, GRAIN, x + k * (i % 2 ? 0.5 : -0.5), y + 0.7, z + k * 0.4, q, 4, q * 0.94, {
+          o: 0,
+          sp: 0.05,
+        });
+      for (const a of [0.4, -0.7])
+        P(n, Box, GRAIN, x + Math.sin(a) * 6.5, h + 1 - a, z + Math.cos(a) * 6.5, 0.4, 4.4, 0.4, {
+          r: 0.3,
+          o: 0,
+          sp: 0.05,
+        });
+      i++;
+    }
+  return n;
+};
+
+// The stone bed. The ones in the greenhouse also have star gems, which mean that any seed can grow there
+mk.stonebed = (gems) => {
+  const n = new Node();
+  soilIn(n, 35.5, 26.5, 7);
+  const edge = (x, z, w, d, i) =>
+    P(n, Box, ['#c9c2d6', '#b5adc6', '#d6cfdf'][i % 3], x, 3.4 + hz(i, 3), z, w, 5 + hz(i, 5), d, {
+      r: 2.6,
+      o: 0.7,
+    });
+  for (let i = 0; i < 4; i++)
+    for (const s of [-1, 1]) edge(-28.5 + i * 19, s * 29.5, 8.8, 4, i * 2 + (s > 0));
+  for (let i = 0; i < 3; i++)
+    for (const s of [-1, 1]) edge(s * 38.5, -18 + i * 18, 4, 8.3, i * 2 + (s > 0) + 9);
+  for (const x of [-38.5, 38.5])
+    for (const z of [-29.5, 29.5]) {
+      P(n, Box, '#a59cb9', x, 4.5, z, 5, 6.5, 5, { r: 2.4, o: 0.7 });
+      if (gems === true) P(n, Gem, '#cfe6ff', x, 14, z, 2.8, 4.6, 2.8, { e: 0.9, r: 0.8, o: 0.5 });
+    }
+  return n;
+};
+
+mk.glassbed = () => mk.stonebed(true);
+
+mk.greenhouse = () => {
+  const n = new Node(),
+    BRZ = '#8b6a55', // weathered dark bronze
+    AGED = '#9c6b4d', // old wood
+    MOSS = ['#6d9a72', '#5b8a6c', '#82aa74'],
+    // Each side is its own piece, so the one between Luna and the camera can fade. at: its middle
+    side = (x, z) => {
+      const g = G(n);
+      n.sides.push({ g, x, z, f: 1, l: [] });
+      return g;
+    },
+    glass = (to, x, y, z, w, h, t, q = {}) =>
+      P(to, Box, '#cfe8ff', x, y, z, w, h, t, { a: 0.24, o: 0, r: 0.4, sp: 0.95, e: 0.16, ...q }),
+    moss = (to, x, y, z, s, i) => {
+      // a soft cushion made of three small tufts
+      for (const [a, b, c, k] of [
+        [0, 0, 0, 0.8],
+        [-0.8, -0.16, 0.3, 0.56],
+        [0.75, -0.14, -0.3, 0.6],
+      ])
+        P(
+          to,
+          k < 0.7 ? Dot : Mid,
+          MOSS[(i + (k < 0.7 ? 1 : 0)) % 3],
+          x + a * s,
+          y + b * s,
+          z + c * s,
+          k * s,
+          k * s * 0.66,
+          k * s,
+          {
+            o: 0.5,
+            sp: 0.08,
+          },
+        );
+    },
+    // a hanging vine: at is [across, up, deep] for its top, and it falls by len
+    vine = (to, x, y, z, len, i, out = 0) => {
+      for (let k = 0; k * 7 < len; k++) {
+        const s = 5.6 - (k * 7 * 2.8) / len;
+        P(
+          to,
+          Ball,
+          MOSS[(k + i) % 3],
+          x + Math.sin(k * 1.3 + i) * 3,
+          y - k * 7,
+          z + out + Math.cos(k * 1.7 + i) * 2,
+          s * 1.2,
+          s,
+          s * 0.8,
+          {
+            o: 0.6,
+            sp: 0.1,
+            sway: 0.02,
+          },
+        );
+        if (k % 3 === 1)
+          P(
+            to,
+            Dot,
+            k % 2 ? '#ffc3d4' : '#e6dcff',
+            x + Math.sin(k * 1.3 + i) * 3 + 3,
+            y - k * 7,
+            z + out + 4,
+            2,
+            2,
+            1.7,
+            { o: 0.4, e: 0.25 },
+          );
+      }
+    };
+  n.sides = [];
+  n.glints = [];
+
+  // an old flagstone floor, worn lighter along the middle
+  P(n, Box, '#7d748f', 0, -0.6, 2, 110, 1.6, 86, { r: 1.4, o: 0.6 });
+  for (let i = 0; i < 9; i++)
+    P(
+      n,
+      Box,
+      i % 2 ? '#a69db6' : '#978ea9',
+      hz(i, 7) * 3 - 1.5,
+      1,
+      -72 + i * 19.6,
+      6 + hz(i, 2) * 2,
+      0.9,
+      8.4,
+      { r: 0.8, o: 0, rot: [0, hz(i, 4) * 0.16 - 0.08, 0] },
+    );
+  // the doorstep
+  P(n, Box, '#b5adc6', 0, 0.6, 96, 38, 2.6, 8, { r: 2, o: 0.8 });
+
+  // uneven foundation stones, with moss in the joints
+  const stone = (x, z, along, i) => {
+    const h = 7 + hz(i, 1) * 5,
+      l = 9.4 + hz(i, 2) * 2.4;
+    P(
+      n,
+      Box,
+      ['#a9a0ba', '#bdb5c9', '#968da9', '#b0a5b4'][(hz(i, 6) * 4) | 0],
+      x,
+      h - 2.5,
+      z,
+      along ? l : 6.5,
+      h,
+      along ? 6.5 : l,
+      {
+        r: 3.4,
+        o: 0.8,
+        rot: [0, hz(i, 9) * 0.14 - 0.07, 0],
+      },
+    );
+    if (i % 3 === 0) moss(n, x + (along ? 6 : 0), h * 1.9 - 2.5, z + (along ? 0 : 6), 5 + hz(i, 8) * 3, i);
+    if (i % 4 === 1) moss(n, x * (along ? 1 : 1.055), 2.5, z * (along ? 1.07 : 1), 6 + hz(i, 5) * 3, i + 1);
+  };
+  let i = 0;
+  for (let z = -74; z < 80; z += 21) for (const s of [-1, 1]) stone(s * GH.w, z, false, i++);
+  for (let x = -100; x <= 100; x += 20) stone(x, -GH.d, true, i++);
+  for (const x of [-105, 105]) stone(x, GH.d, true, i++);
+
+  // four arches
+  const Z = [-GH.d, -28, 28, GH.d];
+  Z.forEach((z, k) => {
+    const g = side(0, z),
+      end = k === 0 || k === 3;
+    P(g, GhRib[+end], end ? AGED : BRZ, 0, 0, z, 1, 1, 1, { o: end ? 1 : 0.7, sp: 0.3 });
+    if (!end) return;
+    const o = k ? 1 : -1;
+    // the brackets where the arch starts to curve
+    for (const s of [-1, 1]) {
+      P(g, Box, BRZ, s * GH.w, GH.wall, z, 6.4, 3.6, 6.4, { r: 2, o: 0.8 });
+      P(g, Box, tn(BRZ, 0.85), s * GH.w, 12, z, 7, 8, 7, { r: 2.4, o: 0.8 });
+      const [x, y] = archAt(0.42);
+      moss(g, s * x, y + 5, z, 8, k + s + 1);
+      vine(g, s * (GH.w - 1), k ? 84 : 92, z, k ? 62 : 74, k + s + 2, o * 5);
+      vine(g, s * (GH.w - 13), 98, z, k ? 26 : 40, k + s + 5, o * 4);
+    }
+    moss(g, 9, 155, z, 9, 1);
+    // a star and a moon over the ridge
+    P(g, Ball, BRASS, 0, 160, z, 4, 4, 4, { o: 0.7 });
+    k
+      ? P(g, Star, '#ffe59a', 0, 173, z, 9, 9, 3, { e: 0.8, r: 1.6, o: 0.7 })
+      : P(g, Moonlet, '#ffe9b8', 0, 172, z, 8, 8, 3, { e: 0.5, o: 0.7 });
+  });
+
+  // the walls and the lower part of the roof. The ridge is left open to the sky
+  for (const s of [-1, 1]) {
+    const g = side(s * GH.w, 0);
+    for (const y of [32, GH.wall]) P(g, Box, BRZ, s * GH.w, y, 0, 2.4, 2.2, GH.d, { r: 1.2, o: 0.6 });
+    for (let b = 0; b < 3; b++) {
+      const z = -56 + b * 56;
+      P(g, Box, BRZ, s * GH.w, 37, z, 1.8, 21, 1.8, { r: 1, o: 0.5 });
+      for (const q of [-13.5, 13.5]) glass(g, s * GH.w, 38, z + q, 0.6, 19, 12);
+      for (const [u, v] of [
+        [0.04, 0.36],
+        [0.38, 0.66],
+      ]) {
+        const [x0, y0] = archAt(u),
+          [x1, y1] = archAt(v),
+          // one pane has slipped out of the roof, and nobody has found it
+          gone = s > 0 && b === 0 && u > 0.2;
+        if (!gone)
+          glass(g, (s * (x0 + x1)) / 2, (y0 + y1) / 2, z, 0.6, Math.hypot(x1 - x0, y1 - y0) / 2, 25.5, {
+            rot: [0, 0, s * Math.atan2(x0 - x1, y1 - y0)],
+          });
+      }
+    }
+    for (const u of [0.37, 0.67]) {
+      const [x, y] = archAt(u);
+      P(g, Box, BRZ, s * x, y, 0, 2, 2, GH.d, { r: 1.1, o: 0.6 });
+      for (const [z, r] of [
+        [-52, 8],
+        [-8, 6.5],
+        [40, 7.5],
+      ])
+        moss(g, s * x, y + 2.5, z + s * 9 + u * 20, r, (z + 60) | 0);
+    }
+    vine(g, s * (GH.w + 4), 60, -28, 34, 3 + s);
+    vine(g, s * (GH.w + 4), 60, 28 + s * 4, 26, 6 + s);
+    n.glints.push([s * GH.w, 44, -44], [s * 96, 104, 20], [s * GH.w, 30, 60]);
+  }
+  P(side(0, 0), Box, AGED, 0, 154.5, 0, 3.4, 3, GH.d + 2, { r: 1.6, o: 0.8 });
+
+  // the back wall, with a cracked pane and a mended one
+  {
+    const g = side(0, -GH.d),
+      z = -GH.d;
+    P(g, Box, BRZ, 0, 32, z, GH.w, 2, 2.2, { r: 1.2, o: 0.6 });
+    P(g, Box, BRZ, 0, 82, z, 98, 2, 2.2, { r: 1.2, o: 0.6 });
+    for (const x of [-74, -37, 0, 37, 74]) {
+      const h = archH(x);
+      P(g, Box, BRZ, x, (h + 12) / 2, z, 1.9, (h - 12) / 2, 1.9, { r: 1, o: 0.5 });
+    }
+    for (const x of [-92, -55.5, -18.5, 18.5, 55.5, 92]) {
+      const h = archH(Math.abs(x) + 13);
+      glass(g, x, (h + 14) / 2, z, 16.5, (h - 14) / 2, 0.6);
+    }
+    // the crack: three thin lines from one corner
+    for (const [x, y, l, r] of [
+      [-60, 66, 9, 0.7],
+      [-52, 58, 6, -0.5],
+      [-50, 70, 7, 1.5],
+    ])
+      P(g, Box, '#f2faff', x, y, z + 1.6, 0.6, l, 0.4, { r: 0.2, o: 0, e: 0.55, rot: [0, 0, r] });
+    // the mended pane: two old boards and their nails
+    for (const [y, r] of [
+      [50, 0.32],
+      [62, -0.2],
+    ]) {
+      P(g, Box, y > 55 ? '#8d5f4c' : '#b5805a', 55.5, y, z + 3, 19, 4.4, 1.5, {
+        r: 1.2,
+        o: 0.6,
+        rot: [0, 0, r],
+      });
+      for (const q of [-14, 14])
+        P(g, Dot, '#e2ab5c', 55.5 + q * Math.cos(r), y + q * Math.sin(r), z + 4.8, 1.3, 1.3, 1, { o: 0 });
+    }
+    n.glints.push([-18, 108, z + 3], [-52, 62, z + 3], [30, 60, z + 3]);
+  }
+  // moonlight lying across some of the panes
+  const sheen = (g, x, y, z, l, rot, turn) => {
+    const q = G(g, x, y, z, [0, turn, 0]);
+    for (const [a, w] of [
+      [0, 2.6],
+      [6.5, 1.1],
+    ])
+      P(q, Box, '#e6f3ff', a, 0, 0, w, l, 0.3, { r: 0.2, o: 0, a: 0.34, e: 0.5, rot: [0, 0, rot] });
+  };
+  for (const [x, y, l] of [
+    [-22, 110, 17],
+    [16, 58, 15],
+    [-94, 48, 14],
+    [88, 54, 14],
+    [50, 106, 13],
+  ])
+    sheen(n.sides[0].g, x, y, -GH.d + 1.4, l, -0.6, 0);
+  for (const q of n.sides)
+    if (q.x)
+      for (const z of [-44, 12, 66])
+        for (const o of [-1.4, 1.4]) sheen(q.g, q.x + o, 39, z, 14, -0.6, Math.PI / 2);
+
+  // and one cracked pane in the side wall
+  for (const [y, z, l, r] of [
+    [45, 40, 8, 0.8],
+    [38, 46, 6, -0.4],
+  ])
+    P(n.sides.find((q) => q.x < 0).g, Box, '#f2faff', -GH.w + 1.4, y, z, 0.4, l, 0.5, {
+      r: 0.2,
+      o: 0,
+      e: 0.5,
+      rot: [r, 0, 0],
+    });
+
+  // remember how solid every part was, so it can fade and come back
+  const all = (q, l) => {
+    if (q.g?.geo) l.push([q.g, q.g.a]);
+    for (const c of q.k) all(c, l);
+  };
+  for (const q of n.sides) all(q.g, q.l);
+  return n;
+};
+
+// Fades the sides that stand between Luna and the camera. want(side) says whether one should fade
+function fadeGlass(n, dt, want) {
+  let busy = false;
+  for (const q of n.sides) {
+    const to = want(q) ? 0.34 : 1;
+    if (q.f === to) continue;
+    busy = true;
+    q.f = Math.abs(to - q.f) < 0.02 ? to : q.f + (to - q.f) * Math.min(1, dt * 7);
+    for (const [g, a] of q.l) g.a = a * (a < 1 ? 0.45 + 0.55 * q.f : q.f);
+  }
+  if (busy) n.cache = null;
+}
+
 MODELS.push(
+  [
+    'greenhouse',
+    'Moonlight Greenhouse',
+    'Any seed from anywhere grows inside. A gift for opening the Cavern.',
+    0,
+  ],
+  ['glassbed', 'Greenhouse bed', 'Stone trim and star gems. Every seed is welcome.', 0],
+  ['marsh', 'Marsh', 'The Pond Keeper. Brings rain, and knows how hybrids grow.', 1],
+  ['silk', 'Silk', 'The Lantern Weaver. Mends your light, and knows the crystals.', 2],
+  ['marshspot', 'Marsh’s waterside stool', 'Where Marsh waits, beside the pond.', 1],
+  ['silkspot', 'Silk’s loom', 'Where Silk weaves light into lanterns.', 2],
+  ['owlhouse', 'Hoots’ Treehouse', 'A hollow oak stump with a lookout on top.', 0],
+  ['cathouse', 'Nimbus’s Starlight Cabin', 'The best roof in the village for naps.', 0],
+  ['flyhouse', 'Pip’s Cozy Nook', 'You can always tell when Pip is home.', 0],
+  ['marshhouse', 'Marsh’s Pondside Shack', 'Happiest on stilts, beside the water.', 1],
+  ['silkhouse', 'Silk’s Lantern Cottage', 'Draped in silk and full of light.', 2],
+  ['reedlamp', 'Reed lantern', 'Marsh’s blueprint.', 1],
+  ['silkline', 'Silk lantern line', 'Silk’s blueprint.', 2],
+  ['can', 'Copper watering can', 'Part of Marsh’s story.', 1],
+  ['spool', 'Spool of moonthread', 'Part of Silk’s story.', 2],
+  ['bush', 'Leafy bush', 'Free to plant, in Greenery.', 0],
+  ['berrybush', 'Moonberry bush', 'Its berries hold a little moonlight.', 0],
+  ['mossbush', 'Mossy shrub', 'Low enough to walk through.', 0],
+  ['weepwillow', 'Weeping willow', 'Lovely beside water.', 0],
+  ['evergreen', 'Cozy evergreen', 'With a dusting of moonlight.', 0],
+  ['blossomtree', 'Blossom tree', 'It glows softly all night.', 0],
+  ['crag', 'Ridge rocks', 'Part of the ridge between the marsh and the cavern.', 2],
+  ['gatepost', 'Gate crystals', 'They stand on each side of a mountain pass.', 2],
+  ['lilies', 'River lilies', 'They drift on the river between the meadow and the marsh.', 1],
+  ['stonebed', 'Stone bed', 'The same soil, with a trim of old stone.', 0],
   ['flowers', 'Flower patch', 'Meadow blueprint.', 0],
   ['stool', 'Mushroom stool', 'Meadow blueprint.', 0],
   ['gazebo', 'Garden gazebo', 'Meadow blueprint.', 0],
