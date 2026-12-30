@@ -711,6 +711,7 @@ fly3.s = [0.8, 0.8, 0.8];
 world.push(...Object.values(crew));
 
 world.push(house, cat, stall, owl, board, luna, fly3);
+for (const n of [house, stall, board]) tagSeason(n, 4);
 
 /* ===== Garden Journal: crop log, Nightcrew memories and milestone stamps ===== */
 // S.jr: h harvests per crop, chat talks with [Hoots, Nimbus, Pip], dust ever earned, moved buildings, full moon bursts, best combo,
@@ -1040,6 +1041,89 @@ function freeSpot(g, k, cx, cy, ok = (o) => o.x < 480) {
 
 const beaconSpot = (g) => freeSpot(g, 'beacon', -75, 585);
 
+/* ===== The glade: what Luna has brought back to life in Act 1 =====
+   lit: the three old lanterns, post and well: mended or not, lamp: the Meadow Lantern, wishes: how many so far,
+   read: letters by their place in LETTERS, wait: the one in the postbox or -1, mailAt and wishAt: the night of the last one,
+   spark: the night that gives more dust, hush: Pip's quiet moments that have been seen */
+const freshGlade = () => ({
+  lit: [0, 0, 0],
+  post: 0,
+  well: 0,
+  lamp: 0,
+  wishes: 0,
+  read: [],
+  wait: -1,
+  mailAt: -1,
+  wishAt: -1,
+  spark: -1,
+  hush: [0, 0, 0],
+});
+
+function tidyGlade(v, g) {
+  const q = v.glade,
+    out = freshGlade(),
+    now = Math.floor(g.moon / PHASE_T),
+    bit = (x) => (x ? 1 : 0),
+    int = (x, lo, hi) => (Number.isInteger(x) ? clamp(x, lo, hi) : lo);
+  if (q && typeof q === 'object') {
+    out.lit = out.lit.map((_, i) => bit(q.lit?.[i]));
+    for (const k of ['post', 'well', 'lamp']) out[k] = bit(q[k]);
+    out.wishes = int(q.wishes, 0, 1e6);
+    out.read = [...new Set((Array.isArray(q.read) ? q.read : []).filter((i) => LETTERS[i]))];
+    out.wait = LETTERS[q.wait] ? q.wait : -1;
+    for (const k of ['mailAt', 'wishAt', 'spark']) out[k] = int(q[k], -1, now);
+    out.hush = out.hush.map((_, i) => bit(q.hush?.[i]));
+  } else if (g.act > 1) {
+    // gardens that were already past Act 1: everything in the meadow is mended, with a letter waiting
+    Object.assign(out, { lit: [1, 1, 1], post: 1, well: 1, lamp: 1, wait: 0, mailAt: now, hush: [1, 1, 1] });
+  } else if (g.started) {
+    // Act 1 has new steps. Begin at the top, and pass over the ones that are already done
+    g.storyStep = 0;
+    g.catchUp = 1;
+  }
+  g.glade = out;
+}
+
+// puts them in the garden if they are missing, on free ground in the meadow
+function addGlade(g) {
+  // no tall tree right in front, so they can always be seen
+  const open = (o) =>
+    !g.objs.some(
+      (q) =>
+        /tree|willow|pine|evergreen/.test(q.k) &&
+        Math.abs(q.x - o.x) < 105 &&
+        q.y > o.y - 30 &&
+        q.y < o.y + 230,
+    );
+  // everybody gathers in front of the Meadow Lantern, so it needs dry ground there
+  const dry = (o) =>
+    !g.objs.some((q) => (GLADE[q.k] || q.k === 'beacon') && Math.hypot(q.x - o.x, q.y - o.y) < 260) &&
+    !NATURE.some((n) => overlap(n, { x: o.x, y: o.y + 78, a: 0, w: 112, d: 44, R: 121 })) &&
+    !g.plots.some((q) => Math.abs(q.x - o.x) < 150 && q.y > o.y && q.y < o.y + 150);
+  for (const k in GLADE)
+    if (!g.objs.some((o) => o.k === k))
+      g.objs.push(
+        freeSpot(
+          g,
+          k,
+          ...GLADE[k],
+          (o) => o.x < 640 && !zoneAt(o.x, o.y) && open(o) && (k !== 'meadowlamp' || dry(o)),
+        ),
+      );
+}
+
+// the lamps, the postbox and the well only shine once they are mended
+const gladeLit = (k) =>
+  k === 'postbox'
+    ? !!S.glade.post
+    : k === 'well'
+      ? !!S.glade.well
+      : k === 'meadowlamp'
+        ? !!S.glade.lamp
+        : k.startsWith('oldlamp')
+          ? !!S.glade.lit[+k.at(-1)]
+          : true;
+
 // checks the story part of a saved garden. Gardens from before the story begin at Act 1, but keep what they have done
 function tidyStory(v, g) {
   const n = (x, hi) => {
@@ -1071,7 +1155,7 @@ function tidyStory(v, g) {
   if (!g.objs.some((o) => o.k === 'beacon')) g.objs.push(beaconSpot(g));
   // never leave the cottage, the stall, the board or the lantern out of reach
   for (const o of g.objs)
-    if (KIND[o.k].fix && !NEWER.some((w) => SPOTS[w].k === o.k))
+    if (KIND[o.k].fix && !GLADE[o.k] && !NEWER.some((w) => SPOTS[w].k === o.k))
       for (let z; (z = wallAt(o.x, o.y, g));) g.unlockedZones[ZKEY[z]] = true;
 }
 
@@ -1390,8 +1474,37 @@ const cleanTiles = (t) => {
   return n > turf.length ? '' : t;
 };
 
+// where autumn leaves gather: a soft ring of tiles around every tree that drops them
+const LEAFY = ['tree', 'willow', 'weepwillow', 'bush', 'berrybush'];
+let leafKey = '';
+
+function leafyTrees() {
+  return [...S.objs, ...NATURE].filter((o) => LEAFY.includes(o.k) || o.k === 'greatoak');
+}
+
+// only when a tree has been moved, planted or dug up
+function syncLeaves() {
+  const key = leafyTrees()
+    .map((o) => o.x + ',' + o.y)
+    .join();
+  if (key !== leafKey) showTiles();
+}
+
 function showTiles() {
-  const px = new Uint8Array(turf.length * 4);
+  const px = new Uint8Array(turf.length * 4),
+    L = leafyTrees();
+  leafKey = L.map((o) => o.x + ',' + o.y).join();
+  for (const o of L) {
+    const R = o.k === 'greatoak' ? 190 : /bush/.test(o.k) ? 34 : 78,
+      y0 = o.y + 6;
+    for (let y = y0 - R; y <= y0 + R; y += TILE)
+      for (let x = o.x - R; x <= o.x + R; x += TILE) {
+        const i = tileIx(x, y);
+        if (i < 0) continue;
+        const v = 255 * Math.max(0, 1 - Math.hypot(x - o.x, (y - y0) * 1.25) / R);
+        px[i * 4 + 3] = Math.max(px[i * 4 + 3], v);
+      }
+  }
   turf.forEach((v, i) => {
     if (v) px[i * 4 + v - 1] = 255;
   });
@@ -1557,6 +1670,8 @@ const fresh = () => {
     frags: [],
     look: { roof: 0, cloth: 0, lamp: 0 },
     cosmetics: freshCosmetics(),
+    season: 'spring',
+    seasonAt: 0, // the moon phase it began on
     moon: 0,
     stock: STOCK,
     q: [],
@@ -1565,9 +1680,11 @@ const fresh = () => {
     seen: [1, 0, 0],
     ...freshStory(),
     ...freshCraft(),
+    glade: freshGlade(),
   };
   g.objs.push(beaconSpot(g));
   g.objs.push(freeSpot(g, 'alchemy', -45, 330));
+  addGlade(g);
   return g;
 };
 
@@ -1613,7 +1730,8 @@ function tidy(v) {
   g.sel = Math.floor(n(v.sel, -1, 6));
   g.up = g.up.map((_, i) => w(A(v.up)[i], 1));
   g.lan = n(v.lan, 0, 100, 100);
-  g.moon = n(v.moon, 0, 1e9);
+  // a night used to be half as long. Twice the time keeps the same night and the same moon
+  g.moon = n(v.moon, 0, 1e9) * (v.glade ? 1 : 2);
   g.stock = w(v.stock ?? STOCK, STOCK);
   g.done = w(v.done, 1e6);
   g.hyb = g.hyb.map((_, i) => w(A(v.hyb)[i], 1e6));
@@ -1711,11 +1829,19 @@ function tidy(v) {
     .map((f) => ({ x: wide(f.x, f.y), y: f.y }));
   for (const q in g.look) g.look[q] = w(v.look?.[q], LOOKN[q]);
   g.cosmetics = tidyCosmetics(v.cosmetics);
+  // gardens from before there were seasons begin in spring, tonight
+  g.season = SEASONS.some((q) => q.k === v.season) ? v.season : 'spring';
+  {
+    const now = Math.floor(g.moon / PHASE_T);
+    g.seasonAt = Math.floor(n(v.seasonAt, 0, now, now));
+  }
   tidyStory(v, g);
   tidyCraft(v, g);
   addPonds(g);
   addGlass(g);
   addSpots(g);
+  tidyGlade(v, g);
+  addGlade(g);
   for (const p of g.plots) if (!p.w && !p.s) p.z = p.c = openZone(p.x, p.y, g);
   return g;
 }
@@ -1890,6 +2016,8 @@ function exportCode() {
       2, // the wide valley
       S.tiles,
       [S.met, S.favP],
+      [seasonNo(), S.seasonAt],
+      S.glade,
     ];
   const t = btoa(JSON.stringify(d)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
   return 'LUNA-' + sum(t) + '-' + t;
@@ -1957,6 +2085,8 @@ function readCode(text) {
       world: d[35],
       tiles: d[36],
       ...(d[37] && { met: d[37][0], favP: d[37][1] }),
+      ...(d[38] && { season: SEASONS[d[38][0]]?.k, seasonAt: d[38][1] }),
+      ...(d[39] && { glade: d[39] }),
       started: true,
       dust: d[1],
       coins: d[2],
@@ -2122,7 +2252,9 @@ function tend(p, quiet, helper) {
     comboT = 3.5;
   }
   const full = c.moon !== undefined && phase() === 3,
-    n = Math.round((c.give + (S.up[1] ? 2 : 0) + (S.up[2] ? 6 : 0)) * (full ? 2 : 1) * (skyIs(4) ? 1.5 : 1));
+    n =
+      Math.round((c.give + (S.up[1] ? 2 : 0) + (S.up[2] ? 6 : 0)) * (full ? 2 : 1) * (skyIs(4) ? 1.5 : 1)) +
+      (S.glade.spark === phaseNo() ? 2 : 0); // a wish from the well
   const mix = c.mix,
     coins = c.coins || 0,
     got = p.c;
@@ -2284,7 +2416,9 @@ const canDo = (q) =>
       ? here(q.a)
       : q.t === 'sell' || q.t === 'buy'
         ? !!S.stall
-        : q.t !== 'up' || !UPS[q.a].shards || S.act > 2;
+        : q.t === 'rare' || q.t === 'fullmoon'
+          ? rareOpen()
+          : q.t !== 'up' || !UPS[q.a].shards || S.act > 2;
 
 function fillTasks() {
   if (!S.q.length && !S.done) {
@@ -2424,7 +2558,7 @@ function relight() {
   lamps.length = 0;
   for (const o of S.objs) {
     const g = GLOWS[o.k];
-    if (g && (o.k !== 'stall' || S.stall)) {
+    if (g && (o.k !== 'stall' || S.stall) && gladeLit(o.k)) {
       const p = at(o, g[0], g[2]);
       lamps.push([p.x, g[1], p.y, g[3], g[4], o.k === 'board' ? 0.7 : 0.9]);
     }
@@ -2436,6 +2570,7 @@ function relight() {
 // after anything has moved: tuck grass away, and note what Luna has to walk around
 function refresh() {
   relight();
+  syncLeaves();
   const F = things().map((o) => foot(o));
   for (const t of tufts) {
     // no grass on paths or in water, but reeds like to stand in it
@@ -3921,7 +4056,8 @@ function panel(kind) {
           five,
         );
       };
-      b.append(line(rareNow()), line(0), line(1), line(2));
+      if (rareOpen()) b.append(line(rareNow()));
+      b.append(line(0), line(1), line(2));
       const s5 = pill(
           'Sell 5 dust',
           () => {
@@ -4204,6 +4340,41 @@ const beaconAt = () => S.objs.find((o) => o.k === 'beacon') || { x: 0, y: 0, rot
   beaconDoor = () => at(beaconAt(), 0, 66),
   essDone = () => essShort() <= S.inv.moonessence;
 
+// the parts of an act. Only Act 1 has them so far
+const partOf = (act, step) => {
+    const L = STORY[act - 1].steps,
+      all = L.map((s, i) => (s.part ? i : -1)).filter((i) => i >= 0);
+    if (!all.length) return null;
+    const n = all.filter((i) => i <= step).length;
+    return { n, of: all.length, name: L[all[n - 1]].part, from: all[n - 1], to: all[n] ?? L.length };
+  },
+  // moon seeds wait until Luna knows her way around
+  rareOpen = () => S.act > 1 || (partOf(1, S.storyStep)?.n || 0) > 2;
+
+const gladeAt = (k) => S.objs.find((o) => o.k === k);
+
+function gladeSpot(at) {
+  if (at === 'oldlamp') {
+    const l = [0, 1, 2]
+      .filter((i) => !S.glade.lit[i])
+      .map((i) => gladeAt('oldlamp' + i))
+      .sort((a, b) => Math.hypot(a.x - S.x, a.y - S.y) - Math.hypot(b.x - S.x, b.y - S.y))[0];
+    return l ? ['Old lantern', l.x, l.y] : null;
+  }
+  if (at === 'chat') return S.jr.chat[0] ? ['Nimbus', HOME.x, HOME.y] : ['Hoots’ stall', OWL.x, OWL.y];
+  if (at === 'cat') return ['Nimbus', HOME.x, HOME.y];
+  if (at === 'oak') {
+    const l = LAND.find((q) => q.k === 'greatoak');
+    return ['Grandmother Oak', l.x, l.y];
+  }
+  if (at === 'hoots1') {
+    const q = S.qseen[0] > S.quest[0] && questSpot(0);
+    return q ? ['Telescope', q.x, q.y] : ['Hoots’ stall', OWL.x, OWL.y];
+  }
+  const o = gladeAt(at);
+  return o ? [KIND[at].n, o.x, o.y] : null;
+}
+
 // where the arrow for the current step points: [name, x, y]
 function storySpot() {
   const s = storyNow();
@@ -4217,6 +4388,7 @@ function storySpot() {
   if (s.at === 'gate2') return ['Waylight', WAY[2].x, WAY[2].y];
   if (s.at === 'pondsite') return ['Pond', PONDX, 350];
   if (s.at === 'beacon' && S.shards >= want) return ['Great Lantern', beaconAt().x, beaconAt().y];
+  if (S.act === 1) return gladeSpot(s.at);
   const near = SHARDS.filter((_, i) => shardUp(i)).sort(
     (a, b) => Math.hypot(a.x - S.x, a.y - S.y) - Math.hypot(b.x - S.x, b.y - S.y),
   )[0];
@@ -4242,6 +4414,11 @@ function storySites() {
   if (!zoneOpen(1)) l.push(['gate', WAY[1].d, 1]);
   else if (!zoneOpen(2)) l.push(['gate', WAY[2].d, 2]);
   if (!S.pond && zoneOpen(1) && S.act > 1) l.push(['pondsite', { x: PONDX, y: 408 }]);
+  for (const k in GLADE) {
+    const o = gladeAt(k),
+      i = +k.at(-1);
+    if (o && !(k.startsWith('oldlamp') && S.glade.lit[i])) l.push([k, at(o, 0, KIND[k].f[3] + 16), i]);
+  }
   return l;
 }
 
@@ -4259,6 +4436,11 @@ function storyTick(dt) {
     save(true);
     panel('act');
     return;
+  }
+  if (S.catchUp) {
+    delete S.catchUp;
+    while (storyNow() && stepDone(storyNow()) && S.storyStep < STORY[0].steps.length - 1) S.storyStep++;
+    save(true);
   }
   const s = storyNow();
   if (!s || !stepDone(s)) return;
@@ -4282,8 +4464,18 @@ function storyTick(dt) {
     msgT = 5;
     storyT = 3.2;
   } else {
-    say('Next: ' + storyText() + '.');
-    msgT = 4;
+    const q = storyNow().part && partOf(S.act, S.storyStep);
+    if (q) {
+      // a new part of the act: its name crosses the screen, like the name of an area does
+      const v = $('veil');
+      v.classList.remove('go');
+      void v.offsetWidth;
+      v.classList.add('go');
+      $('vname').textContent = q.name;
+      sfx.hybrid();
+    }
+    say((q ? 'Part ' + q.n + ' of ' + q.of + '. ' : '') + 'Next: ' + storyText() + '.');
+    msgT = q ? 6 : 4;
   }
   save(true);
 }
@@ -4431,7 +4623,11 @@ function storyCard(b) {
   const a = STORY[S.act - 1],
     s = storyNow(),
     d = el('div', 'story');
-  d.append(el('small', '', 'Story: act ' + S.act + ' of 4'), el('h2', '', a.n));
+  const part = partOf(S.act, S.storyStep);
+  d.append(
+    el('small', '', 'Story: act ' + S.act + ' of 4' + (part ? ', part ' + part.n + ' of ' + part.of : '')),
+    el('h2', '', part ? part.name : a.n),
+  );
   if (s) {
     const [n, m] = s.p(),
       bar = el('div', 'bar'),
@@ -4442,6 +4638,8 @@ function storyCard(b) {
   } else d.append(el('p', '', 'The Great Lantern is lit. Visit it any time to hold the festival again.'));
   const l = el('ol', 'steps');
   a.steps.forEach((q, i) => {
+    // only the part Luna is in, so the list stays short and the rest stays a surprise
+    if (part && (i < part.from || i >= part.to)) return;
     const e = el('li', i < S.storyStep ? 'ok' : i === S.storyStep ? 'now' : '', q.t);
     if (i < S.storyStep) e.setAttribute('aria-label', q.t + ', done');
     l.append(e);
@@ -4450,7 +4648,276 @@ function storyCard(b) {
   b.append(d);
 }
 
+// --- the old lanterns, the postbox, the well and the Meadow Lantern ---
+function relightLamp(i) {
+  if (S.glade.lit[i]) return;
+  if (S.lan < LANTERN_COST + 5) {
+    say('Your own lantern is too dim to share. Stand by a glowing plant for a moment.');
+    sfx.no();
+    return;
+  }
+  S.lan -= LANTERN_COST;
+  S.glade.lit[i] = 1;
+  const o = gladeAt('oldlamp' + i);
+  sparkle(o.x, 52, o.y + 8, '#ffd98a', 60, 1.7);
+  sfx.big();
+  hop = 1;
+  relight();
+  const left = S.glade.lit.filter((q) => !q).length;
+  say(left ? 'It remembers how to glow! ' + left + ' to go.' : 'All three old lanterns are awake again!');
+  if (!left) hush(1);
+  save();
+}
+
+// Pip has quiet moments. He never explains them
+const HUSH = [
+  'Oh. This tree. I... no. Never mind. Let’s keep going!',
+  'That last one was still warm, Luna. Who kept it warm?',
+  'Shh. Can you hear singing? No? Then it was nothing. I am sure it was nothing.',
+];
+
+function hush(i) {
+  if (S.glade.hush[i] || S.act > 1) return;
+  S.glade.hush[i] = 1;
+  tip = HUSH[i];
+  tipT = 7;
+}
+
+let gladeT = 0;
+
+// a letter arrives each night, and Pip goes quiet now and then
+function gladeTick(dt) {
+  if ((gladeT -= dt) > 0) return;
+  gladeT = 0.7;
+  const G1 = S.glade;
+  if (G1.post && G1.wait < 0 && G1.mailAt < phaseNo()) {
+    const L = LETTERS.map((_, i) => i).filter((i) => !G1.read.includes(i) && (LETTERS[i].act || 1) <= S.act);
+    if (L.length) {
+      G1.wait = G1.read.length ? pick(L) : 0;
+      G1.mailAt = phaseNo();
+      if (msgT <= 0) say('A letter has arrived in the Dream Postbox!');
+      sfx.chime();
+      save(true);
+    }
+  }
+  if (S.act > 1 || open || tipT > 0) return;
+  if (S.found.includes('greatoak')) hush(0);
+  if (phase() === 3 && rareOpen()) hush(2);
+}
+
+function mendPost() {
+  if (S.glade.post || S.dust < POST_COST) return;
+  S.dust -= POST_COST;
+  S.glade.post = 1;
+  S.glade.wait = 0;
+  S.glade.mailAt = phaseNo();
+  const o = gladeAt('postbox');
+  sparkle(o.x, 50, o.y + 8, '#ffd98a', 50, 1.5);
+  sfx.big();
+  relight();
+  save();
+  panel('postbox');
+}
+
+let letterNow = -1; // the letter that is open on the page
+
+function openLetter() {
+  const i = S.glade.wait,
+    q = LETTERS[i];
+  if (!q) return;
+  S.glade.wait = -1;
+  S.glade.read.push(i);
+  if (q.dust) earn(q.dust);
+  if (q.coins) S.coins += q.coins;
+  if (q.seeds) S.seeds[q.seeds[0]] += q.seeds[1];
+  letterNow = i;
+  refresh();
+  sfx.jingle();
+  save(true);
+  panel('postbox');
+}
+
+function letterCard(b, i, fresh) {
+  const q = LETTERS[i],
+    d = el('div', 'letter');
+  d.append(el('p', '', q.t), el('b', '', q.from));
+  if (fresh)
+    d.append(
+      el(
+        'small',
+        '',
+        'Tucked inside: ' +
+          (q.dust
+            ? q.dust + ' Glow Dust'
+            : q.coins
+              ? q.coins + ' Moon Coins'
+              : q.seeds[1] + ' ' + CROPS[q.seeds[0]].n + ' seeds'),
+      ),
+    );
+  b.append(d);
+}
+
+function postPage(b) {
+  const G1 = S.glade,
+    bar = el('div', 'bar2');
+  b.append(el('h2', 'jh', 'Dream Postbox'));
+  if (!G1.post) {
+    const p = pill('Mend it', mendPost, 'small gold');
+    p.disabled = S.dust < POST_COST;
+    b.append(
+      el(
+        'p',
+        'sub',
+        'The lid has slipped and the flag has fallen off. Letters used to come here every night.',
+      ),
+      need('dust', 'Glow Dust', S.dust, POST_COST),
+    );
+    bar.append(p, pill('Goodbye', close, 'small'));
+    b.append(bar);
+    return;
+  }
+  if (G1.wait >= 0) {
+    b.append(el('p', 'sub', 'There is a letter for you!'));
+    bar.append(pill('Open it', openLetter, 'small gold'));
+  } else if (letterNow >= 0) letterCard(b, letterNow, G1.read.at(-1) === letterNow);
+  else b.append(el('p', 'sub', 'No new letters. The next one comes with the next moon.'));
+  // the ones she has kept
+  const at0 = G1.read.indexOf(letterNow),
+    show = (k) => {
+      letterNow = G1.read[(k + G1.read.length) % G1.read.length];
+      panel('postbox');
+    };
+  if (G1.read.length > 1 || (G1.read.length && letterNow < 0))
+    bar.append(
+      pill(
+        letterNow < 0 ? 'Read old letters' : 'Older letter',
+        () => show(at0 < 0 ? G1.read.length - 1 : at0 - 1),
+        'small',
+      ),
+    );
+  bar.append(pill('Goodbye', close, 'small'));
+  b.append(el('p', 'sub', 'Letters kept: ' + G1.read.length + ' of ' + LETTERS.length), bar);
+}
+
+function mendWell() {
+  if (S.glade.well || S.dust < WELL_COST[0] || S.basket[0] < WELL_COST[1]) return;
+  S.dust -= WELL_COST[0];
+  S.basket[0] -= WELL_COST[1];
+  S.glade.well = 1;
+  const o = gladeAt('well');
+  sparkle(o.x, 40, o.y + 10, '#a9e6ff', 70, 1.8);
+  sfx.hybrid();
+  relight();
+  refresh();
+  save();
+  panel('well');
+}
+
+let wished = ''; // what the last wish gave
+
+function wish(pay) {
+  const G1 = S.glade;
+  if (!G1.well || G1.wishAt === phaseNo()) return;
+  if (pay < 0) {
+    if (S.dust < 5) return;
+    S.dust -= 5;
+  } else if (S.basket[pay] < 1) return;
+  else S.basket[pay]--;
+  G1.wishAt = phaseNo();
+  G1.wishes++;
+  const q = pick(BLESSINGS);
+  if (q.k === 'dew') S.fx.dewdrop = Math.max(S.fx.dewdrop, 90);
+  if (q.k === 'glow') S.fx.glimmer = Math.max(S.fx.glimmer, 180);
+  if (q.k === 'spark') G1.spark = phaseNo();
+  if (q.k === 'seed') rareOpen() ? S.seeds[rareNow()]++ : (S.seeds[0] += 4);
+  if (q.k === 'coins') S.coins += 15;
+  wished = q.t;
+  const o = gladeAt('well');
+  sparkle(o.x, 34, o.y + 6, '#bff0ff', 60, 1.7);
+  sfx.big();
+  refresh();
+  save();
+  panel('well');
+}
+
+function wellPage(b) {
+  const G1 = S.glade,
+    bar = el('div', 'bar2');
+  b.append(el('h2', 'jh', 'Wishing Well'));
+  if (!G1.well) {
+    const p = pill('Restore it', mendWell, 'small gold');
+    p.disabled = S.dust < WELL_COST[0] || S.basket[0] < WELL_COST[1];
+    b.append(
+      el(
+        'p',
+        'sub',
+        'It is boarded up and dry. But when you lean in close, something far below still twinkles.',
+      ),
+      need('dust', 'Glow Dust', S.dust, WELL_COST[0]),
+      need('crop0', 'Moonflowers from your basket', S.basket[0], WELL_COST[1]),
+    );
+    bar.append(p);
+  } else if (G1.wishAt === phaseNo()) {
+    b.append(
+      el('p', 'wished', wished || 'Your wish is on its way.'),
+      el('p', 'sub', 'You can make another wish tomorrow night.'),
+    );
+  } else {
+    b.append(el('p', 'sub', 'Toss something in and make a wish. One wish each night.'));
+    const dust = pill('5 Glow Dust', () => wish(-1), 'small gold');
+    dust.disabled = S.dust < 5;
+    bar.append(dust);
+    // the plant she has the most of
+    const k = S.basket.indexOf(Math.max(...S.basket.slice(0, 3)));
+    if (S.basket[k] > 0) bar.append(pill('A ' + CROPS[k].n, () => wish(k), 'small'));
+  }
+  bar.append(pill('Goodbye', close, 'small'));
+  b.append(bar);
+}
+
+function lampPage(b) {
+  const G1 = S.glade,
+    bar = el('div', 'bar2'),
+    ready = S.act > 1 || storyNow()?.at === 'meadowlamp' || !!admin;
+  b.append(el('h2', 'jh', 'Meadow Lantern'));
+  if (G1.lamp) b.append(el('p', 'sub', 'It burns softly, all night long. Which is to say, always.'));
+  else if (!ready)
+    b.append(
+      el(
+        'p',
+        'sub',
+        'A stone lantern, taller than all the others. Moonflowers are carved around it. It is cold, and the meadow is not ready to wake it yet.',
+      ),
+    );
+  else {
+    const p = pill('Light it', lightMeadow, 'small gold');
+    p.disabled = S.dust < LAMP_COST[0] || S.basket[0] < LAMP_COST[1];
+    b.append(
+      el('p', 'sub', 'The meadow is glowing again. It is time to wake the lantern that watches over it.'),
+      need('dust', 'Glow Dust', S.dust, LAMP_COST[0]),
+      need('crop0', 'Moonflowers from your basket', S.basket[0], LAMP_COST[1]),
+    );
+    bar.append(p);
+  }
+  bar.append(pill('Goodbye', close, 'small'));
+  b.append(bar);
+}
+
+function lightMeadow() {
+  if (S.glade.lamp || S.dust < LAMP_COST[0] || S.basket[0] < LAMP_COST[1]) return;
+  S.dust -= LAMP_COST[0];
+  S.basket[0] -= LAMP_COST[1];
+  S.glade.lamp = 1;
+  relight();
+  refresh();
+  const o = gladeAt('meadowlamp');
+  startScene('meadow', { x: o.x, y: o.y }, MEADOW_LIT, 26, 26);
+}
+
 const storyPages = {
+  postbox: postPage,
+  well: wellPage,
+  meadowlamp: lampPage,
   alchemy: craftPage,
   chest: chestPage,
   act(b) {
@@ -4596,18 +5063,27 @@ function festival(again) {
     S.fest = 1;
     earn(STORY[3].gift);
   }
+  startScene('festival', b, FESTIVAL, 29, 42, first);
+}
+
+/* A short scene with everyone in it. kind: 'festival' at the Great Lantern, 'meadow' at the Meadow Lantern, or 'intro'.
+   b: where, script: the words, len: seconds, n: how many sky lanterns */
+function startScene(kind, b, script, len, n, first) {
+  close();
   goal = null;
   queue = [];
   keys = {};
   follow = sweep = false;
-  S.x = b.x - 8;
-  S.y = b.y + 92;
-  face = 0;
+  if (kind !== 'intro') {
+    S.x = b.x - 8;
+    S.y = b.y + 92;
+    face = 0;
+    fly.x = b.x + 60;
+    fly.y = b.y + 60;
+  }
   trail = [];
-  fly.x = b.x + 60;
-  fly.y = b.y + 60;
-  fest = { t: 0, i: -1, first, l: [], b };
-  for (let i = 0; i < 42; i++) {
+  fest = { t: 0, i: -1, first, l: [], b, kind, script, len };
+  for (let i = 0; i < n; i++) {
     const n = mk.skylantern(i),
       a = i * 2.399,
       r = 90 + 62 * Math.sqrt(i);
@@ -4625,6 +5101,11 @@ function festival(again) {
   $('hud').hidden = true;
   festBox.hidden = false;
   festText.textContent = '';
+  if (kind === 'intro') {
+    dark.hidden = false;
+    introTick(0);
+    return;
+  }
   syncStory();
   sparkle(b.x, 90, b.y + 10, '#ffe08a', 120, 2.6);
   sfx.big();
@@ -4635,8 +5116,9 @@ function festival(again) {
 function endFest() {
   if (!fest) return;
   for (const q of fest.l) world.splice(world.indexOf(q.n), 1);
-  const first = fest.first;
+  const { first, kind } = fest;
   fest = null;
+  dark.hidden = true;
   mode = 'play';
   festBox.hidden = true;
   $('hud').hidden = false;
@@ -4651,13 +5133,107 @@ function endFest() {
     say('The Great Lantern is lit! +' + STORY[3].gift + ' Glow Dust. Thank you for playing the story.');
     msgT = 7;
   }
+  if (kind === 'intro') {
+    zoom = set.zoom;
+    cam.x = S.x;
+    cam.y = S.y - 40;
+    storyT = 1.2;
+    tip = 'Hi Luna! Your little lantern is still lit. That is a good start.';
+    tipT = 6;
+  }
   save();
+}
+
+/* ===== The opening scene: why it is always night, and why light matters ===== */
+const dark = el('div'); // the darkness around the picture
+
+dark.id = 'dark';
+dark.hidden = true;
+$('shade').after(dark);
+
+// how things look at each moment: [seconds, how dark 0 to 1, how wide the light is, where the camera looks, how close]
+const INTRO_SHOTS = [
+  [0, 1, 0, 'beds', 1.25],
+  [10, 1, 0, 'beds', 1.25],
+  [13, 0.8, 52, 'beds', 1.2],
+  [17, 0.8, 58, 'beds', 1.1],
+  [18.2, 1, 20, 'great', 1.25],
+  [20.5, 0.78, 60, 'great', 1.1],
+  [25, 0.78, 60, 'great', 1],
+  [25.8, 0.96, 34, 'great', 1],
+  [29.5, 0.96, 34, 'great', 1],
+  [31, 0.86, 62, 'mist', 0.8],
+  [35.5, 0.94, 50, 'mist', 0.85],
+  [37, 1, 0, 'luna', 1.7],
+  [40, 0.9, 40, 'luna', 1.6],
+  [44, 0, 90, 'luna', 1.25],
+];
+
+function introSpot(k) {
+  const g1 = beaconAt();
+  return k === 'beds'
+    ? { x: 280, y: 560 }
+    : k === 'great'
+      ? { x: g1.x, y: g1.y - 30 }
+      : k === 'mist'
+        ? { x: fogX(1, 430) - 120, y: 430 }
+        : { x: S.x, y: S.y - 20 };
+}
+
+function introTick() {
+  const t = fest.t,
+    j = Math.max(
+      1,
+      INTRO_SHOTS.findIndex((q) => q[0] > t),
+    ),
+    a = INTRO_SHOTS[j - 1],
+    b = INTRO_SHOTS[j] || a,
+    k = clamp((t - a[0]) / (b[0] - a[0] || 1), 0, 1),
+    e = k * k * (3 - 2 * k),
+    mix = (i) => lerp(a[i], b[i], e);
+  dark.style.setProperty('--d', mix(1).toFixed(3));
+  dark.style.setProperty('--r', mix(2).toFixed(1) + '%');
+  dark.style.setProperty('--s', clamp((13 - t) / 3, 0, 1).toFixed(2));
+  // the picture only jumps to a new place while it is dark
+  const p = introSpot(a[3] === b[3] ? a[3] : k > 0.5 || a[1] > 0.95 ? b[3] : a[3]);
+  if (fest.at !== p.x + p.y) {
+    fest.at = p.x + p.y;
+    cam.x = p.x;
+    cam.y = p.y;
+  }
+  fest.zoom = mix(4);
+  // the flowers let go of their light, and the Great Lantern shines until it goes out
+  if (t > 11 && t < 18 && Math.random() < 0.35)
+    sparkle(280 + rnd(-220, 220), 16, 560 + rnd(-60, 110), pick(['#a9c8ff', '#d9b8ff', '#ffe9ae']), 4, 0.8);
+  const g1 = beaconAt(),
+    on = clamp((t - 18) / 2, 0, 1) * (t < 24.6 ? 1 : t < 25.4 ? Math.max(0, Math.sin(t * 40)) * 0.7 : 0);
+  fest.shine = on;
 }
 
 function festTick(dt) {
   const f = fest;
   f.t += dt;
   const b = f.b;
+  if (f.kind === 'intro') introTick();
+  else festMove(f, b, dt);
+  while (f.i + 1 < f.script.length && f.t > f.script[f.i + 1][0]) {
+    f.i++;
+    const [, who, line] = f.script[f.i];
+    festText.innerHTML = '';
+    if (who) festText.append(el('b', '', CAST[who].n));
+    festText.append(line);
+    who
+      ? sfx.talk(CAST[who].p)
+      : f.kind === 'intro'
+        ? f.t > 24 && f.t < 29
+          ? sfx.no()
+          : sfx.chime()
+        : sfx.big();
+  }
+  if (f.t > f.len) endFest();
+}
+
+function festMove(f, b, dt) {
   // Hoots and Nimbus come down to watch
   owl.p = [b.x - 72, Math.abs(Math.sin(f.t * 2.4)) * 5, b.y + 62];
   cat.p = [b.x + 84, 0, b.y + 68];
@@ -4684,15 +5260,6 @@ function festTick(dt) {
       34,
       1.5,
     );
-  while (f.i + 1 < FESTIVAL.length && f.t > FESTIVAL[f.i + 1][0]) {
-    f.i++;
-    const [, who, line] = FESTIVAL[f.i];
-    festText.innerHTML = '';
-    if (who) festText.append(el('b', '', CAST[who].n));
-    festText.append(line);
-    who ? sfx.talk(CAST[who].p) : sfx.big();
-  }
-  if (f.t > 29) endFest();
 }
 
 // --- drawing the mist: soft banks of light that drift, thickest at the wall ---
@@ -4763,14 +5330,19 @@ function drawBeacon(L, glow) {
     b.x,
     lit ? 104 : 60,
     b.y + 40,
-    lit ? (S.fest ? 420 : 280) : 120 + S.act * 26,
+    lit ? (S.fest ? 420 : 280) : 120 + S.act * 26 + (fest?.shine || 0) * 260,
     [1, 0.74, 0.4],
     (lit ? 0.8 : 0.45) * (0.4 + 0.6 * glow),
   ]);
   for (const z of [1, 2])
     if (zoneOpen(z)) L.push([WAY[z].x, 50, WAY[z].y + 14, 170, [1, 0.72, 0.4], 0.7 * glow]);
-  if (!S.fest) return;
-  const k = fest ? Math.min(1, fest.t / 2.5) : 0.4;
+  const blaze = fest?.shine || 0; // the old light of the Great Lantern, in the opening scene
+  if (blaze > 0.02) {
+    spr(b.x, 70, b.y + 20, 520, 1, 0.76, 0.4, 0.55 * blaze);
+    spr(b.x, 60, b.y + 24, 150, 1, 0.92, 0.7, 0.9 * blaze);
+  }
+  if (!S.fest && blaze < 0.02) return;
+  const k = blaze ? blaze * 1.6 : fest ? Math.min(1, fest.t / 2.5) : 0.4;
   for (let i = 0; i < 12; i++)
     spr(
       b.x,
@@ -6164,6 +6736,7 @@ function show(name) {
     add(
       el('h2', '', 'Paused'),
       pill('Resume', () => play(), 'gold'),
+      seasonRow(),
       pill('Controls and Nightcrew Tips', () => show('how')),
       pill('Settings', settings),
       pill('Photo Mode', () => photo(true)),
@@ -6200,6 +6773,12 @@ function show(name) {
       ['Zoom', 'Mouse wheel, + and -, or pinch'],
       ['Journal', 'J, or the book button'],
       ['Tasks', 'T, or click the task board'],
+      [
+        'Seasons',
+        'Spring, summer, autumn and winter take turns, ' +
+          SEASON_NIGHTS +
+          ' nights each. The badge by the moon shows which it is',
+      ],
       ['Sky events', 'Watch the icon beside the moon. Collect fallen stars with E or a click'],
       ['Story', 'Follow the gold line at the top left. The task board shows every step'],
       [
@@ -6218,6 +6797,8 @@ function show(name) {
         'Friendship',
         'Chat, give gifts and finish Nightly Tasks to earn hearts. Each friend has a story to share',
       ],
+      ['Dream Postbox', 'Once it is mended, a letter comes each night, with something tucked inside'],
+      ['Wishing Well', 'Once it is restored, you can make one wish each night'],
       ['Hybrids', 'Grow different crops in neighbouring beds. The task board has clues'],
       [
         'Build Mode',
@@ -6473,6 +7054,7 @@ function startFresh() {
   tip = 'Hi Luna! Plant your Moonflower seeds in the soil below.';
   tipT = 9;
   play();
+  startScene('intro', beaconAt(), INTRO, 44, 0);
 }
 
 function pause() {
@@ -8073,9 +8655,11 @@ function setCam(dt) {
   faceGrass();
   zoom +=
     ((fest
-      ? vw > 760
-        ? 1.15 - Math.min(0.3, fest.t * 0.02)
-        : 0.8
+      ? fest.kind === 'intro'
+        ? fest.zoom || 1.2
+        : vw > 760
+          ? 1.15 - Math.min(0.3, fest.t * 0.02)
+          : 0.8
       : styling()
         ? styleOn === 'roof'
           ? 1.25
@@ -8083,7 +8667,9 @@ function setCam(dt) {
         : set.zoom) -
       zoom) *
     Math.min(1, dt * 8);
-  if (fest) {
+  if (fest?.kind === 'intro') {
+    // introTick() moves the camera
+  } else if (fest) {
     const k = Math.min(1, dt * 2.2);
     cam.x += (fest.b.x - cam.x) * k;
     cam.y += (fest.b.y - 34 - cam.y) * k;
@@ -8196,6 +8782,11 @@ function hit(mx, my) {
     if (h && near(h.x, 8, 28, h.y, 26)) return { k: 'chest' };
     const t = tableAt();
     if (t) big(t.x, 14, 62, t.y, 38, { k: 'alchemy' });
+    for (const k in GLADE) {
+      const o = gladeAt(k);
+      if (o && !(k.startsWith('oldlamp') && gladeLit(k)))
+        big(o.x, 8, KIND[k].h - 8, o.y, KIND[k].f[2] + 4, { k });
+    }
     for (const [k, , z] of storySites())
       if (k === 'gate' ? near(WAY[z].x, 6, 70, WAY[z].y, 24) : k === 'pondsite' && near(PONDX, 6, 6, 358, 50))
         return { k, z };
@@ -8303,7 +8894,10 @@ function use(o) {
   else if (o.k === 'shard') takeShard(o.i);
   else if (o.k === 'home') visitHome(o.o);
   else if (o.k === 'quest') questFound(o.i ?? o.z);
+  else if (o.k.startsWith('oldlamp')) relightLamp(+o.k.at(-1));
   else {
+    if (o.k === 'postbox') letterNow = -1;
+    if (o.k === 'well') wished = '';
     if (o.k === 'gate') gateZ = o.z;
     panel(o.k);
   }
@@ -8717,6 +9311,7 @@ function update(dt) {
             '.',
     );
     sfx.chime();
+    if (phaseNo() - S.seasonAt >= SEASON_NIGHTS) setSeason((seasonNo() + 1) % 4);
   }
   for (const p of S.plots)
     if (p.s) {
@@ -8868,6 +9463,7 @@ function update(dt) {
     100,
   );
   glassTick(dt);
+  gladeTick(dt);
   meetTick(dt);
   const k = 1 - Math.pow(0.08, dt);
   // Pip keeps to Luna's side, but slips home for a moment when she stops near the nook
@@ -9098,6 +9694,170 @@ const LAMP = [1, 0.61, 0.29],
 
 const WEDGE = [850, WY, 1760, WRY]; // the shaders open the valley themselves, with GAP
 
+/* ===== The four seasons ===== */
+const seasonNo = () =>
+  Math.max(
+    0,
+    SEASONS.findIndex((q) => q.k === S.season),
+  );
+
+let seaW = SEASONS.map((_, i) => +(i === seasonNo())); // how much of each season is showing right now
+
+const seasonTint = (k, i) => SEASONS.reduce((a, q, s) => a + q[k][i] * seaW[s], 0);
+
+function setSeason(i, quiet) {
+  S.season = SEASONS[i].k;
+  S.seasonAt = phaseNo();
+  seasonBadge();
+  if (!quiet) {
+    say(SEASONS[i].say);
+    msgT = 5;
+    sfx.chime();
+  }
+  save(true);
+}
+
+let seaT = performance.now();
+
+// one season melts into the next over about three seconds. It uses the real clock, so it also works while paused
+function seasonTick() {
+  const t = performance.now(),
+    dt = Math.min(0.4, (t - seaT) / 1000),
+    now = seasonNo();
+  seaT = t;
+  let sum = 0;
+  seaW = seaW.map((v, i) => {
+    const to = +(i === now),
+      q = v + clamp(to - v, -dt / 3, dt / 3);
+    sum += q;
+    return q;
+  });
+  seaW = seaW.map((v) => v / (sum || 1));
+}
+
+// leaves and petals are little solid shapes. They are made once, and only drawn in their own season
+const airbit = (geo, c, x, y, z, q) => {
+    const n = new Node();
+    P(n, geo, c, 0, 0, 0, x, y, z, { o: 0, ...q });
+    return n;
+  },
+  PETALS = [...Array(30)].map((_, i) =>
+    airbit(Dot, ['#f6fbef', '#d9f2c4', '#ffe9f0'][i % 3], 2.5, 0.8, 1.8, { e: 0.35 }),
+  ),
+  LEAVES = [...Array(34)].map((_, i) =>
+    airbit(LeafS, ['#f0b24a', '#e08a3c', '#cf6238', '#f5cc6a'][i % 4], 3.4, 4.8, 2.4, { e: 0.22 }),
+  );
+
+function seasonAir(cm, title) {
+  const side = Math.max(cm.hx * 2.4, cm.hy * 3.2) + 160,
+    wrap = (v, c) => ((((v - c) % side) + side) % side) - side / 2 + c,
+    gone = (x, y) => fogged(x, y) && !title,
+    [spring, summer, autumn, winter] = seaW;
+  const drift = (list, w, fall, top, seed) => {
+    if (w < 0.02) return;
+    list.forEach((n, i) => {
+      const v = 0.7 + hz(i, seed) * 0.6,
+        u = (T * fall * v + hz(i, seed + 1)) % 1,
+        a = T * (0.9 + hz(i, seed + 2)) + i,
+        x = wrap(hz(i, seed + 3) * side + T * 13 * v + Math.sin(a) * 22, cam.x),
+        z = wrap(hz(i, seed + 4) * side + Math.cos(a * 0.7) * 16, cam.y);
+      if (gone(x, z) || zoneAt(x, z) === 2) return;
+      const s = w * Math.min(1, u * 8, (1 - u) * 9);
+      n.p = [x, 2 + (1 - u) * top, z];
+      n.r = [Math.sin(a) * 0.9 + 1.2, a * 0.6, Math.cos(a * 1.3) * 0.8];
+      n.s = [s, s, s];
+      walkTree(n, ID);
+    });
+  };
+  drift(PETALS, spring, 0.07, 120, 31);
+  drift(LEAVES, autumn, 0.085, 135, 41);
+  if (summer > 0.02)
+    for (let i = 0; i < 30; i++) {
+      const v = 0.6 + hz(i, 51) * 0.7,
+        x = wrap(hz(i, 52) * side + Math.sin(T * 0.45 * v + i) * 60, cam.x),
+        z = wrap(hz(i, 53) * side + Math.cos(T * 0.38 * v + i * 2) * 52, cam.y);
+      if (gone(x, z)) continue;
+      const b = Math.max(0, Math.sin(T * 1.2 * v + i * 1.7)) ** 2;
+      spr(x, 18 + hz(i, 54) * 62 + Math.sin(T * v + i) * 9, z, 21, 1, 0.76, 0.26, 1.05 * b * summer);
+      spr(x, 18 + hz(i, 54) * 62 + Math.sin(T * v + i) * 9, z, 6, 1, 0.95, 0.7, 0.9 * b * summer);
+    }
+  if (winter > 0.02)
+    for (let i = 0; i < 120; i++) {
+      const v = 0.7 + hz(i, 61) * 0.6,
+        u = (T * 0.075 * v + hz(i, 62)) % 1,
+        x = wrap(hz(i, 63) * side + T * 8 * v + Math.sin(T * 0.7 * v + i) * 20, cam.x),
+        z = wrap(hz(i, 64) * side + Math.cos(T * 0.5 * v + i) * 16, cam.y);
+      if (gone(x, z)) continue;
+      spr(
+        x,
+        3 + (1 - u) * 150,
+        z,
+        6 + hz(i, 65) * 5,
+        0.86,
+        0.93,
+        1,
+        0.95 * winter * Math.min(1, u * 8, (1 - u) * 8),
+      );
+    }
+}
+
+// --- the little badge on the moon ---
+const SEASON_ART = [
+    '<g fill="#ffc3dd" stroke="#8a4a62" stroke-width="1.2"><circle cx="12" cy="7" r="3.6"/><circle cx="16.900" cy="10.600" r="3.6"/><circle cx="15" cy="16.300" r="3.6"/><circle cx="9" cy="16.300" r="3.6"/><circle cx="7.100" cy="10.600" r="3.6"/></g><circle cx="12" cy="12.200" r="2.600" fill="#ffe59a"/>',
+    '<g stroke="#8a5a2a" stroke-width="1.200" stroke-linejoin="round" fill="#ffd45e"><path d="M12 2.500l2.200 3.800 4.300-1-1 4.300 3.800 2.400-3.800 2.200 1 4.300-4.300-1L12 21.500l-2.200-4-4.300 1 1-4.300L2.700 12l3.800-2.400-1-4.300 4.300 1z"/></g><circle cx="12" cy="12" r="4" fill="#fff0b0"/>',
+    '<path d="M12 2.500c1 2.400 2.600 3 4.500 2.600-.4 2 .4 3.200 3.500 3.900-1.600 1.500-1.700 3-.6 5-2.600-.2-4 .6-4.800 2.600L12 15.500l-2.600 1.100C8.600 14.600 7.200 13.800 4.600 14c1.100-2 1-3.500-.6-5 3.100-.7 3.900-1.900 3.500-3.900C9.400 5.500 11 4.900 12 2.500z" fill="#f0a04a" stroke="#7a3f22" stroke-width="1.200" stroke-linejoin="round"/><path d="M12 8v13" stroke="#7a3f22" stroke-width="1.600" stroke-linecap="round"/>',
+    '<g stroke="#eaf5ff" stroke-width="2" stroke-linecap="round"><path d="M12 3v18M4.200 7.500l15.600 9M19.800 7.500l-15.600 9"/><path d="M9.500 4.500L12 7l2.500-2.500M9.500 19.500L12 17l2.500 2.500" fill="none"/></g>',
+  ],
+  badge = el('button');
+
+badge.id = 'season';
+badge.type = 'button';
+badge.onclick = () => {
+  const left = Math.max(1, SEASON_NIGHTS - (phaseNo() - S.seasonAt));
+  say(SEASONS[seasonNo()].n + '. ' + left + (left > 1 ? ' nights' : ' night') + ' until the next season.');
+};
+$('sky').append(badge);
+
+function seasonBadge() {
+  const q = SEASONS[seasonNo()];
+  if (badge.dataset.k === q.k) return;
+  badge.dataset.k = q.k;
+  badge.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + SEASON_ART[seasonNo()] + '</svg>';
+  badge.title = q.n;
+  badge.setAttribute('aria-label', 'Season: ' + q.n);
+}
+
+seasonBadge();
+
+// for testing: N goes to the next season. The pause menu has buttons for all four
+addEventListener('keydown', (e) => {
+  if (e.code !== 'KeyN' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (/INPUT|TEXTAREA/.test(e.target.tagName) || !['play', 'build', 'photo'].includes(mode)) return;
+  setSeason((seasonNo() + 1) % 4);
+});
+
+// the four buttons in the pause menu
+function seasonRow() {
+  const row = el('div', 'seasons');
+  row.setAttribute('role', 'group');
+  row.setAttribute('aria-label', 'Season');
+  SEASONS.forEach((q, i) => {
+    const b = el('button', i === seasonNo() ? 'on' : '');
+    b.type = 'button';
+    b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + SEASON_ART[i] + '</svg>';
+    b.append(el('span', '', q.k[0].toUpperCase() + q.k.slice(1)));
+    b.setAttribute('aria-pressed', i === seasonNo());
+    b.onclick = () => {
+      wake();
+      setSeason(i, true);
+      sfx.chime();
+      row.replaceWith(seasonRow());
+    };
+    row.append(b);
+  });
+  return row;
+}
+
 function scene(dt) {
   const cm = setCam(dt),
     title = mode === 'title',
@@ -9151,7 +9911,7 @@ function scene(dt) {
         (i ? 1 : -1) * (flight ? 1.1 + Math.sin(T * 17) * 0.6 : Math.max(0, Math.sin(T * 0.9)) * 0.1)),
   );
   // Hoots turns and gently tilts its head when Luna comes near
-  if (mode !== 'fest') seatOwl(title, dt);
+  if (mode !== 'fest' || fest.kind === 'intro') seatOwl(title, dt);
   const rel = Math.atan2(S.x - perch.x, S.y - perch.y) - ang(perch),
     od = Math.hypot(S.x - perch.x, S.y - perch.y),
     want = title ? 0 : clamp((215 - od) / 80, 0, 1),
@@ -9211,7 +9971,7 @@ function scene(dt) {
   // crops
   const lit = [];
   S.plots.forEach((p, i) => {
-    const demo = title && !p.s && i < 8,
+    const demo = (title || (fest?.kind === 'intro' && fest.t < 30)) && !p.s && i < 8,
       b = nodes.get(p),
       c = demo ? 0 : p.c,
       f = demo ? 1 : p.s ? Math.min(1, p.t / CROPS[p.c].time) : -1,
@@ -9374,6 +10134,8 @@ function scene(dt) {
   for (const p of parts)
     spr(p.x, p.y, p.z, p.s, p.c[0], p.c[1], p.c[2], (Math.min(1, p.l * 1.6) * 1.1) / Math.max(0.3, glow));
   if (story) storyGlow(cm, 0.4 + 0.6 * glow);
+  seasonTick();
+  seasonAir(cm, title);
   const f = tint.map((v, i) => v * [0.3, 0.33, 0.5][i]),
     great = beaconAt();
   render(
@@ -9382,9 +10144,10 @@ function scene(dt) {
       focus: cm.t,
       view,
       vp: vpm,
-      sky: tint.map((v) => v * 0.88 * full),
+      sea: seaW,
+      sky: tint.map((v, i) => v * 0.88 * full * seasonTint('sky', i)),
       gnd: [0.17, 0.13, 0.24],
-      moon: [0.42 * full, 0.47 * full, 0.66 * full],
+      moon: [0.42, 0.47, 0.66].map((v, i) => v * full * seasonTint('moon', i)),
       fog: f,
       fogR,
       edge: WEDGE,
@@ -9474,6 +10237,12 @@ function ring(x, y, r, c, w = 3) {
 }
 
 const SITE_TIP = {
+  postbox: 'E: look in the postbox',
+  well: 'E: lean over the well',
+  oldlamp0: 'E: share your light',
+  oldlamp1: 'E: share your light',
+  oldlamp2: 'E: share your light',
+  meadowlamp: 'E: look at the lantern',
   frag: 'E: collect the Star Fragment',
   shard: 'E: gather the Moonshard',
   gate: 'E: look at the Waylight',
@@ -9602,6 +10371,16 @@ function overlay() {
     const hc = chestAt();
     if (hc) names.chest = ['Harvest Chest' + (S.chest.dust ? ': ' + S.chest.dust : ''), hc.x, 62, hc.y];
     if (tb) names.alchemy = ['Alchemy table', tb.x, 104, tb.y];
+    for (const k in GLADE) {
+      const o = gladeAt(k);
+      if (o && !(k.startsWith('oldlamp') && gladeLit(k)))
+        names[k] = [
+          KIND[k].n + (k === 'postbox' && S.glade.wait >= 0 ? '  !' : ''),
+          o.x,
+          KIND[k].h + 18,
+          o.y,
+        ];
+    }
     for (const [k, , z] of storySites()) if (k === 'gate') names.gate = ['Waylight', WAY[z].x, 96, WAY[z].y];
     for (const k in names) {
       const n = names[k],

@@ -252,9 +252,32 @@ const KIND = {
     cost: 350,
     one: 1,
   },
+  // Act 1: the things Luna brings back to life in the meadow. They can move, but are never put away. See GLADE
+  postbox: { n: 'Dream Postbox', f: [0, 0, 17, 14], s: 9, h: 66, pr: 26, fix: 1 },
+  well: { n: 'Wishing Well', f: [0, 0, 38, 33], s: 31, h: 96, pr: 44, fix: 1 },
+  oldlamp0: { n: 'Old lantern', f: [0, 0, 18, 16], s: 11, h: 74, pr: 26, fix: 1 },
+  oldlamp1: { n: 'Old lantern', f: [0, 0, 18, 16], s: 11, h: 74, pr: 26, fix: 1 },
+  oldlamp2: { n: 'Old lantern', f: [0, 0, 18, 16], s: 11, h: 74, pr: 26, fix: 1 },
+  meadowlamp: { n: 'Meadow Lantern', f: [0, 0, 36, 32], s: 27, h: 150, pr: 46, fix: 1 },
+};
+
+// where they stand in a new garden, as [across, down]
+const GLADE = {
+  postbox: [262, 318],
+  well: [-150, 480],
+  oldlamp0: [-330, 330],
+  oldlamp1: [150, -330],
+  oldlamp2: [560, 1010],
+  meadowlamp: [330, 880],
 };
 
 const GLOWS = {
+  postbox: [0, 46, 14, 120, [1, 0.74, 0.4]],
+  well: [0, 34, 20, 210, [0.5, 0.86, 1]],
+  oldlamp0: [0, 52, 14, 230, [1, 0.72, 0.38]],
+  oldlamp1: [0, 52, 14, 230, [1, 0.72, 0.38]],
+  oldlamp2: [0, 52, 14, 230, [1, 0.72, 0.38]],
+  meadowlamp: [0, 96, 30, 420, [1, 0.74, 0.4]],
   garland: [0, 50, 16, 190, [1, 0.75, 0.45]],
   shroomring: [0, 26, 16, 190, [0.4, 1, 0.8]],
   arch: [0, 60, 16, 150, [1, 0.7, 0.45]],
@@ -296,7 +319,7 @@ const UPS = [
 ];
 
 const PHASES = ['New Moon', 'Crescent Moon', 'Half Moon', 'Full Moon'],
-  PHASE_T = 90,
+  PHASE_T = 180, // seconds in one night, which is one moon phase
   STOCK = 5;
 
 const EVENT_T = 55,
@@ -487,7 +510,7 @@ const MEM = [
     'Moon Coins',
     'Chat with Hoots 4 times',
     () => S.jr.chat[0] >= 4,
-    'The coins are pressed from moonlight that falls in the pond. You have to be quick. By morning it is only water again.',
+    'The coins are pressed from moonlight that falls in the pond. You have to be quick. By the time the moon sets, it is only water again.',
   ],
   [
     'owl',
@@ -778,6 +801,12 @@ const LOOKS = {
 // the names used in the save for each area, in the same order as ZONES
 const ZKEY = ['meadow', 'marsh', 'cavern'];
 
+const POST_COST = 20, // Glow Dust to mend the Dream Postbox
+  LANTERN_COST = 25, // how much of Luna's own light an old lantern takes, out of 100
+  // Glow Dust, and Moonflowers from the basket
+  WELL_COST = [50, 6],
+  LAMP_COST = [100, 10];
+
 const STALL_COST = 15, // Glow Dust to reopen Hoots' stall
   POND_COST = 40, // Glow Dust to set out the pond beds
   SHARD_T = 75; // seconds before a Moonshard grows back
@@ -812,10 +841,12 @@ const STORY = [
   {
     n: 'The Dimmed Meadow',
     who: 'fly',
-    line: 'The Great Lantern has gone dark, Luna, and mist has swallowed the valley. Its light comes from living things. Let us wake the meadow first!',
-    gift: 30,
+    line: 'The Great Lantern has gone dark, Luna, and mist has swallowed the valley. Nobody else is coming to light it. But light can be grown! Let us wake the meadow first.',
+    gift: 40,
+    // part: a new part of the act begins with this step
     steps: [
       {
+        part: 'Waking up',
         t: 'Plant 3 Moonflowers',
         h: 'Stand by a soil bed and press E, or click it.',
         p: () => [Math.max(S.sc.plant, S.jr.h[0]), 3],
@@ -826,10 +857,35 @@ const STORY = [
         p: () => [S.jr.h[0], 3],
       },
       {
+        t: 'Relight the 3 old lanterns of the meadow',
+        h: 'Follow the arrow and press E. Each one takes a little light from your own lantern. Glowing plants fill it up again.',
+        p: () => [S.glade.lit.reduce((a, b) => a + b, 0), 3],
+        at: 'oldlamp',
+      },
+      {
+        part: 'Good neighbours',
         t: 'Help Hoots reopen his stall',
         h: 'Bring him ' + STALL_COST + ' Glow Dust for a new lantern.',
         p: () => [S.stall, 1],
         at: 'owl',
+      },
+      {
+        t: 'Chat with Hoots and with Nimbus',
+        h: 'Hoots is at his stall, and Nimbus is on your roof. A chat each night makes you better friends.',
+        p: () => [(S.jr.chat[0] > 0) + (S.jr.chat[1] > 0), 2],
+        at: 'chat',
+      },
+      {
+        t: 'Mend the Dream Postbox',
+        h: 'It stands near your cottage. It needs ' + POST_COST + ' Glow Dust.',
+        p: () => [S.glade.post, 1],
+        at: 'postbox',
+      },
+      {
+        t: 'Read your first letter',
+        h: 'Something is waiting in the postbox.',
+        p: () => [S.glade.read.length, 1],
+        at: 'postbox',
       },
       {
         t: 'Move or place 2 things in Build Mode',
@@ -843,9 +899,46 @@ const STORY = [
         at: 'cat',
       },
       {
-        t: 'Restore the meadow: harvest 15 Moonflowers',
+        part: 'Meadow secrets',
+        t: 'Find Grandmother Oak',
+        h: 'The oldest tree in the valley, far out in the west of the meadow.',
+        p: () => [S.found.includes('greatoak') ? 1 : 0, 1],
+        at: 'oak',
+      },
+      {
+        t: 'Find what Hoots has lost',
+        h: 'He will ask you once you have 1 heart with him. Chat with him each night, and finish tasks from the board.',
+        p: () => [S.quest[0] ? 1 : 0, 1],
+        at: 'hoots1',
+      },
+      {
+        t: 'Restore the Wishing Well',
+        h: 'It needs ' + WELL_COST[0] + ' Glow Dust, and ' + WELL_COST[1] + ' Moonflowers from your basket.',
+        p: () => [S.glade.well, 1],
+        at: 'well',
+      },
+      {
+        t: 'Make a wish',
+        h: 'Toss something into the well. You can make one wish each night.',
+        p: () => [S.glade.wishes, 1],
+        at: 'well',
+      },
+      {
+        part: 'The first Full Moon',
+        t: 'Fill the meadow with light: harvest 40 Moonflowers',
         h: 'Press F to plant every bed at once.',
-        p: () => [S.jr.h[0], 15],
+        p: () => [S.jr.h[0], 40],
+      },
+      {
+        t: 'Harvest a moon crop under a Full Moon',
+        h: 'Hoots sells a different moon seed each night. Grow one, and pick it while the moon is full.',
+        p: () => [S.jr.full, 1],
+      },
+      {
+        t: 'Light the Meadow Lantern',
+        h: 'It needs ' + LAMP_COST[0] + ' Glow Dust, and ' + LAMP_COST[1] + ' Moonflowers from your basket.',
+        p: () => [S.glade.lamp, 1],
+        at: 'meadowlamp',
       },
     ],
   },
@@ -950,6 +1043,128 @@ const STORY = [
       },
     ],
   },
+];
+
+// the words over the opening scene: when (seconds), who, words. The pictures are in introTick() in game.js
+const INTRO = [
+  [1, '', 'They say that some valleys have a sun.'],
+  [5.5, '', 'This one never has. Here, it has always been night.'],
+  [11, '', 'So the people here learned to grow their light. In flowers. In lanterns. In each other.'],
+  [18, '', 'And in the middle of it all, the Great Lantern kept the dark a friendly place.'],
+  [25, '', 'Then, one night, it went out.'],
+  [30, '', 'The mist came in. The flowers closed. One by one, the little lights gave up.'],
+  [37, '', 'All but one.'],
+];
+
+// what everyone says when the Meadow Lantern is lit
+const MEADOW_LIT = [
+  [1.5, 'owl', 'Hoo! Look at it. I can see every blade of grass. I can see my own feet!'],
+  [7, 'cat', 'It is warm. I approve. I will be sleeping next to it, and you may all visit me.'],
+  [13, 'fly', 'You did that, Luna! One flower at a time.'],
+  [18.5, 'fly', 'And look, over there. The mist is thinner. There is somebody’s light on the other side.'],
+];
+
+/* Letters for the Dream Postbox. One comes each night, in no fixed order, but the first is always first.
+   from, words, gift: seeds [crop, how many], dust or coins, act: the earliest act it can come in */
+const LETTERS = [
+  {
+    from: 'Hoots',
+    t: 'Dear Luna. This is a test of the postbox. If you are reading this, it works. If you are not reading this, please let me know.',
+    dust: 10,
+  },
+  {
+    from: 'Nimbus',
+    t: 'I was going to write you a long letter, but the paper was warm, so I lay down on it.',
+    coins: 5,
+  },
+  {
+    from: 'Pip',
+    t: 'HELLO LUNA! I am sitting right next to you while you read this! Surprise!',
+    seeds: [0, 2],
+  },
+  {
+    from: 'Hoots',
+    t: 'A tip, from one businessperson to another. Plants keep growing while you are off exploring. So go and explore.',
+    dust: 8,
+  },
+  {
+    from: 'A snail, passing through',
+    t: 'Lovely meadow. Took me four nights to cross it. Will be back in about a year.',
+    coins: 6,
+  },
+  {
+    from: 'Nimbus',
+    t: 'Somebody has been leaving dust in my nap spot. If it was you, thank you. If it was not you, here is some back.',
+    dust: 12,
+  },
+  {
+    from: 'The hedgehog under the board',
+    t: 'I read all your task papers, because they are right above my bed. You are doing very well.',
+    seeds: [0, 3],
+  },
+  {
+    from: 'Hoots',
+    t: 'My grandmother used to say that a lantern does not chase the dark away. It only gives the dark something nice to look at.',
+    dust: 10,
+  },
+  {
+    from: 'Somebody across the river',
+    t: 'We can see a new light on your side. We thought we were the only ones left. Please keep it burning.',
+    dust: 15,
+  },
+  {
+    from: 'No name',
+    t: 'Does the little one still hum when the moon is high? It is good that he has company.',
+    dust: 5,
+  },
+  { from: 'Pip', t: 'I counted all the stars for you! There are lots! I lost count at nine.', coins: 5 },
+  { from: 'A moth', t: 'Sorry about the hole in this letter. It was delicious.', seeds: [0, 2] },
+  {
+    from: 'Nimbus',
+    t: 'Your roof creaks on the left. I have moved to the right. This is not a complaint. It is a review.',
+    coins: 8,
+  },
+  {
+    from: 'Hoots',
+    t: 'An old book says that beyond the valley there is a great bright ball in the sky, all day long. I asked what a day was. The book did not say.',
+    dust: 10,
+  },
+  {
+    from: 'The meadow mice',
+    t: 'Thank you for the lanterns. We held a dance. You were invited, but we are too small to reach the door.',
+    seeds: [0, 3],
+  },
+  { from: 'Marsh', t: 'The pond says hello. It took a while. It is a slow talker.', act: 3, seeds: [1, 3] },
+  { from: 'A frog of few words', t: 'Rain soon. Good.', act: 2, seeds: [1, 2] },
+  {
+    from: 'Silk',
+    t: 'I wove this paper from leftover moonlight. If you hold it up, you can see tonight through it.',
+    act: 4,
+    dust: 20,
+  },
+  { from: 'Hoots', t: 'Business is booming. By booming, I mean that you came twice.', act: 2, coins: 12 },
+  {
+    from: 'No name',
+    t: 'The jar was never meant to be a home. Only a way to carry him somewhere warmer.',
+    act: 2,
+    dust: 5,
+  },
+  {
+    from: 'Nimbus',
+    t: 'I have drawn up plans for a bigger cottage. It is the same cottage, but I am in more of the pictures.',
+    act: 2,
+    coins: 10,
+  },
+  { from: 'A crystal, probably', t: 'Ting.', act: 4, dust: 15 },
+];
+
+// what the Wishing Well can give. k: what happens, see wish() in game.js
+const BLESSINGS = [
+  { k: 'dew', t: 'Dew settles on every leaf. Your crops will grow faster for a while.' },
+  { k: 'glow', t: 'Your lantern warms up. It will stay bright for a while, wherever you roam.' },
+  { k: 'spark', t: 'The water sparkles. Every plant you pick tonight gives 2 more Glow Dust.' },
+  { k: 'seed', t: 'Something small floats up. Seeds! The well has given you a present.' },
+  { k: 'coins', t: 'A few old coins drift to the top. Somebody else’s wish, passed on to you.' },
 ];
 
 // what everyone says at the Starlight Festival: when (seconds), who, words
@@ -1181,7 +1396,7 @@ const HOUSES = {
   silk: { k: 'silkhouse', door: [30, 74], stand: [66, 24] },
 };
 
-const LOVE_CHAT = 1, // friendship for the first chat of each moon phase
+const LOVE_CHAT = 2, // friendship for the first chat of each moon phase
   LOVE_TASK = 1, // for collecting a Nightly Task that belongs to a friend
   LOVE_STEP = 3; // for each step of their story
 
@@ -1386,6 +1601,44 @@ const GROUNDS = [
 ];
 
 // these may stand in painted water
+/* The four seasons. Each moon phase counts as one night, and a season lasts SEASON_NIGHTS of them.
+   say: the message when it arrives, moon and sky: how the light is tinted */
+const SEASON_NIGHTS = 8,
+  SEASONS = [
+    {
+      k: 'spring',
+      n: 'Spring Blossom',
+      c: '#8fd08a',
+      say: 'Spring is here. Everything is fresh and green!',
+      moon: [1, 1.02, 0.98],
+      sky: [1, 1.02, 0.99],
+    },
+    {
+      k: 'summer',
+      n: 'Summer Meadow',
+      c: '#f2c14e',
+      say: 'Summer is here. The nights are full of fireflies!',
+      moon: [1.02, 1, 0.96],
+      sky: [1, 1, 0.98],
+    },
+    {
+      k: 'autumn',
+      n: 'Autumn Amber',
+      c: '#e08a45',
+      say: 'Autumn is here. The leaves are turning gold!',
+      moon: [1.08, 1, 0.9],
+      sky: [1.05, 1, 0.94],
+    },
+    {
+      k: 'winter',
+      n: 'Winter Frost',
+      c: '#a9cdf2',
+      say: 'Winter is here. Wrap up warm, it is snowing!',
+      moon: [0.88, 0.98, 1.1],
+      sky: [0.92, 0.98, 1.08],
+    },
+  ];
+
 const WATEROK = ['marshhouse', 'bridge', 'stone', 'glowstone', 'gempath', 'lilypond'];
 
 // Everything on the Build Mode bar. tab: which page (Marsh and Cavern pages open with their area).

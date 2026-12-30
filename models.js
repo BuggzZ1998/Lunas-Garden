@@ -7065,6 +7065,31 @@ mk.silkhouse = () => {
   return n;
 };
 
+/* ===== Seasons: tells the shaders which parts change with the time of year =====
+   1 leaves, 2 evergreens, 3 grass, 4 roofs, 5 fences and posts, 6 ponds, 7 rocks. The colours are in season() in engine.js.
+   The pink blossom tree is left out on purpose: it stays pink and snow-free all year */
+function tagSeason(n, kind) {
+  const codes = new Map(Object.entries(cols).map(([h, c]) => [c, h])),
+    walk = (q) => {
+      if (q.g && q.g.a === 1) {
+        const [u, s] = hsl(codes.get(q.g.c) || '#808080'),
+          green = u > 70 && u < 190 && s > 0.1;
+        // leaves, grass and water are found by their colour. Lamps and windows never gather snow
+        if (
+          kind === 6
+            ? q.g.c === cols['#3f9fb0']
+            : kind < 4
+              ? (green || kind === 2) && q.g.e < 0.3 && !(kind === 2 && u < 60)
+              : q.g.e < 0.3
+        )
+          q.g.se = kind;
+      }
+      q.k.forEach(walk);
+    };
+  walk(n);
+  return n;
+}
+
 /* ===== Recolouring: gives the wood and the cloth of a model the colours of one palette ===== */
 const hexOf = new Map(), // finds a colour's code again from the numbers a part holds
   hsl = (h) => {
@@ -8024,3 +8049,170 @@ MODELS.push(
   ['starbowl', 'Starfire bowl', 'Cavern blueprint.', 2],
   ['moonharp', 'Moon harp', 'Cavern blueprint.', 2],
 );
+
+/* ===== Act 1: the postbox, the well and the old lanterns. Each has a sad look and a mended one ===== */
+mk.postbox = () => {
+  const n = new Node();
+  P(n, Barrel, '#8d5f4c', 0, 17, 0, 4, 19, 4);
+  P(n, Ball, '#7fae7c', 6, 2, 5, 8, 4, 6, { o: 0.6 });
+  P(n, Ball, '#8dbb86', -7, 2, 3, 7, 3.4, 5, { o: 0.6 });
+  const box = (n.box = G(n, 0, 43, 0));
+  P(box, Box, '#b5805a', 0, 0, 0, 12.5, 9.5, 9.5, { r: 3 });
+  P(box, HalfRound, '#c9735f', 0, 8, 0, 15, 9.5, 12, { r: 2 });
+  P(box, Box, '#5d3f3a', 0, 2.4, 9.8, 7.4, 1.5, 0.8, { r: 0.8, o: 0 });
+  P(box, Moonlet, '#ffe59a', 0, 13, 12.4, 3.6, 3.6, 1.2, { e: 0.5, o: 0.4 });
+  // a little flag, up when a letter is waiting
+  n.flag = G(box, 14, -3, 0);
+  P(n.flag, Barrel, '#8d5f4c', 0, 7, 0, 1.2, 8, 1.2, { o: 0.4 });
+  P(n.flag, Box, '#ffd98a', 4, 12.4, 0, 4.2, 3, 0.9, { r: 0.8, o: 0.6, e: 0.4 });
+  // the letter itself, peeping out
+  n.mail = G(box, 0, 3.4, 11.6, [0.25, 0, 0.06]);
+  P(n.mail, Box, '#fff3dc', 0, 0, 0, 6, 3.8, 0.7, { r: 0.5, o: 0.6, e: 0.35 });
+  P(n.mail, Heart, '#e58aa6', 0, 0.4, 0.9, 1.5, 1.5, 0.5, { o: 0, e: 0.3 });
+  n.glowy = G(n);
+  shine(n.glowy, '#ffd98a', 90, 0.45, 0, 46, 14);
+  // cobwebs and a missing plank while it is broken
+  n.sad = G(n);
+  P(n.sad, Box, '#8d5f4c', 9, 34, 11, 7, 1.6, 1, { rot: [0, 0, 0.6], r: 0.8, o: 0.6 });
+  P(n.sad, Ball, '#7fae7c', -9, 53, 4, 6, 3, 5, { o: 0.6 });
+  return n;
+};
+idle.postbox = (n, T) => {
+  const ok = !!S.glade.post,
+    mail = ok && S.glade.wait >= 0;
+  n.sad.on = !ok;
+  n.box.r = ok
+    ? [0, 0, mail ? Math.max(0, Math.sin(T * 5)) * Math.max(0, Math.sin(T * 0.9)) * 0.07 : 0]
+    : [0.06, 0, -0.2];
+  n.flag.on = ok;
+  n.flag.r = [0, 0, mail ? 0 : -1.4];
+  n.mail.on = n.glowy.on = mail;
+};
+
+mk.well = () => {
+  const n = new Node();
+  P(n, Cyl, '#8f88a6', 0, 9, 0, 32, 11, 28, { r: 4 });
+  for (let i = 0; i < 12; i++) {
+    const a = (i * TAU) / 12,
+      up = i % 2;
+    P(n, Box, up ? '#a9a3b8' : '#bdb7ca', Math.sin(a) * 30, 20, Math.cos(a) * 26, 8.4, 5, 5, {
+      rot: [0, a, 0],
+      r: 2.4,
+    });
+    P(n, Ball, '#7d7694', Math.sin(a + 0.26) * 32.6, 8, Math.cos(a + 0.26) * 28.4, 4, 2.6, 1.2, {
+      rot: [0, a + 0.26, 0],
+      o: 0,
+    });
+  }
+  P(n, Cyl, '#2f2a52', 0, 20, 0, 24.5, 1.4, 21, { r: 1, o: 0 });
+  n.water = G(n);
+  P(n.water, Cyl, '#5cc4cb', 0, 21.4, 0, 24, 1.2, 20.5, { r: 1, o: 0, e: 0.5, sp: 1 });
+  shine(n.water, '#8fe3ff', 130, 0.4, 0, 30, 6);
+  n.stars = [0, 1, 2, 3].map((i) => {
+    const q = G(n.water, 0, 24, 0);
+    P(q, Star, '#fff3c4', 0, 0, 0, 2.6, 2.6, 0.9, { e: 1.2, o: 0.2, r: 0.6 });
+    q.a = i;
+    return q;
+  });
+  for (const s of [-1, 1]) P(n, Barrel, '#8d5f4c', s * 27, 42, 0, 3.4, 26, 3.4);
+  n.roof = G(n, 0, 66, 0);
+  P(n.roof, Barrel, '#b5805a', 0, 0, 0, 2.4, 29, 2.4, { rot: [0, 0, Math.PI / 2] });
+  P(n.roof, Cone, '#8a6fae', 0, 16, 0, 38, 14, 30, { r: 5 });
+  P(n.roof, Cone, '#a488c8', 0, 25, 0, 21, 9, 17, { r: 4, o: 0.6 });
+  P(n.roof, Moonlet, GOLD, 0, 39, 0, 6, 6, 2, { e: 0.6, o: 0.6 });
+  // the bucket on its rope
+  n.pail = G(n, 0, 64, 4);
+  P(n.pail, Cyl, '#d8c69a', 0, -9, 0, 0.7, 9, 0.7, { o: 0.3 });
+  P(n.pail, Cyl, '#b5805a', 0, -22, 0, 5.6, 5, 5.6, { r: 1.6 });
+  P(n.pail, Cyl, '#8d5f4c', 0, -20, 0, 6, 0.9, 6, { r: 0.6, o: 0.4 });
+  for (const [x, z, s] of [
+    [-33, 14, 9],
+    [30, 20, 8],
+    [35, -8, 7],
+  ])
+    P(n, Ball, '#7fae7c', x, 2, z, s * 1.3, s * 0.5, s, { o: 0.6 });
+  n.sad = G(n);
+  for (const [x, y, z, l, t] of [
+    [-9, 23, 6, 21, 0.4],
+    [8, 24, -5, 19, -0.5],
+  ])
+    P(n.sad, Box, '#8d5f4c', x, y, z, l, 1.6, 4, { rot: [0, t, 0.05], r: 1 });
+  P(n.sad, Ball, '#6d9a72', 12, 22, 18, 12, 5, 7, { o: 0.6 });
+  return n;
+};
+idle.well = (n, T) => {
+  const ok = !!S.glade.well;
+  n.water.on = n.pail.on = ok;
+  n.sad.on = !ok;
+  n.roof.r = ok ? [0, 0, 0] : [0.05, 0, 0.13];
+  n.pail.r = [0, 0, Math.sin(T * 1.1) * 0.05];
+  n.stars.forEach((q) => {
+    const a = T * 0.5 + q.a * 1.57;
+    q.p = [Math.cos(a) * 14, 24 + Math.sin(T * 1.6 + q.a * 2) * 2, Math.sin(a) * 11];
+    q.r = [-0.9, 0, T + q.a];
+  });
+};
+
+// three small stone lanterns, and the tall one in the middle of the meadow
+const stoneLamp = (big) => () => {
+  const n = new Node(),
+    k = big ? 2 : 1,
+    B = (geo, c, x, y, z, sx, sy, sz, q) => P(n, geo, c, x * k, y * k, z * k, sx * k, sy * k, sz * k, q);
+  B(Cyl, '#8f88a6', 0, 3, 0, 15.5, 4, 14, { r: 3 });
+  if (big) B(Cyl, '#7f789a', 0, 1, 0, 18, 2, 16.4, { r: 2 });
+  B(Barrel, '#a9a3b8', 0, 20, 0, 6.4, 16, 6.4);
+  B(Cyl, '#bdb7ca', 0, 36, 0, 12, 3, 11.4, { r: 2 });
+  for (const [x, z] of [
+    [-8, -7],
+    [8, -7],
+    [-8, 7],
+    [8, 7],
+  ])
+    B(Barrel, '#a9a3b8', x, 47, z, 1.8, 10, 1.8, { o: 0.7 });
+  B(Cap, '#7f789a', 0, 57, 0, 17, 9, 16, { r: 3 });
+  B(Ball, '#9d95b4', 0, 67, 0, 3.6, 4, 3.6, { o: 0.7 });
+  B(Ball, '#7fae7c', -9, 60, 6, 6, 3, 5, { o: 0.6 });
+  B(Ball, '#6d9a72', 11, 4, 9, 8, 3.6, 6, { o: 0.6 });
+  B(Ball, '#8dbb86', -12, 4, 6, 7, 3.4, 6, { o: 0.6 });
+  if (big) {
+    // a crescent on top, and moonflowers carved around the middle
+    P(n, Moonlet, GOLD, 0, 148, 0, 9, 9, 3, { e: 0.5, o: 0.6 });
+    for (let i = 0; i < 6; i++) {
+      const a = (i * TAU) / 6;
+      P(n, Dot, '#cfd9ff', Math.sin(a) * 13.4, 42, Math.cos(a) * 13.4, 3.4, 3.4, 1.4, {
+        rot: [0, a, 0],
+        o: 0.4,
+        e: 0.15,
+      });
+    }
+  }
+  n.cold = G(n);
+  P(n.cold, Ball, '#6f79a8', 0, 45 * k, 0, 4 * k, 5 * k, 4 * k, { e: 0.12, o: 0.5 });
+  n.lit = G(n);
+  P(n.lit, Ball, '#ffe6a0', 0, 47 * k, 0, 5.6 * k, 7 * k, 5.6 * k, { e: 1.5, o: 0.4 });
+  shine(n.lit, '#ffc46b', 120 * k, 0.7, 0, 48 * k, 0);
+  return n;
+};
+for (const i of [0, 1, 2]) {
+  mk['oldlamp' + i] = stoneLamp(false);
+  idle['oldlamp' + i] = (n) => (n.cold.on = !(n.lit.on = !!S.glade.lit[i]));
+}
+mk.meadowlamp = stoneLamp(true);
+idle.meadowlamp = (n) => (n.cold.on = !(n.lit.on = !!S.glade.lamp));
+
+// which models the seasons touch. This stays at the end of the file, so every model above already exists
+const SEASONAL = {
+  1: ['tree', 'willow', 'bush', 'berrybush', 'mossbush', 'weepwillow', 'greatoak'],
+  2: ['pine', 'evergreen'],
+  3: ['grass', 'reeds', 'flower'],
+  4: ['gazebo', 'tower', 'owlhouse', 'cathouse', 'flyhouse', 'marshhouse', 'silkhouse'],
+  5: ['fence', 'post', 'postbox', 'well', 'oldlamp0', 'oldlamp1', 'oldlamp2', 'meadowlamp'],
+  6: ['pool', 'pond', 'lilypond'],
+  7: ['rocks', 'crag'],
+};
+
+for (const kind in SEASONAL)
+  for (const k of SEASONAL[kind]) {
+    const make = mk[k];
+    if (make) mk[k] = (...a) => tagSeason(make(...a), +kind);
+  }

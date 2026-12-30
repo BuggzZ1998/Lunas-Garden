@@ -2138,3 +2138,130 @@ h3 {
   border-color: var(--gold);
   box-shadow: 0 0 0 2px #ffd98a88;
 }
+
+/* the season: a badge on the moon, and the four buttons in the pause menu */
+#season {
+  position: absolute;
+  left: 44px;
+  bottom: 5px;
+  width: 26px;
+  height: 26px;
+  padding: 3px;
+  background: #3a2f66;
+  border: 2px solid #e0b071;
+  border-radius: 50%;
+}
+#season svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+#season:hover,
+#season:focus-visible {
+  border-color: #ffe49a;
+  outline: 0;
+}
+.seasons {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin: 10px 0;
+}
+.seasons button {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 7px 2px 6px;
+  background: #322758;
+  border: 2px solid #e0b07155;
+  border-radius: 14px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--cream);
+}
+.seasons svg {
+  width: 26px;
+  height: 26px;
+}
+.seasons button:hover,
+.seasons button:focus-visible {
+  border-color: #ffe49a;
+  outline: 0;
+}
+.seasons .on {
+  background: #57407f;
+  border-color: var(--gold);
+}
+@media (max-width: 720px) {
+  #season {
+    left: 34px;
+    bottom: 3px;
+    width: 24px;
+    height: 24px;
+  }
+}
+
+/* the darkness around the opening scene. --d: how dark, --r: how wide the light is, --s: the stars before it begins */
+#dark {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse at 50% 46%,
+    transparent calc(var(--r, 0%) - 24%),
+    rgb(9 7 28 / var(--d, 1)) var(--r, 0%)
+  );
+}
+#dark::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: var(--s, 1);
+  background-image:
+    radial-gradient(1.5px 1.5px at 20% 30%, #fff, transparent),
+    radial-gradient(1.5px 1.5px at 72% 18%, #dfe6ff, transparent),
+    radial-gradient(2px 2px at 46% 62%, #fff3c4, transparent),
+    radial-gradient(1.5px 1.5px at 86% 74%, #fff, transparent),
+    radial-gradient(1.5px 1.5px at 10% 82%, #dfe6ff, transparent),
+    radial-gradient(1.2px 1.2px at 60% 40%, #fff, transparent);
+  background-size: 310px 270px;
+}
+.fest {
+  z-index: 6;
+}
+
+/* letters from the Dream Postbox, and what the well has to say */
+.letter {
+  margin: 10px 4px 14px;
+  padding: 18px 20px 14px;
+  background: #fff3dc;
+  border: 2px solid #d9b48a;
+  border-radius: 10px;
+  transform: rotate(-0.6deg);
+  text-align: left;
+}
+.letter p {
+  margin: 0 0 10px;
+  font-size: 16px;
+  line-height: 1.5;
+  color: #4a3350;
+}
+.letter b {
+  display: block;
+  text-align: right;
+  color: #8a4a62;
+}
+.letter small {
+  display: block;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 2px dashed #e3c9a4;
+  font-weight: 700;
+  color: #7a5a3a;
+}
+.wished {
+  margin: 10px 0;
+  font-weight: 700;
+  color: #bff0ff;
+}
