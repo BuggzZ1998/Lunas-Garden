@@ -461,7 +461,8 @@ function writeInst(n) {
   a[24] = q.sway;
   a[25] = q.o;
   a[26] = q.a;
-  a[27] = q.sp + (story && q.wd ? 16 : 0); // 16 tells the Storybook look that this part is wood
+  // 16 tells the storybook look that this part is wood, and se tells the seasons what kind of thing it is (see tagSeason)
+  a[27] = q.sp + (story && q.wd ? 16 : 0) + (q.se || 0) * 32;
   return a;
 }
 
@@ -518,7 +519,7 @@ const GAP = 560;
 const LN = 16,
   COMMON = `#version 300 es
 precision highp float;precision highp sampler2DShadow;
-uniform mat4 vp,lvp;uniform vec3 eye,focus,skyA,gndA,moonC,moonD,fogC;uniform vec2 fogR;uniform vec4 wb,grd;uniform float time,ow,plain;
+uniform mat4 vp,lvp;uniform vec3 eye,focus,skyA,gndA,moonC,moonD,fogC;uniform vec2 fogR;uniform vec4 wb,grd,sea;uniform float time,ow,plain;
 uniform vec4 lp[${LN}];uniform vec3 lc[${LN}];uniform sampler2DShadow sh;
 `,
   LIGHT = `
@@ -542,9 +543,23 @@ const FRAG =
   `in vec3 W,NN,L;flat in vec4 K,Q,Z;out vec4 o;
 float h3(vec3 p){p=fract(p*.3183+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
 float nz(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z);}
+// The four seasons. sea holds how much of spring, summer, autumn and winter there is right now, so one melts into the next.
+// F: 1 leaves, 2 evergreens, 3 grass, 4 roofs, 5 fences and posts, 6 ponds, 7 rocks. Anything without a number never changes
+vec3 season(vec3 a,int F,vec3 n,vec3 L,vec3 u,vec3 O,vec3 W){float ss=dot(sea,vec4(1.));if(ss<=0.)return a;
+float y=dot(a,vec3(.3,.59,.11)),q=smoothstep(.25,.75,nz(vec3(W.xz*.016,3.))),f=nz(L*.16+O);vec3 b=a*ss;
+if(F==1){b=sea.x*y*1.42*mix(vec3(.55,1.36,.4),vec3(.78,1.28,.34),f)+sea.y*y*.98*mix(vec3(.27,1.36,.5),vec3(.42,1.3,.42),f)
++sea.z*y*mix(mix(vec3(2.55,1.36,.15),vec3(2.7,.98,.14),f),mix(vec3(2.72,.62,.2),vec3(2.4,.46,.24),f),q)+sea.w*mix(vec3(y),a,.5)*vec3(1.,1.08,1.14);
+vec3 ce=L*.17+O,id=floor(ce),jt=fract(ce)-.5-(vec3(h3(id),h3(id+3.),h3(id+7.))-.5)*.5;
+b=mix(b,vec3(.95,.84,.86),sea.x*smoothstep(.25,.16,length(jt))*step(.55,h3(id+11.))*smoothstep(.45,.6,q)*.92);}
+else if(F==2)b=sea.x*a*vec3(1.02,1.14,1.02)+sea.y*a+sea.z*a*vec3(1.12,1.,.88)+sea.w*mix(vec3(y),a,.62)*vec3(1.,1.05,1.12);
+else if(F==3){float gm=smoothstep(.0,.1,a.g-a.r);b=mix(a*ss,sea.x*y*1.25*vec3(.55,1.3,.6)+sea.y*y*vec3(.24,1.34,.78)+sea.z*y*1.12*vec3(1.35,1.02,.3)+sea.w*mix(vec3(y)*vec3(.95,1.1,1.2),vec3(.6,.7,.82),.25+.55*smoothstep(-.3,.9,u.y)),gm);}
+else if(F==6){float ic=smoothstep(.6,.84,length(u.xz)+(nz(L*.13+O)-.5)*.42),ln=smoothstep(.035,.0,abs(nz(L*.09-O)-.5))*smoothstep(.4,.8,length(u.xz));b=mix(a*ss,mix(vec3(.55,.74,.86),vec3(.88,.95,1.),f),sea.w*max(ic*.88,ln*.5));}
+float k=F==1?.86:F==2?.9:F==4?.82*smoothstep(26.,52.,W.y):F==5?.9:F==7?.5:0.;
+if(k>0.)b=mix(b,vec3(.74,.82,.94),k*sea.w*smoothstep(.3,.72,n.y+(f-.5)*.5));
+return a*max(0.,1.-ss)+b;}
 void main(){vec3 n=normalize(NN),v=normalize(eye-W);if(!gl_FrontFacing)n=-n;
 // surface materials: 1 wood 2 fur 3 stone 4 leaf 5 cloth 6 crystal 7 metal 8 plaster 9 foliage 10 skin 11 water 12 soil 13 feather 14 end grain
-int M=int(Q.w);float sp=fract(Q.w),fw=length(fwidth(L)),D=1.-smoothstep(.45,1.7,fw),hg=0.,rim=1.,sharp=26.;vec3 a=K.rgb,O=Z.xyz*1.73,u=L/max(Z.xyz,vec3(.01)),em=vec3(1.);float t=u.y*.5+.5;
+int F=int(Q.w)/32,M=int(Q.w)-F*32;float sp=fract(Q.w),fw=length(fwidth(L)),D=1.-smoothstep(.45,1.7,fw),hg=0.,rim=1.,sharp=26.;vec3 a=K.rgb,O=Z.xyz*1.73,u=L/max(Z.xyz,vec3(.01)),em=vec3(1.);float t=u.y*.5+.5;
 if(M==1){vec3 q=Z.y>=Z.x&&Z.y>=Z.z?L.xzy:(Z.x>=Z.z?L.yzx:L.xyz);float g=nz(vec3(q.xy*.32,q.z*.035)+O),l=abs(fract(g*5.)-.5)*2.;a*=mix(1.,mix(.74,1.05,smoothstep(.04,.42,l)),D)*mix(.9,1.09,nz(vec3(q.xy*1.1,q.z*.09)+O));hg=smoothstep(.0,.3,l)*.28;}
 else if(M==2){float g=nz(vec3(L.x*.85,L.y*.2,L.z*.85)+O),g2=nz(vec3(L.x*.28,L.y*.12,L.z*.28)-O);a*=mix(1.,mix(.84,1.12,g),D)*mix(.92,1.07,g2);hg=g*.55;rim=1.5;}
 else if(M==3){float g=nz(L*.22+O),g2=nz(L*.95+O);a*=mix(.82,1.12,g)*mix(1.,mix(.86,1.06,g2),D);a=mix(a,a*vec3(.72,.95,.74),smoothstep(.6,.8,nz(L*.13-O))*.55*step(n.y,.75));hg=g*1.1+g2*.35;}
@@ -559,6 +574,7 @@ else if(M==11){float g=nz(vec3(L.xz*.11,time*.35)),g2=nz(vec3(L.xz*.27+4.,time*.
 else if(M==12){float g=nz(L*.3+O),g2=nz(L*.85-O);a*=mix(.74,1.14,g*.5+g2*.5);hg=g*1.6+g2*.9*D;}
 else if(M==13){float k=floor(6.283*Z.x/7.5+.5),row=L.y/6.2,uu=atan(L.x,L.z)/6.2832*k+.5*mod(floor(row),2.);vec2 c=vec2(fract(uu)-.5,fract(row));float d=length(vec2(c.x*1.15,(1.-c.y)*.86));float e=smoothstep(.62,.8,d);a*=mix(1.,mix(1.08,.72,e)*mix(.92,1.08,h3(vec3(floor(uu),floor(row),3.))),D*.9);hg=-e*.8;rim=1.35;}
 else if(M==14){float q=length(L.xz)+nz(L*.4+O)*1.2;a*=mix(1.,mix(.72,1.06,smoothstep(.1,.5,abs(fract(q*.42)-.5)*2.)),D);}
+if(F>0)a=season(a,F,n,L,u,O,W);
 if(hg!=0.&&D>.01){vec3 px=dFdx(W),py=dFdy(W),r1=cross(py,n),r2=cross(n,px);float dt=dot(px,r1);n=normalize(abs(dt)*n-sign(dt)*(dFdx(hg)*r1+dFdy(hg)*r2)*D);}
 float nl=dot(n,moonD),nv=max(dot(n,v),0.);float lit=smoothstep(-.2,.6,nl)*shadow(W,max(nl,0.));vec3 amb=mix(gndA,skyA,n.y*.5+.5)*mix(.72,1.,smoothstep(0.,34.,W.y+plain*40.));
 vec3 lm=lamps(W,n,.42);vec3 c=a*(amb+moonC*lit*(1.+lit*(1.-lit)*vec3(.55,.12,-.05))+lm);vec3 h=normalize(moonD+v);float hl=max(dot(n,h),0.);
@@ -592,8 +608,20 @@ float d=smoothstep(.3,.37,m.g);vec2 k=p/13.,ci=floor(k),q=fract(k)-.5-(vec2(hh(c
 vec3 dc=mix(vec3(.55,.43,.43),mix(vec3(.69,.553,.5),vec3(.78,.645,.565),vn(p/40.)),smoothstep(.36,.47,m.g));dc=mix(dc,mix(vec3(.6,.48,.45),vec3(.87,.75,.66),hh(ci+11.)),pb*.75);t=mix(t,dc,d);
 float b=smoothstep(.33,.37,m.b);t=mix(t,vec3(.43,.47,.5),smoothstep(.17,.3,m.b)*.85);
 float rp=.5+.5*sin(time*1.3+vn(p/45.)*9.+m.b*16.);vec3 wc=mix(vec3(.24,.6,.68),vec3(.42,.82,.82),smoothstep(.5,.98,m.b+(vn(p/24.+time*.12)-.5)*.35));
-wc+=vec3(.3,.32,.3)*(smoothstep(.36,.4,m.b)-smoothstep(.41,.5,m.b))*(.35+.65*rp);wc+=.13*smoothstep(.72,.8,vn(p/vec2(21.,9.)+vec2(time*.22,time*.09)))*smoothstep(.5,.8,m.b);t=mix(t,wc,b);return b;}
-void main(){vec4 t=texture(tx,uv);float wet=painted(t.rgb);vec3 c=pow(t.rgb,vec3(2.2));
+wc+=vec3(.3,.32,.3)*(smoothstep(.36,.4,m.b)-smoothstep(.41,.5,m.b))*(.35+.65*rp);wc+=.13*smoothstep(.72,.8,vn(p/vec2(21.,9.)+vec2(time*.22,time*.09)))*smoothstep(.5,.8,m.b);t=mix(t,wc,b);
+// thin ice along the banks in winter
+t=mix(t,mix(vec3(.74,.86,.93),vec3(.9,.95,.98),vn(p/9.)),sea.w*b*smoothstep(.74,.44,m.b+(vn(p/14.)-.5)*.24)*.85);return b;}
+// the season on the grass: mint in spring, teal in summer, olive in autumn, a dusting of frost in winter
+void season(inout vec3 t,float wet){float ss=dot(sea,vec4(1.));if(ss<=0.)return;vec2 p=W.xz;
+float y=dot(t,vec3(.3,.59,.11))/.52,gm=smoothstep(.02,.14,t.g-t.r)*(1.-wet),w=mix(.42,1.,smoothstep(.03,-.06,t.b-t.g)),pa=vn(p/64.)*.6+vn(p/19.)*.4;
+vec3 g=sea.x*vec3(.47,.74,.54)+sea.y*vec3(.27,.565,.45)+sea.z*mix(vec3(.53,.55,.35),vec3(.63,.52,.33),smoothstep(.35,.7,pa))+sea.w*mix(vec3(.54,.66,.72),vec3(.74,.82,.9),smoothstep(.3,.62,pa));
+float cv=smoothstep(.02,.1,t.b-t.r)*(1.-smoothstep(.02,.14,t.g-t.r));t=mix(t,g*y/ss,gm*w*min(ss,1.));
+t=mix(t,vec3(.7,.74,.88),cv*sea.w*smoothstep(.42,.72,pa)*.42);
+// fallen leaves gather under the trees. The spare channel of the painted map says where trees stand
+if(sea.z>.01){float tr=texture(tl,(p-tla.xy)/tla.zw).a;if(tr>.02){vec2 k=p/12.,i=floor(k),q=fract(k)-.5-(vec2(hh(i),hh(i+5.))-.5)*.5;float an=hh(i+9.)*6.28;q=mat2(cos(an),-sin(an),sin(an),cos(an))*q;
+float lf=smoothstep(.36,.29,length(q*vec2(1.,1.9)))*step(1.-min(tr*.95,.5),hh(i+13.))*(1.-wet);float ch=hh(i+17.);
+t=mix(t,ch<.4?vec3(1.,.8,.36):ch<.75?vec3(.97,.58,.24):vec3(.85,.38,.24),lf*sea.z*.92);}}}
+void main(){vec4 t=texture(tx,uv);float wet=painted(t.rgb);season(t.rgb,wet);vec3 c=pow(t.rgb,vec3(2.2));
 float s=mix(.45,1.,shadow(W,1.));vec3 L=skyA*1.02*mix(.8,1.,s)+moonC*s*.8+lamps(W,vec3(0.,1.,0.),.5);vec3 dry=c;c*=L;c+=dry*wet*.2;if(grd.w>0.){vec2 g=abs(fract(W.xz/40.+.5)-.5)*40.,f=fwidth(W.xz)*.9+.5;float l=max(1.-smoothstep(0.,f.x+.5,g.x),1.-smoothstep(0.,f.y+.5,g.y)),q=length(W.xz-grd.xy);c+=vec3(.75,.68,.45)*(l*.2+.05*exp(-pow((q-grd.z*.5)/9.,2.)))*grd.w*(1.-smoothstep(grd.z*.35,grd.z,q));}o=vec4(tone(haze(c,W)),1.);}`;
 
 const SV =
@@ -973,8 +1001,8 @@ void main(){`,
   const frag = edit(FRAG, [
     ['void main(){', KIT],
     [
-      'int M=int(Q.w);',
-      `int M=int(Q.w);bool wd=M>=16;if(wd)M-=16;vec3 ln=normalize(L/max(Z.xyz*Z.xyz,vec3(.01))+1e-4),tw=pow(abs(ln),vec3(3.));tw/=tw.x+tw.y+tw.z;
+      'int F=int(Q.w)/32,M=int(Q.w)-F*32;',
+      `int F=int(Q.w)/32,M=int(Q.w)-F*32;bool wd=M>=16;if(wd)M-=16;vec3 ln=normalize(L/max(Z.xyz*Z.xyz,vec3(.01))+1e-4),tw=pow(abs(ln),vec3(3.));tw/=tw.x+tw.y+tw.z;
 vec3 lo=L*.014+Z.xyz*.13+K.rgb;vec3 bt=texture(pt,lo.zy).rgb*tw.x+texture(pt,lo.xz).rgb*tw.y+texture(pt,lo.xy).rgb*tw.z;`,
     ],
     [
@@ -1075,6 +1103,7 @@ function render(f, w, h) {
     if (u.tl) gl.uniform1i(u.tl, 4);
     if (u.tla) gl.uniform4fv(u.tla, tileArea);
     if (u.gl) gl.uniform4fv(u.gl, f.great || NOGREAT);
+    if (u.sea) gl.uniform4fv(u.sea, f.sea || NOGREAT); // menu pictures and the gallery have no season
   };
   const load = (k) => {
       for (const g of GEO)
