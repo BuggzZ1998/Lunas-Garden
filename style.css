@@ -2265,3 +2265,131 @@ h3 {
   font-weight: 700;
   color: #bff0ff;
 }
+
+/* fishing: the little box at the bottom, in place of the seeds */
+.reel {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--b) + 14px);
+  width: min(480px, calc(100% - 28px));
+  padding: 12px 18px 14px;
+  transform: translateX(-50%);
+  background: #2a2550f0;
+  border: 3px solid #e0b071;
+  border-radius: 20px;
+  text-align: center;
+  pointer-events: auto;
+}
+.reel p {
+  min-height: 2.6em;
+  margin: 0 0 8px;
+  font-weight: 700;
+  color: #fff1d2;
+}
+.reel b {
+  color: #ffe08a;
+}
+#hud.fishing #dock {
+  display: none;
+}
+.creel {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 10px 0 14px;
+}
+.creel div {
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+  padding: 8px 4px;
+  background: #322758;
+  border: 2px solid #e0b07155;
+  border-radius: 14px;
+  font-size: 13px;
+  line-height: 1.2;
+  text-align: center;
+}
+.creel img {
+  width: 56px;
+  height: 56px;
+}
+.creel i {
+  display: grid;
+  place-items: center;
+  height: 56px;
+  font: 700 28px var(--title);
+  color: #8f80b8;
+}
+.creel .unmet b {
+  font-weight: 500;
+  color: #b7a9d6;
+}
+.bram {
+  margin: 8px 0;
+  padding: 10px 14px;
+  background: #fff3dc;
+  border-radius: 14px;
+  font-weight: 700;
+  color: #4a3350;
+}
+#hud.fishing #msg {
+  bottom: calc(var(--b) + 158px);
+}
+
+/* the night sky */
+.skybox {
+  position: fixed;
+  inset: 0;
+  z-index: 7;
+  overflow: hidden;
+  background: #0d0b2c;
+}
+.skybox canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: crosshair;
+}
+.skytext {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--b) + 14px);
+  width: min(600px, calc(100% - 28px));
+  padding: 12px 18px 14px;
+  transform: translateX(-50%);
+  background: #1b1744e6;
+  border: 2px solid #e0b071;
+  border-radius: 20px;
+  text-align: center;
+}
+.skytext b {
+  font: 700 20px var(--title);
+  color: #ffe7a8;
+}
+.skytext p {
+  min-height: 2.6em;
+  margin: 4px 0 8px;
+  color: #e6def5;
+}
+.skytext .bar2 {
+  flex-wrap: wrap;
+}
+@media (max-width: 480px) {
+  .skytext .bar2 {
+    gap: 7px;
+  }
+  .skytext .pill {
+    padding-inline: 11px;
+  }
+}
+@media (max-height: 479px) {
+  .skytext {
+    left: auto;
+    right: 10px;
+    bottom: 50%;
+    width: 250px;
+    transform: translateY(50%);
+  }
+}

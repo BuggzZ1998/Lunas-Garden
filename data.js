@@ -259,6 +259,42 @@ const KIND = {
   oldlamp1: { n: 'Old lantern', f: [0, 0, 18, 16], s: 11, h: 74, pr: 26, fix: 1 },
   oldlamp2: { n: 'Old lantern', f: [0, 0, 18, 16], s: 11, h: 74, pr: 26, fix: 1 },
   meadowlamp: { n: 'Meadow Lantern', f: [0, 0, 36, 32], s: 27, h: 150, pr: 46, fix: 1 },
+  // Act 2: see MIRE
+  mirelamp0: { n: 'Old lantern', f: [0, 0, 18, 16], s: 11, h: 74, pr: 26, fix: 1 },
+  mirelamp1: { n: 'Old lantern', f: [0, 0, 18, 16], s: 11, h: 74, pr: 26, fix: 1 },
+  mirelamp2: { n: 'Old lantern', f: [0, 0, 18, 16], s: 11, h: 74, pr: 26, fix: 1 },
+  marshlamp: { n: 'Marsh Lantern', f: [0, 0, 36, 32], s: 27, h: 150, pr: 46, fix: 1 },
+  bakery: { n: 'Bramble’s bakery', f: [6, 4, 62, 34], s: [[-8, 0, 44, 24]], h: 116, pr: 56, fix: 1 },
+  // Act 3: see PEAK
+  peaklamp0: { n: 'Old lantern', f: [0, 0, 18, 16], s: 11, h: 74, pr: 26, fix: 1 },
+  peaklamp1: { n: 'Old lantern', f: [0, 0, 18, 16], s: 11, h: 74, pr: 26, fix: 1 },
+  peaklamp2: { n: 'Old lantern', f: [0, 0, 18, 16], s: 11, h: 74, pr: 26, fix: 1 },
+  cavernlamp: { n: 'Cavern Lantern', f: [0, 0, 36, 32], s: 27, h: 150, pr: 46, fix: 1 },
+  turtle: { n: 'Pebble', f: [2, 2, 54, 30], s: [[0, 0, 42, 22]], h: 96, pr: 50, fix: 1 },
+  waystone0: { n: 'Meadow compass stone', f: [0, 0, 24, 20], s: 15, h: 44, pr: 28, fix: 1 },
+  waystone1: { n: 'Marsh compass stone', f: [0, 0, 24, 20], s: 15, h: 44, pr: 28, fix: 1 },
+  waystone2: { n: 'Cavern compass stone', f: [0, 0, 24, 20], s: 15, h: 44, pr: 28, fix: 1 },
+  echochime: { n: 'Echo Chime', f: [0, 0, 20, 12], s: 8, h: 78, pr: 26, cost: 35 },
+  signpost: { n: 'Wooden signpost', f: [0, 0, 20, 12], s: 7, h: 62, pr: 24, cost: 15 },
+  maprug: { n: 'Map rug', f: [0, 0, 44, 30], h: 4, pr: 44, cost: 40 },
+  cometlamp: { n: 'Comet lamp', f: [0, 0, 19, 17], s: 11, h: 92, pr: 26 },
+  // Act 4: what everyone brings to the festival
+  festbook: { n: 'Storyteller’s stand', f: [0, 0, 32, 22], s: 14, h: 66, pr: 36, cost: 60 },
+  festbanner: {
+    n: 'Moon banners',
+    f: [0, 0, 76, 10],
+    s: [
+      [-66, 0, 6, 6],
+      [66, 0, 6, 6],
+    ],
+    h: 96,
+    pr: 78,
+    cost: 60,
+  },
+  festdrums: { n: 'Lily drums', f: [0, 0, 40, 24], s: [[0, 0, 34, 16]], h: 44, pr: 42, cost: 60 },
+  skystand: { n: 'Sky lantern stand', f: [0, 0, 40, 20], s: [[0, 0, 34, 10]], h: 86, pr: 44, fix: 1 },
+  festtable: { n: 'Festival table', f: [0, 0, 46, 24], s: [[0, 0, 42, 18]], h: 60, pr: 48, cost: 60 },
+  festfire: { n: 'Cozy bonfire', f: [0, 0, 58, 48], s: 20, h: 60, pr: 56, cost: 60 },
 };
 
 // where they stand in a new garden, as [across, down]
@@ -271,7 +307,51 @@ const GLADE = {
   meadowlamp: [330, 880],
 };
 
+// the same for Act 2. These arrive once the Marsh is open, and Bramble a little later, in the meadow
+const MIRE = {
+  mirelamp0: [1180, 640],
+  mirelamp1: [1330, -120],
+  mirelamp2: [1560, 1130],
+  marshlamp: [1420, 860],
+  bakery: [-60, 250],
+};
+
+// and for Act 3, once the Cavern is open. A compass stone arrives when Pebble has woken it
+const PEAK = {
+  peaklamp0: [2320, 860],
+  peaklamp1: [2500, -160],
+  peaklamp2: [2980, 700],
+  cavernlamp: [2640, 900],
+  turtle: [2260, 330],
+  waystone0: [560, 400],
+  waystone1: [1300, 340],
+  waystone2: [2420, 330],
+};
+
+// Act 4: only its name is used here. It goes next to the Great Lantern
+const STAND = { skystand: [160, 600] };
+
+const PLACES = { ...GLADE, ...MIRE, ...PEAK, ...STAND };
+
 const GLOWS = {
+  festbook: [10, 44, 14, 120, [1, 0.74, 0.42]],
+  skystand: [0, 44, 16, 180, [0.55, 0.38, 0.22]],
+  festfire: [0, 26, 6, 280, [0.75, 0.45, 0.2]],
+  peaklamp0: [0, 52, 14, 230, [0.8, 0.66, 1]],
+  peaklamp1: [0, 52, 14, 230, [0.8, 0.66, 1]],
+  peaklamp2: [0, 52, 14, 230, [0.8, 0.66, 1]],
+  cavernlamp: [0, 96, 30, 420, [0.76, 0.6, 1]],
+  turtle: [0, 50, 30, 210, [1, 0.76, 0.44]],
+  waystone0: [0, 24, 14, 150, [1, 0.8, 0.46]],
+  waystone1: [0, 24, 14, 150, [0.5, 1, 0.8]],
+  waystone2: [0, 24, 14, 150, [0.8, 0.66, 1]],
+  echochime: [0, 48, 12, 90, [0.26, 0.33, 0.42]],
+  cometlamp: [0, 64, 14, 260, [0.66, 0.9, 1]],
+  mirelamp0: [0, 52, 14, 230, [0.6, 1, 0.8]],
+  mirelamp1: [0, 52, 14, 230, [0.6, 1, 0.8]],
+  mirelamp2: [0, 52, 14, 230, [0.6, 1, 0.8]],
+  marshlamp: [0, 96, 30, 420, [0.55, 1, 0.8]],
+  bakery: [-24, 34, 34, 230, [1, 0.64, 0.32]],
   postbox: [0, 46, 14, 120, [1, 0.74, 0.4]],
   well: [0, 34, 20, 210, [0.5, 0.86, 1]],
   oldlamp0: [0, 52, 14, 230, [1, 0.72, 0.38]],
@@ -801,6 +881,11 @@ const LOOKS = {
 // the names used in the save for each area, in the same order as ZONES
 const ZKEY = ['meadow', 'marsh', 'cavern'];
 
+const PEAK_COST = [160, 8]; // Glow Dust, and Starcrystals from the basket. It takes a Comet Core too
+
+const JETTY_COST = [60, 6], // Glow Dust, and Glowcaps from the basket
+  MIRE_COST = [120, 3]; // Glow Dust, and pieces of Lantern Glass
+
 const POST_COST = 20, // Glow Dust to mend the Dream Postbox
   LANTERN_COST = 25, // how much of Luna's own light an old lantern takes, out of 100
   // Glow Dust, and Moonflowers from the basket
@@ -945,19 +1030,39 @@ const STORY = [
   {
     n: 'The Misty Marsh',
     who: 'owl',
-    line: 'Hoo! The meadow glows again. The mist by the old Waylight looks thinner tonight. My grandmother grew flowers on the water beyond it.',
-    gift: 60,
+    line: 'Hoo! The meadow glows again, and the mist by the old Waylight looks thinner tonight. My grandmother grew flowers on the water beyond it. And I am almost certain that somebody is still over there.',
+    gift: 80,
     steps: [
       {
+        part: 'Into the mist',
         t: 'Clear the mist to the Marsh',
         h: 'Take 60 Glow Dust and 4 Moonflower seeds to the Waylight.',
         p: () => [S.unlockedZones.marsh ? 1 : 0, 1],
         at: 'gate1',
       },
       {
+        t: 'Find out who is humming',
+        h: 'Follow the arrow over the bridge. Somebody lives beside the marsh pond.',
+        p: () => [S.met[0], 1],
+        at: 'marsh',
+      },
+      {
         t: 'Harvest 3 Glowcaps',
-        h: 'Glowcaps grow in the Marsh. Hoots sells the seeds.',
+        h: 'Glowcaps grow in the Marsh. Hoots and Marsh both have seeds.',
         p: () => [S.jr.h[1], 3],
+      },
+      {
+        t: 'Relight the 3 old lanterns of the marsh',
+        h: 'Follow the arrow and press E. Glowing plants fill your own lantern up again.',
+        p: () => [S.mire.lit.reduce((a, b) => a + b, 0), 3],
+        at: 'mirelamp',
+      },
+      {
+        part: 'The quiet pond',
+        t: 'Find Marsh’s lost watering can',
+        h: 'Talk to Marsh first. He last saw it by the Mirror Pond, in the south.',
+        p: () => [S.quest[3] ? 1 : 0, 1],
+        at: 'can',
       },
       {
         t: 'Set out the pond beds',
@@ -972,23 +1077,91 @@ const STORY = [
         at: 'pondsite',
       },
       {
+        t: 'Mend the old jetty',
+        h:
+          'It is at the Mirror Pond, in the south of the marsh. It needs ' +
+          JETTY_COST[0] +
+          ' Glow Dust, and ' +
+          JETTY_COST[1] +
+          ' Glowcaps from your basket.',
+        p: () => [S.mire.jetty, 1],
+        at: 'jetty',
+      },
+      {
+        t: 'Catch a Moonfin',
+        h: 'Cast from the jetty, wait for the float to dip, then press E, click or tap.',
+        p: () => [S.mire.fish.moonfin, 1],
+        at: 'jetty',
+      },
+      {
+        part: 'Mixing light',
+        t: 'Ask Marsh how to mix light',
+        h: 'He has been growing things on the water for a very long time.',
+        p: () => [S.mire.lesson, 1],
+        at: 'marsh',
+      },
+      {
         t: 'Discover your first hybrid',
         h: 'Grow a Moonflower and a Glowcap side by side on a pond, and keep trying.',
         p: () => [S.hyb.some((n) => n) ? 1 : 0, 1],
+        at: 'pondsite',
+      },
+      {
+        t: 'Try something from Bramble’s bakery',
+        h: 'Something smells wonderful, back in the meadow.',
+        p: () => [S.mire.treats, 1],
+        at: 'bakery',
+      },
+      {
+        t: 'Visit the Giant Glowcaps with Pip',
+        h: 'They are far in the north of the marsh. Pip has been looking that way all night.',
+        p: () => [S.found.includes('giantcaps') ? 1 : 0, 1],
+        at: 'caps',
+      },
+      {
+        part: 'The pond sings',
+        t: 'Catch Old Whiskers',
+        h: 'The oldest fish in the marsh. He only comes up for somebody patient.',
+        p: () => [S.mire.fish.whisker, 1],
+        at: 'jetty',
+      },
+      {
+        t: 'Bring Marsh a hybrid plant',
+        h: 'Any hybrid from your basket will do. He wants to float it on the pond.',
+        p: () => [S.mire.gift, 1],
+        at: 'marsh',
+      },
+      {
+        t: 'Light the Marsh Lantern under a Full Moon',
+        h:
+          'It needs ' +
+          MIRE_COST[0] +
+          ' Glow Dust, and ' +
+          MIRE_COST[1] +
+          ' pieces of Lantern Glass from the fishing pond.',
+        p: () => [S.mire.lamp, 1],
+        at: 'marshlamp',
       },
     ],
   },
   {
     n: 'The Shattered Cavern',
     who: 'cat',
-    line: 'I need a better view. For research. The Observatory wants Moonshards, and those only grow in the Cavern. Off you go. I will supervise.',
-    gift: 100,
+    line: 'I need a better view. For research. An Observatory wants Moonshards, and those only grow in the Cavern, on the far side of the ridge. Off you go. I will supervise.',
+    gift: 120,
     steps: [
       {
+        part: 'Behind the ridge',
         t: 'Clear the mist to the Cavern',
         h: 'Take 150 Glow Dust and 4 Glowcap seeds to the second Waylight.',
         p: () => [S.unlockedZones.cavern ? 1 : 0, 1],
         at: 'gate2',
+      },
+      {
+        t: 'Follow the soft light between the crystals',
+        h: 'Somebody is weaving over there.',
+        p: () => [S.met[1], 1],
+        at: 'silk',
       },
       {
         t: 'Gather 6 Moonshards',
@@ -1002,26 +1175,131 @@ const STORY = [
         p: () => [S.jr.h[2], 3],
       },
       {
+        t: 'Relight the 3 old lanterns of the cavern',
+        h: 'Follow the arrow and press E. Glowing plants fill your own lantern up again.',
+        p: () => [S.peak.lit.reduce((a, b) => a + b, 0), 3],
+        at: 'peaklamp',
+      },
+      {
+        part: 'Nine hundred threads',
+        t: 'Find Silk’s lost spool',
+        h: 'Talk to Silk first. It rolled off towards the Moonstone Circle, up north.',
+        p: () => [S.quest[4] ? 1 : 0, 1],
+        at: 'spool',
+      },
+      {
+        t: 'Hang an Echo Chime, and walk past it',
+        h: 'Silk has given you one. It is waiting in Build Mode, on the Cavern page. Press B.',
+        p: () => [S.peak.heard, 1],
+      },
+      {
+        t: 'Wake 2 compass stones with Pebble',
+        h: 'Someone slow and friendly has set up shop in the cavern.',
+        p: () => [S.peak.own.reduce((a, b) => a + b, 0), 2],
+        at: 'turtle',
+      },
+      {
+        part: 'The Observatory',
         t: 'Help Nimbus build the Observatory',
         h: 'It needs 350 Glow Dust and 6 Moonshards.',
         p: () => [S.up[2], 1],
         at: 'cat',
+      },
+      {
+        t: 'Look up',
+        h: 'Talk to Nimbus on the roof, and choose “Look at the sky”.',
+        p: () => [S.peak.looked, 1],
+        at: 'sky',
+      },
+      {
+        t: 'Join the stars of a constellation',
+        h: 'Hold down on a star, and draw along the faint lines to the next one.',
+        p: () => [S.peak.stars.length, 1],
+        at: 'sky',
+      },
+      {
+        t: 'Take Pip to the Starlight Spire',
+        h: 'It is the tallest crystal in the valley, far in the east. He keeps looking at it.',
+        p: () => [S.found.includes('spire') ? 1 : 0, 1],
+        at: 'spire',
+      },
+      {
+        part: 'The sky remembers',
+        t: 'Find 3 constellations',
+        h: 'Each one gives you a small blessing. The sky gives one blessing each night.',
+        p: () => [S.peak.stars.length, 3],
+        at: 'sky',
+      },
+      {
+        t: 'Follow the fallen comet',
+        h: 'Something just fell out of the sky! Follow the shimmering trail.',
+        p: () => [S.peak.comets, 1],
+        at: 'comet',
+      },
+      {
+        t: 'Harvest 12 Starcrystals',
+        h: 'Their light will wake the last of the big lanterns.',
+        p: () => [S.jr.h[2], 12],
+      },
+      {
+        t: 'Light the Cavern Lantern under a Full Moon',
+        h:
+          'It needs ' +
+          PEAK_COST[0] +
+          ' Glow Dust, ' +
+          PEAK_COST[1] +
+          ' Starcrystals from your basket, and the Comet Core.',
+        p: () => [S.peak.lamp, 1],
+        at: 'cavernlamp',
       },
     ],
   },
   {
     n: 'The Starlight Festival',
     who: 'fly',
-    line: 'I can see it from up here, Luna. The Great Lantern is ready to become a Grand Beacon! We need shards, rare blooms, and the light of a Full Moon.',
+    line: 'Three lanterns lit, Luna! There is only the big one left. In the old days, the whole valley came to light it together. So... shall we ask everyone?',
     gift: 300,
     steps: [
       {
+        part: 'The invitation',
         t: 'Build the frame of the Grand Beacon',
         h: 'It needs 200 Glow Dust and 12 Moonshards.',
         p: () => [S.beacon[0], 1],
         at: 'beacon',
       },
       {
+        t: 'Write 6 invitations at the Dream Postbox',
+        h: 'Moonflower petals make the best paper. You need 6 Moonflowers in your basket.',
+        p: () => [S.star.ink, 1],
+        at: 'postbox',
+      },
+      {
+        t: 'Deliver the invitations',
+        h: 'To Hoots, Nimbus, Bramble, Marsh, Silk and Pebble. The compass stones make it a short walk.',
+        p: () => [S.star.inv.reduce((a, b) => a + b, 0), 6],
+        at: 'invite',
+      },
+      {
+        part: 'Everybody brings something',
+        t: 'Help your friends get ready',
+        h: 'Everyone wants to bring something, and everyone is missing something. Talk to them to see what.',
+        p: () => [S.star.fav.reduce((a, b) => a + b, 0), 6],
+        at: 'favour',
+      },
+      {
+        t: 'Catch 5 things for the festival supper',
+        h: 'Anything from the fishing pond will do. Bramble says that he can cook a boot.',
+        p: () => [S.star.supper, 5],
+        at: 'jetty',
+      },
+      {
+        t: 'Send up a sky lantern with a wish',
+        h: 'Silk’s lantern stand is next to the Great Lantern.',
+        p: () => [S.star.wish >= 0 ? 1 : 0, 1],
+        at: 'skystand',
+      },
+      {
+        part: 'The heart of the lantern',
         t: 'Fill its heart with 4 hybrid blooms',
         h: 'Every hybrid you harvest now also gives you a bloom.',
         p: () => [S.beacon[1] ? 4 : S.bloom, 4],
@@ -1036,7 +1314,31 @@ const STORY = [
         at: 'beacon',
       },
       {
-        t: 'Light the Grand Beacon',
+        t: 'Find 6 constellations',
+        h: 'Hoots says that the sky has to agree. Four new shapes have come out for the festival.',
+        p: () => [S.peak.stars.length, 6],
+        at: 'sky',
+      },
+      {
+        t: 'Carry an ember from each of the three big lanterns',
+        h: 'Your little lantern can hold one at a time. Take it to the Great Lantern.',
+        p: () => [S.star.ember.reduce((a, b) => a + b, 0), 3],
+        at: 'ember',
+      },
+      {
+        part: 'The longest night',
+        t: 'Fill your own lantern to the brim',
+        h: 'The embers are in, but nothing is catching. Rest by some glowing plants, or at home.',
+        p: () => [S.star.gave || S.lan >= 95 ? 1 : 0, 1],
+      },
+      {
+        t: 'Give the Great Lantern your own light',
+        h: 'It is a big thing to give. Go to the Great Lantern when you are ready.',
+        p: () => [S.star.gave, 1],
+        at: 'beacon',
+      },
+      {
+        t: 'Light the Grand Beacon under a Full Moon',
         h: 'Everyone is waiting for you at the Great Lantern.',
         p: () => [S.fest, 1],
         at: 'beacon',
@@ -1062,6 +1364,356 @@ const MEADOW_LIT = [
   [7, 'cat', 'It is warm. I approve. I will be sleeping next to it, and you may all visit me.'],
   [13, 'fly', 'You did that, Luna! One flower at a time.'],
   [18.5, 'fly', 'And look, over there. The mist is thinner. There is somebody’s light on the other side.'],
+];
+
+// what everyone says when the Marsh Lantern is lit and the pond begins to sing
+const MARSH_LIT = [
+  [1.5, 'marsh', 'Shh now. Listen.'],
+  [
+    6,
+    'marsh',
+    'There. That low note is the bottom of the pond. The high one is the lilies. They have not sung since the light went out.',
+  ],
+  [13, 'owl', 'My grandmother used to hum this. I never knew where she had learned it.'],
+  [19, 'cat', 'I do not cry. I am simply near water.'],
+  [24, 'fly', 'Luna, look, over the ridge! Something is glittering behind the mist!'],
+];
+
+// what everyone says when the Cavern Lantern is lit
+const CAVERN_LIT = [
+  [1.5, 'silk', 'Oh, listen! The crystals are passing it along, one to the next, all the way up!'],
+  [8, 'owl', 'Three great lanterns. My grandmother only ever saw them in drawings.'],
+  [14, 'cat', 'The view is now acceptable. More than acceptable. Do not quote me.'],
+  [20, 'fly', 'There is only one left, Luna. The big one. The first one.'],
+  [26, 'fly', 'I think that I remember what it looked like. Isn’t that strange?'],
+];
+
+/* The night sky. x: where it hangs, from 0 to 3200 across. p: its stars, in a box of about 400. e: which ones are joined.
+   art: the model that appears behind it, b: its blessing (see BLESS), t: the words when it is found, act: the earliest act.
+   Saves remember them by id, so an id is never renamed */
+const CONST = [
+  {
+    id: 'lantern',
+    n: 'The Little Lantern',
+    x: 420,
+    y: 330,
+    art: 'oldlamp0',
+    b: 'glow',
+    p: [
+      [200, 10],
+      [130, 95],
+      [270, 95],
+      [115, 280],
+      [285, 280],
+    ],
+    e: [
+      [0, 1],
+      [0, 2],
+      [1, 2],
+      [1, 3],
+      [2, 4],
+      [3, 4],
+    ],
+    t: 'They say that somebody hung it there first, and everyone else copied.',
+  },
+  {
+    id: 'cat',
+    n: 'The Sleeping Cat',
+    x: 880,
+    y: 420,
+    art: 'cat',
+    b: 'coins',
+    p: [
+      [55, 205],
+      [40, 120],
+      [90, 150],
+      [140, 110],
+      [155, 185],
+      [260, 150],
+      [345, 225],
+      [280, 295],
+      [120, 295],
+    ],
+    e: [
+      [0, 1],
+      [1, 2],
+      [2, 3],
+      [3, 4],
+      [4, 5],
+      [5, 6],
+      [6, 7],
+      [7, 8],
+      [8, 0],
+    ],
+    t: 'Nimbus says that it is a distant relative. It has not moved in nine hundred years. He is very proud.',
+  },
+  {
+    id: 'fish',
+    n: 'The Moonfin',
+    x: 1330,
+    y: 320,
+    art: 'fish_moonfin',
+    b: 'swift',
+    p: [
+      [35, 125],
+      [35, 255],
+      [105, 190],
+      [200, 115],
+      [310, 145],
+      [365, 195],
+      [310, 245],
+      [200, 272],
+    ],
+    e: [
+      [0, 2],
+      [2, 1],
+      [2, 3],
+      [3, 4],
+      [4, 5],
+      [5, 6],
+      [6, 7],
+      [7, 2],
+    ],
+    t: 'It swims across the sky once a year, and nobody has ever caught it. Nobody has tried.',
+  },
+  {
+    id: 'owl',
+    n: 'The Night Reader',
+    x: 1780,
+    y: 430,
+    art: 'owl',
+    b: 'seeds',
+    p: [
+      [105, 40],
+      [150, 95],
+      [250, 95],
+      [295, 40],
+      [315, 185],
+      [260, 315],
+      [140, 315],
+      [85, 185],
+    ],
+    e: [
+      [0, 1],
+      [1, 2],
+      [2, 3],
+      [3, 4],
+      [4, 5],
+      [5, 6],
+      [6, 7],
+      [7, 0],
+    ],
+    t: 'Hoots’ grandmother drew this one in the margin of every book she owned.',
+  },
+  {
+    id: 'frog',
+    n: 'The Patient Frog',
+    x: 2200,
+    y: 330,
+    art: 'marsh',
+    b: 'dew',
+    act: 4,
+    p: [
+      [85, 115],
+      [140, 65],
+      [180, 120],
+      [240, 120],
+      [280, 65],
+      [335, 115],
+      [355, 235],
+      [210, 305],
+      [65, 235],
+    ],
+    e: [
+      [0, 1],
+      [1, 2],
+      [2, 3],
+      [3, 4],
+      [4, 5],
+      [5, 6],
+      [6, 7],
+      [7, 8],
+      [8, 0],
+    ],
+    t: 'He has been about to jump since the sky was new. Any night now.',
+  },
+  {
+    id: 'moth',
+    n: 'The Weaver',
+    x: 2620,
+    y: 430,
+    art: 'silk',
+    b: 'spark',
+    act: 4,
+    p: [
+      [200, 180],
+      [90, 55],
+      [35, 170],
+      [110, 255],
+      [200, 335],
+      [290, 255],
+      [365, 170],
+      [310, 55],
+    ],
+    e: [
+      [0, 1],
+      [1, 2],
+      [2, 3],
+      [3, 0],
+      [0, 7],
+      [7, 6],
+      [6, 5],
+      [5, 0],
+      [0, 4],
+    ],
+    t: 'Silk learned to weave by following her threads. She still looks up when she drops a stitch.',
+  },
+  {
+    id: 'turtle',
+    n: 'The Long Walk',
+    x: 3000,
+    y: 320,
+    art: 'turtle',
+    b: 'seeds',
+    act: 4,
+    p: [
+      [35, 265],
+      [95, 165],
+      [195, 115],
+      [295, 160],
+      [340, 235],
+      [390, 190],
+      [415, 245],
+      [345, 295],
+      [120, 295],
+    ],
+    e: [
+      [0, 1],
+      [1, 2],
+      [2, 3],
+      [3, 4],
+      [4, 5],
+      [5, 6],
+      [6, 7],
+      [7, 8],
+      [8, 0],
+    ],
+    t: 'Pebble uses it to find his way home. It is always a little further on.',
+  },
+  {
+    id: 'spark',
+    n: 'The One Without a Name',
+    x: 640,
+    y: 650,
+    art: 'fly',
+    b: 'glow',
+    act: 4,
+    p: [
+      [200, 60],
+      [228, 150],
+      [320, 180],
+      [228, 210],
+      [200, 300],
+      [172, 210],
+      [80, 180],
+      [172, 150],
+    ],
+    e: [
+      [0, 1],
+      [1, 2],
+      [2, 3],
+      [3, 4],
+      [4, 5],
+      [5, 6],
+      [6, 7],
+      [7, 0],
+    ],
+    t: 'It is not in any of the books. Pip looked at it for a long time, and did not say anything.',
+  },
+];
+
+const BLESS = {
+  glow: 'Your lantern will stay bright for 4 minutes.',
+  coins: 'You found 20 Moon Coins in your satchel.',
+  swift: 'Luna feels light on her feet for 3 minutes.',
+  seeds: 'Three rare seeds have drifted down for you.',
+  dew: 'Every crop grows twice as fast for 2 minutes.',
+  spark: 'Every plant you pick tonight gives 2 more Glow Dust.',
+};
+
+const PEBBLE = [
+  'Oh... hello there. I am Pebble. I am drawing a map... of everywhere. I began it... some time ago.',
+  'No hurry. The path... is not going anywhere. I have checked.',
+  'I measured your meadow... in turtle steps. It came to... quite a lot.',
+  'These stones remember each other. Wake two of them... and you can step from one to the other.',
+  'I met a snail once. Terribly fast. We lost touch.',
+];
+
+/* What lives in the fishing pond. w: how often it bites, and what it brings: dust, coins, or a few seeds */
+const FISH = {
+  moonfin: { n: 'Moonfin', w: 34, dust: 8, t: 'Its tail is shaped like a new moon.' },
+  gill: { n: 'Glowgill', w: 28, dust: 5, t: 'Small, bright, and very surprised.' },
+  glass: {
+    n: 'Lantern Glass',
+    w: 16,
+    coins: 4,
+    t: 'A smooth piece of an old lantern. Good for making a new one.',
+  },
+  bottle: {
+    n: 'Lost Seed Bottle',
+    w: 14,
+    seeds: 3,
+    t: 'Somebody put seeds in here to keep them safe. Thank you, somebody.',
+  },
+  boot: {
+    n: 'A left boot',
+    w: 8,
+    coins: 2,
+    t: 'Marsh says that the right one lives here too. They are not on speaking terms.',
+  },
+  whisker: {
+    n: 'Old Whiskers',
+    w: 0,
+    dust: 30,
+    t: 'He looks at you for a long time. Then he winks, and slips back into the water.',
+  },
+};
+
+// what Bramble bakes. crops: from the basket, fish: from the pond, k: what it does, for how many seconds
+const TREATS = [
+  {
+    k: 'tart',
+    n: 'Moonberry Tart',
+    crops: [[1, 2]],
+    dust: 6,
+    s: 120,
+    d: 'Luna walks a good bit faster for 2 minutes',
+  },
+  {
+    k: 'bun',
+    n: 'Lantern Bun',
+    crops: [[0, 3]],
+    dust: 4,
+    s: 120,
+    d: 'Your lantern stays bright for 2 minutes',
+  },
+  {
+    k: 'pie',
+    n: 'Fisher’s Pie',
+    fish: ['moonfin', 1],
+    dust: 10,
+    s: 90,
+    d: 'Every crop grows twice as fast for 90 seconds',
+  },
+];
+
+const BRAMBLE = [
+  'Hullo, dear! Bramble, that’s me. I followed the light, and then I followed my nose, and here we both are. Hungry?',
+  'Flour on the paws, that’s how you know it’s good.',
+  'I bake at midnight. It is always midnight. I am very rarely late.',
+  'That cat has been sitting on my warm bricks again. I pretend that I haven’t noticed.',
+  'Eat up, dear. You can’t hold a lantern on an empty tummy.',
+  'My gran said that every village starts with a light, and then a smell of bread.',
 ];
 
 /* Letters for the Dream Postbox. One comes each night, in no fixed order, but the first is always first.
@@ -1170,10 +1822,109 @@ const BLESSINGS = [
 // what everyone says at the Starlight Festival: when (seconds), who, words
 const FESTIVAL = [
   [1.5, 'fly', 'It is lit! Luna, look up! Look at all of it!'],
-  [6.5, 'owl', 'I have counted every star over this meadow. Tonight there are more.'],
-  [12, 'cat', 'Structurally perfect. I am not crying. There is dust in my eye.'],
-  [17.5, 'fly', 'There are nine kinds of dark, and you lit a lantern in all of them.'],
-  [23, '', 'The Great Lantern shines again. Thank you for tending the night.'],
+  [7, 'owl', 'I have counted every star over this meadow. Tonight there are more.'],
+  [12.5, 'cat', 'Structurally perfect. I am not crying. There is dust in my eye.'],
+  [18, 'marsh', 'The pond has joined in. Even the reeds know the tune.'],
+  [23.5, 'silk', 'Nine hundred threads, and every single one of them is glowing!'],
+  [29, 'fly', 'There are nine kinds of dark, and you lit a lantern in all of them.'],
+  [35, 'fly', ''], // her wish goes here
+  [41.5, 'fly', 'Can we do this again? Can we do this every night, for always?'],
+  [47, '', 'The Great Lantern shines again. Thank you for tending the night.'],
+];
+
+// Luna gives the Great Lantern her own light, and everyone gives her a little of theirs
+const GIFT_LIT = [
+  [1.5, '', 'Luna opens her little lantern, and gives all of its light away.'],
+  [7.5, 'fly', 'It went out. Luna, your lantern went out! Now you are the only dark thing here!'],
+  [13.5, 'marsh', 'Shh now, small one. Watch.'],
+  [18, 'owl', 'Hold it up, dear. I have a little light to spare. Hoo, there we are.'],
+  [24, 'cat', 'Fine. Have some of mine. I was only using it to look magnificent.'],
+  [30, 'silk', 'And mine! There is plenty! Light is the one thing you can share and still have!'],
+  [36, 'fly', 'And mine, Luna. You can always have mine.'],
+  [42, '', 'A little of everyone burns in Luna’s lantern now. It will never go dark again.'],
+];
+
+/* The festival in Act 4. Each guest: k who, n name, i what they say to the invitation, w what they are missing,
+   crops, dust, coins, shards or marks: what it takes, g the decoration they bring, at: where it goes, seen from the Great Lantern, y their thanks.
+   S.star remembers them by their place in this list, so new ones go at the end */
+const GUESTS = [
+  {
+    k: 'owl',
+    n: 'Hoots',
+    i: 'An invitation! With my name on it! I shall read the Tale of the First Lantern. All forty chapters.',
+    w: 'The pages have gone dim. Moonflowers would brighten them',
+    crops: [[0, 8]],
+    g: 'festbook',
+    at: [-240, 20],
+    y: 'I can read every word again. I have cut it down to nine chapters.',
+  },
+  {
+    k: 'cat',
+    n: 'Nimbus',
+    i: 'I accept. I will be designing the banners. Nobody else is to touch the banners.',
+    w: 'Moons for the banners. Real ones. Moonshards will do',
+    dust: 50,
+    shards: 5,
+    g: 'festbanner',
+    at: [0, -150],
+    y: 'Adequate. By which I mean that they are the best banners in history.',
+  },
+  {
+    k: 'marsh',
+    n: 'Marsh',
+    i: 'A party, little lamp? Then there must be drums. Slow ones.',
+    w: 'The drums need new skins. Glowcaps are nice and stretchy',
+    crops: [[1, 8]],
+    g: 'festdrums',
+    at: [-270, 160],
+    y: 'Listen to that. Like rain on a lily pad.',
+  },
+  {
+    k: 'silk',
+    n: 'Silk',
+    i: 'For me? A festival! I will weave sky lanterns! One for each wish!',
+    w: 'Starcrystals, spun very fine. That is what makes them float',
+    crops: [[2, 8]],
+    g: 'skystand',
+    at: [235, 20],
+    y: 'They are ready! Oh, do go and send one up. Make it a good wish!',
+  },
+  {
+    k: 'bakery',
+    n: 'Bramble',
+    i: 'You want me to do the food? All of it? For everybody? ... Yes. Yes! I was born for this!',
+    w: 'Flour, sugar, and some of everything that glows',
+    coins: 25,
+    crops: [
+      [0, 4],
+      [1, 4],
+    ],
+    g: 'festtable',
+    at: [265, 160],
+    y: 'Three layers! And only one of them is leaning!',
+  },
+  {
+    k: 'turtle',
+    n: 'Pebble',
+    i: 'I will set off now... so that I am on time.',
+    w: 'He would like his map to have all 6 landmarks on it, so that nobody gets lost on the way',
+    marks: 6,
+    g: 'festfire',
+    at: [20, 250],
+    y: 'There. The whole valley... on one page. I have brought a fire... and somewhere to sit.',
+  },
+];
+
+const INVITE_COST = 6; // Moonflowers
+
+const WISHES = [
+  { n: 'For the valley', l: 'You wished for the valley, and just look at it.' },
+  { n: 'For my friends', l: 'You wished for all of us. I read it. I am not sorry.' },
+  {
+    n: 'For somebody far away',
+    l: 'You wished for somebody far away. I think that they can see it from there.',
+  },
+  { n: 'It is a secret', l: 'And I still don’t know what you wished for. I asked it. It wouldn’t tell me.' },
 ];
 
 // --- Lantern Alchemy ---
@@ -1365,7 +2116,7 @@ const SPOTS = {
     h: 100,
     intro: [
       'happy',
-      'Oh. Hello, little lantern. I am Marsh. I look after the ponds, and the ponds look after me. Sit a while. When your beds are thirsty, just ask, and I will see about some rain.',
+      'Oh. Hello, little lantern. I am Marsh. I look after the ponds, and the ponds look after me. We saw your light from over here. We had thought we were the only ones left. Sit a while.',
     ],
     news: 'Somebody is humming beside the marsh pond. Follow the arrow to say hello!',
   },
@@ -1503,7 +2254,7 @@ const QUESTS = {
     n: 'The Quiet Pond',
     steps: [
       {
-        h: 1,
+        h: 0, // he asks as soon as you meet
         ask: 'I had a watering can once. A good one, with a dent like a smile. I put it down by the Mirror Pond in the south, and then the mist came. Would you look?',
         t: 'Find the watering can near the Mirror Pond',
         find: ['can', 652, 1540, 1],
@@ -1535,7 +2286,7 @@ const QUESTS = {
     n: 'Nine Hundred Threads',
     steps: [
       {
-        h: 1,
+        h: 0, // she asks as soon as you meet
         ask: 'I am weaving something important, and I have dropped my best spool! It rolled off towards the Moonstone Circle, up north. Moonthread does love other moony things.',
         t: 'Find the spool near the Moonstone Circle',
         find: ['spool', 1846, -462, 1],
@@ -1588,6 +2339,8 @@ const SWATCHES = [
 // what can be recoloured
 const TINTED = new Set([
   ...['bed', 'fence', 'bench', 'post', 'stool', 'garland', 'arch', 'chimes', 'gazebo', 'bridge', 'tower'],
+  ...['signpost', 'echochime', 'maprug'],
+  ...['festbook', 'festbanner', 'festdrums', 'festtable', 'festfire'],
   ...['telescope', 'caplamp', 'shroomring', 'reedlamp', 'silkline', 'frogHome', 'beetleHome', 'mothHome'],
   ...Object.values(HOUSES).map((h) => h.k),
 ]);
@@ -1680,6 +2433,14 @@ const BUILD = {
   cathouse: { tab: 6, cz: 24, lit: 1, need: { hearts: ['cat', 1] } },
   marshhouse: { tab: 6, cz: 24, lit: 1, need: { hearts: ['marsh', 1] } },
   silkhouse: { tab: 6, cz: 24, lit: 1, need: { hearts: ['silk', 1] } },
+  echochime: { tab: 2, cz: 8, lit: 1, need: { act: 3 } },
+  signpost: { tab: 0, cz: 4, need: { act: 3 } },
+  maprug: { tab: 2, cz: 7, need: { act: 3 } },
+  festbook: { tab: 2, cz: 8, need: { act: 4 } },
+  festbanner: { tab: 0, cz: 8, need: { act: 4 } },
+  festdrums: { tab: 2, cz: 8, need: { act: 4 } },
+  festtable: { tab: 2, cz: 8, need: { act: 4 } },
+  festfire: { tab: 0, cz: 9, lit: 1, need: { act: 4 } },
   // zone: opens with that biome. green: free plants, which all count as one kind for the Cozy Score, except the first three
   tree: { tab: 5, cz: 2 },
   weepwillow: { tab: 5, cz: 2, green: 1 },

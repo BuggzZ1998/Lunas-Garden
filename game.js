@@ -1056,7 +1056,7 @@ const freshGlade = () => ({
   mailAt: -1,
   wishAt: -1,
   spark: -1,
-  hush: [0, 0, 0],
+  hush: [0, 0, 0, 0, 0, 0],
 });
 
 function tidyGlade(v, g) {
@@ -1084,22 +1084,232 @@ function tidyGlade(v, g) {
   g.glade = out;
 }
 
-// puts them in the garden if they are missing, on free ground in the meadow
-function addGlade(g) {
-  // no tall tree right in front, so they can always be seen
-  const open = (o) =>
+/* ===== The mire: Act 2 =====
+   lit: the three old lanterns, jetty and lamp: mended or not, lesson: Marsh has explained hybrids, gift: he has his plant,
+   treats: how many from Bramble, fish: how many of each, casts: catches so far, late: tries for Old Whiskers, swift: seconds left of a tart */
+const freshMire = () => ({
+  lit: [0, 0, 0],
+  jetty: 0,
+  lamp: 0,
+  lesson: 0,
+  gift: 0,
+  treats: 0,
+  fish: Object.fromEntries(Object.keys(FISH).map((k) => [k, 0])),
+  casts: 0,
+  late: 0,
+  swift: 0,
+});
+
+function tidyMire(v, g) {
+  const q = v.mire,
+    out = freshMire(),
+    bit = (x) => (x ? 1 : 0),
+    int = (x) => (Number.isInteger(x) ? clamp(x, 0, 1e6) : 0);
+  if (q && typeof q === 'object') {
+    out.lit = out.lit.map((_, i) => bit(q.lit?.[i]));
+    for (const k of ['jetty', 'lamp', 'lesson', 'gift']) out[k] = bit(q[k]);
+    for (const k of ['treats', 'casts', 'late']) out[k] = int(q[k]);
+    for (const k in out.fish) out.fish[k] = int(q.fish?.[k]);
+    out.swift = clamp(Number(q.swift) || 0, 0, 600);
+  } else if (g.act > 2) Object.assign(out, { lit: [1, 1, 1], jetty: 1, lamp: 1, lesson: 1, gift: 1 });
+  else if (g.act === 2) {
+    g.storyStep = 0;
+    g.catchUp = 1;
+  }
+  g.mire = out;
+}
+
+/* ===== The peak: Act 3 =====
+   lit and lamp: the lanterns, looked: Luna has seen the sky, stars: the constellations she has joined, by id,
+   skyAt: the night of the last blessing, heard: how often a chime has rung for her, own: compass stones that are awake,
+   shop: visits to Pebble, comets: how many she has found, cores: how many she still has, fall: where one is lying now, fallAt: that night */
+const freshPeak = () => ({
+  lit: [0, 0, 0],
+  lamp: 0,
+  looked: 0,
+  stars: [],
+  skyAt: -1,
+  heard: 0,
+  gift: 0,
+  own: [0, 0, 0],
+  shop: 0,
+  comets: 0,
+  cores: 0,
+  fall: null,
+  fallAt: -1,
+});
+
+function tidyPeak(v, g) {
+  const q = v.peak,
+    out = freshPeak(),
+    now = Math.floor(g.moon / PHASE_T),
+    bit = (x) => (x ? 1 : 0),
+    int = (x) => (Number.isInteger(x) ? clamp(x, 0, 1e6) : 0),
+    night = (x) => (Number.isInteger(x) ? clamp(x, -1, now) : -1);
+  if (q && typeof q === 'object') {
+    for (const k of ['lit', 'own']) out[k] = out[k].map((_, i) => bit(q[k]?.[i]));
+    for (const k of ['lamp', 'looked', 'gift']) out[k] = bit(q[k]);
+    for (const k of ['heard', 'shop', 'comets', 'cores']) out[k] = int(q[k]);
+    for (const k of ['skyAt', 'fallAt']) out[k] = night(q[k]);
+    out.stars = CONST.map((s) => s.id).filter((id) => Array.isArray(q.stars) && q.stars.includes(id));
+    if (q.fall && Number.isFinite(q.fall.x) && Number.isFinite(q.fall.y))
+      out.fall = { x: q.fall.x, y: q.fall.y };
+  } else if (g.act > 3)
+    Object.assign(out, { lit: [1, 1, 1], lamp: 1, own: [1, 1, 1], gift: 1, comets: 1, cores: 1 });
+  else if (g.act === 3) {
+    g.storyStep = 0;
+    g.catchUp = 1;
+  }
+  g.peak = out;
+}
+
+function addPeak(g) {
+  if (!g.unlockedZones.cavern) return;
+  for (const k in PEAK) {
+    if (g.objs.some((o) => o.k === k)) continue;
+    if (k === 'turtle' && !(g.act > 3 || (g.act === 3 && partOf(3, g.storyStep).n > 1))) continue;
+    if (k.startsWith('waystone') && !g.peak.own[+k.at(-1)]) continue;
+    const z = k === 'waystone0' ? 0 : k === 'waystone1' ? 1 : 2;
+    g.objs.push(
+      freeSpot(
+        g,
+        k,
+        ...PEAK[k],
+        (o) =>
+          zoneAt(o.x, o.y) === z &&
+          !wildAt(o.x, o.y) &&
+          clearView(g, o) &&
+          (k !== 'cavernlamp' || dryFront(g, o)),
+      ),
+    );
+  }
+}
+
+/* ===== The star: Act 4 =====
+   ink: the invitations are written, inv: who has one, fav: who is ready (both in the order of GUESTS), supper: catches for the festival,
+   wish: her wish by its place in WISHES or -1, wishAt: the night of the last sky lantern, up: how many she has sent,
+   ember: which lanterns have given one, carry: the one in her lantern or -1, gave: she has given her light away */
+const freshStar = () => ({
+  ink: 0,
+  inv: GUESTS.map(() => 0),
+  fav: GUESTS.map(() => 0),
+  supper: 0,
+  wish: -1,
+  wishAt: -1,
+  up: 0,
+  ember: [0, 0, 0],
+  carry: -1,
+  gave: 0,
+});
+
+function tidyStar(v, g) {
+  const q = v.star,
+    out = freshStar(),
+    bit = (x) => (x ? 1 : 0),
+    int = (x, a, b) => (Number.isInteger(x) ? clamp(x, a, b) : a);
+  if (q && typeof q === 'object') {
+    for (const k of ['inv', 'fav', 'ember']) out[k] = out[k].map((_, i) => bit(q[k]?.[i]));
+    for (const k of ['ink', 'gave']) out[k] = bit(q[k]);
+    for (const k of ['supper', 'up']) out[k] = int(q[k], 0, 1e6);
+    out.wish = int(q.wish, -1, WISHES.length - 1);
+    out.carry = int(q.carry, -1, 2);
+    out.wishAt = int(q.wishAt, -1, Math.floor(g.moon / PHASE_T));
+  } else if (g.fest) {
+    // the festival has been held already, so everyone was there
+    const all = GUESTS.map(() => 1);
+    g.storyStep = STORY[3].steps.length;
+    Object.assign(out, { ink: 1, inv: all, fav: [...all], supper: 5, wish: 0, ember: [1, 1, 1], gave: 1 });
+  } else if (g.act === 4) {
+    g.storyStep = 0;
+    g.catchUp = 1;
+  }
+  g.star = out;
+}
+
+// something a guest brings, set down near the Great Lantern
+function bring(g, i) {
+  const q = GUESTS[i],
+    b = g.objs.find((o) => o.k === 'beacon');
+  if (!b) return;
+  const o = freeSpot(
+    g,
+    q.g,
+    b.x + q.at[0],
+    b.y + q.at[1],
+    (o) => zoneAt(o.x, o.y) === 0 && clearView(g, o) && Math.hypot(o.x - b.x, o.y - b.y - 60) > 170,
+  );
+  g.objs.push(o);
+  return o;
+}
+
+// the sky lantern stand can not be put away, so it is never missing. The other gifts are ordinary decorations
+function addStar(g) {
+  if (g.star.fav[3] && !g.objs.some((o) => o.k === 'skystand')) bring(g, 3);
+}
+
+// has Bramble arrived? He comes with the third part of Act 2
+const bakeryOpen = (g) => g.act > 2 || (g.act === 2 && partOf(2, g.storyStep).n > 2);
+
+function addMire(g) {
+  if (!g.unlockedZones.marsh) return;
+  for (const k in MIRE) {
+    if (g.objs.some((o) => o.k === k) || (k === 'bakery' && !bakeryOpen(g))) continue;
+    const z = k === 'bakery' ? 0 : 1,
+      [x, y] = MIRE[k];
+    g.objs.push(
+      freeSpot(
+        g,
+        k,
+        x,
+        y,
+        (o) =>
+          zoneAt(o.x, o.y) === z &&
+          !wildAt(o.x, o.y) &&
+          !wallAt(o.x + 60, o.y, g) &&
+          clearView(g, o) &&
+          (k !== 'marshlamp' || dryFront(g, o)),
+      ),
+    );
+  }
+}
+
+// something new in the story has arrived: put it in the garden without rebuilding anything else
+function arrive() {
+  const n = S.objs.length;
+  addMire(S);
+  addPeak(S);
+  addStar(S);
+  for (const o of S.objs.slice(n)) {
+    settleNode(o);
+    sparkle(o.x, 40, o.y, '#ffd98a', 40, 1.4);
+  }
+  if (S.objs.length > n) refresh();
+}
+
+// no tall tree right in front, so a thing can always be seen
+const clearView = (g, o) =>
     !g.objs.some(
       (q) =>
         /tree|willow|pine|evergreen/.test(q.k) &&
         Math.abs(q.x - o.x) < 105 &&
         q.y > o.y - 30 &&
         q.y < o.y + 230,
-    );
-  // everybody gathers in front of the Meadow Lantern, so it needs dry ground there
-  const dry = (o) =>
-    !g.objs.some((q) => (GLADE[q.k] || q.k === 'beacon') && Math.hypot(q.x - o.x, q.y - o.y) < 260) &&
+    ) &&
+    !g.objs.some(
+      (q) =>
+        (PLACES[q.k] || ['alchemy', 'beacon', 'board', 'stall'].includes(q.k)) &&
+        Math.abs(q.x - o.x) < 120 &&
+        q.y > o.y - 20 &&
+        q.y < o.y + 150,
+    ),
+  // everybody gathers in front of the big lanterns, so they need dry ground there
+  dryFront = (g, o) =>
+    !g.objs.some((q) => (PLACES[q.k] || q.k === 'beacon') && Math.hypot(q.x - o.x, q.y - o.y) < 260) &&
     !NATURE.some((n) => overlap(n, { x: o.x, y: o.y + 78, a: 0, w: 112, d: 44, R: 121 })) &&
     !g.plots.some((q) => Math.abs(q.x - o.x) < 150 && q.y > o.y && q.y < o.y + 150);
+
+// puts them in the garden if they are missing, on free ground in the meadow
+function addGlade(g) {
   for (const k in GLADE)
     if (!g.objs.some((o) => o.k === k))
       g.objs.push(
@@ -1107,7 +1317,7 @@ function addGlade(g) {
           g,
           k,
           ...GLADE[k],
-          (o) => o.x < 640 && !zoneAt(o.x, o.y) && open(o) && (k !== 'meadowlamp' || dry(o)),
+          (o) => o.x < 640 && !zoneAt(o.x, o.y) && clearView(g, o) && (k !== 'meadowlamp' || dryFront(g, o)),
         ),
       );
 }
@@ -1120,9 +1330,17 @@ const gladeLit = (k) =>
       ? !!S.glade.well
       : k === 'meadowlamp'
         ? !!S.glade.lamp
-        : k.startsWith('oldlamp')
-          ? !!S.glade.lit[+k.at(-1)]
-          : true;
+        : k === 'marshlamp'
+          ? !!S.mire.lamp
+          : k.startsWith('oldlamp')
+            ? !!S.glade.lit[+k.at(-1)]
+            : k.startsWith('mirelamp')
+              ? !!S.mire.lit[+k.at(-1)]
+              : k === 'cavernlamp'
+                ? !!S.peak.lamp
+                : k.startsWith('peaklamp')
+                  ? !!S.peak.lit[+k.at(-1)]
+                  : true;
 
 // checks the story part of a saved garden. Gardens from before the story begin at Act 1, but keep what they have done
 function tidyStory(v, g) {
@@ -1155,7 +1373,7 @@ function tidyStory(v, g) {
   if (!g.objs.some((o) => o.k === 'beacon')) g.objs.push(beaconSpot(g));
   // never leave the cottage, the stall, the board or the lantern out of reach
   for (const o of g.objs)
-    if (KIND[o.k].fix && !GLADE[o.k] && !NEWER.some((w) => SPOTS[w].k === o.k))
+    if (KIND[o.k].fix && !PLACES[o.k] && !NEWER.some((w) => SPOTS[w].k === o.k))
       for (let z; (z = wallAt(o.x, o.y, g));) g.unlockedZones[ZKEY[z]] = true;
 }
 
@@ -1681,6 +1899,9 @@ const fresh = () => {
     ...freshStory(),
     ...freshCraft(),
     glade: freshGlade(),
+    mire: freshMire(),
+    peak: freshPeak(),
+    star: freshStar(),
   };
   g.objs.push(beaconSpot(g));
   g.objs.push(freeSpot(g, 'alchemy', -45, 330));
@@ -1841,7 +2062,13 @@ function tidy(v) {
   addGlass(g);
   addSpots(g);
   tidyGlade(v, g);
+  tidyMire(v, g);
+  tidyPeak(v, g);
+  tidyStar(v, g);
   addGlade(g);
+  addMire(g);
+  addPeak(g);
+  addStar(g);
   for (const p of g.plots) if (!p.w && !p.s) p.z = p.c = openZone(p.x, p.y, g);
   return g;
 }
@@ -2018,6 +2245,9 @@ function exportCode() {
       [S.met, S.favP],
       [seasonNo(), S.seasonAt],
       S.glade,
+      S.mire,
+      S.peak,
+      S.star,
     ];
   const t = btoa(JSON.stringify(d)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
   return 'LUNA-' + sum(t) + '-' + t;
@@ -2087,6 +2317,9 @@ function readCode(text) {
       ...(d[37] && { met: d[37][0], favP: d[37][1] }),
       ...(d[38] && { season: SEASONS[d[38][0]]?.k, seasonAt: d[38][1] }),
       ...(d[39] && { glade: d[39] }),
+      ...(d[40] && { mire: d[40] }),
+      ...(d[41] && { peak: d[41] }),
+      ...(d[42] && { star: d[42] }),
       started: true,
       dust: d[1],
       coins: d[2],
@@ -3070,7 +3303,7 @@ function drawSky(cm, dt, title) {
           0.1 + 0.62 * v,
           0.95 - 0.7 * v,
           0.62 + 0.33 * v,
-          (0.34 * wx[3] * (0.7 + 0.3 * Math.sin(T * 0.9 + i * 0.8 + r))) / g,
+          (0.17 * wx[3] * (0.7 + 0.3 * Math.sin(T * 0.9 + i * 0.8 + r))) / g,
         );
       }
   if (wx[4] > 0.02) {
@@ -4099,6 +4332,7 @@ function panel(kind) {
           ),
         );
     }
+    starExtra(kind, b, again);
     if (kind === 'marsh') marshPage(b, bar, again);
     if (kind === 'silk') silkPage(b, bar, again);
     if (kind === 'cat') catTabs(b, again);
@@ -4139,6 +4373,8 @@ function panel(kind) {
         );
       });
     }
+    if (kind === 'cat' && (S.up[2] || admin) && !catTab)
+      bar.append(pill('Look at the sky', openSky, 'small' + (storyNow()?.at === 'sky' ? ' gold' : '')));
     bar.append(
       pill(
         'Chat',
@@ -4169,6 +4405,44 @@ let rainy = false; // the extra growth came from Marsh, not from an elixir
 
 // Marsh: rain once every moon phase, Glowcap seeds for dust, and what he knows about hybrids
 function marshPage(b, bar, again) {
+  const at0 = S.act === 2 && storyNow()?.t;
+  if (at0 === 'Ask Marsh how to mix light')
+    bar.append(
+      pill(
+        'How do I mix light?',
+        () => {
+          S.mire.lesson = 1;
+          sfx.chime();
+          save();
+          reply(
+            'marsh',
+            'happy',
+            'Each plant has a home. Moonflowers in the meadow, Glowcaps here, Starcrystals in the cavern. But water belongs to nobody, so on the ponds, two kinds can grow side by side. Let them ripen together, and now and then their light gets mixed up. That is a hybrid. If it does not work, plant again. The pond is patient.',
+          );
+        },
+        'small gold',
+      ),
+    );
+  if (at0 === 'Bring Marsh a hybrid plant') {
+    const k = S.basket.findIndex((n, i) => i >= FIRST_HYB && n > 0),
+      p = pill(
+        k < 0 ? 'Bring a hybrid plant' : 'Give a ' + CROPS[k].n,
+        () => {
+          S.basket[k]--;
+          S.mire.gift = 1;
+          sfx.jingle();
+          save();
+          reply(
+            'marsh',
+            'wow',
+            'Oh, look at it float. Two lights in one. The pond has been waiting for that. Under the next Full Moon, bring some glass to the tall lantern, and we will see if it still remembers the song.',
+          );
+        },
+        'small gold',
+      );
+    p.disabled = k < 0;
+    bar.append(p);
+  }
   const used = S.favP[0] === phaseNo(),
     rain = pill(
       used ? 'Next moon phase' : 'Ask for rain',
@@ -4259,6 +4533,32 @@ function silkPage(b, bar, again) {
     make = RECIPES.find((q) => canCraft(q) && (!q.max || S.oil[q.k] < q.max)),
     near = RECIPES.find((q) => q.max && S.oil[q.k] < q.max);
   mend.disabled = used;
+  if (S.act > 3 || S.peak.lamp) {
+    const p = pill(
+      '1 core, 40 dust',
+      () => {
+        S.peak.cores--;
+        S.dust -= 40;
+        S.store.cometlamp = (S.store.cometlamp || 0) + 1;
+        sfx.hybrid();
+        refresh();
+        save();
+        again();
+      },
+      'small',
+    );
+    p.disabled = S.peak.cores < 1 || S.dust < 40;
+    b.append(
+      row(
+        'cometlamp',
+        'Comet lamp',
+        'Woven around a Comet Core. You have ' +
+          S.peak.cores +
+          (S.store.cometlamp ? ', and a lamp waiting in Build Mode' : ''),
+        p,
+      ),
+    );
+  }
   b.append(
     row(
       'glimmer',
@@ -4340,24 +4640,66 @@ const beaconAt = () => S.objs.find((o) => o.k === 'beacon') || { x: 0, y: 0, rot
   beaconDoor = () => at(beaconAt(), 0, 66),
   essDone = () => essShort() <= S.inv.moonessence;
 
-// the parts of an act. Only Act 1 has them so far
-const partOf = (act, step) => {
-    const L = STORY[act - 1].steps,
-      all = L.map((s, i) => (s.part ? i : -1)).filter((i) => i >= 0);
-    if (!all.length) return null;
-    const n = all.filter((i) => i <= step).length;
-    return { n, of: all.length, name: L[all[n - 1]].part, from: all[n - 1], to: all[n] ?? L.length };
-  },
-  // moon seeds wait until Luna knows her way around
-  rareOpen = () => S.act > 1 || (partOf(1, S.storyStep)?.n || 0) > 2;
+// the parts of an act
+function partOf(act, step) {
+  const L = STORY[act - 1].steps,
+    all = L.map((s, i) => (s.part ? i : -1)).filter((i) => i >= 0);
+  if (!all.length) return null;
+  const n = all.filter((i) => i <= step).length;
+  return { n, of: all.length, name: L[all[n - 1]].part, from: all[n - 1], to: all[n] ?? L.length };
+}
+
+// moon seeds wait until Luna knows her way around
+const rareOpen = () => S.act > 1 || (partOf(1, S.storyStep)?.n || 0) > 2;
 
 const gladeAt = (k) => S.objs.find((o) => o.k === k);
 
 function gladeSpot(at) {
-  if (at === 'oldlamp') {
+  if (at === 'invite' || at === 'favour') {
+    // the closest guest who is still waiting. For a favour, somebody Luna can help right now comes first
+    const X = S.star,
+      l = GUESTS.map((_, i) => i)
+        .filter((i) => (at === 'invite' ? !X.inv[i] : !X.fav[i]) && guestAt(i))
+        .sort((a, b) => (at === 'favour' ? canHelp(b) - canHelp(a) : 0) || guestFar(a) - guestFar(b))[0];
+    if (l === undefined) return null;
+    const p = guestAt(l);
+    return [GUESTS[l].n, p.x, p.y];
+  }
+  if (at === 'ember') {
+    if (S.star.carry >= 0) return ['Great Lantern', beaconAt().x, beaconAt().y];
+    const l = EMBERS.filter((_, i) => !S.star.ember[i])
+      .map((k) => gladeAt(k))
+      .filter((o) => o)
+      .sort((a, b) => Math.hypot(a.x - S.x, a.y - S.y) - Math.hypot(b.x - S.x, b.y - S.y))[0];
+    return l ? [KIND[l.k].n, l.x, l.y] : null;
+  }
+  if (at === 'silk' || at === 'spool') {
+    const q = at === 'spool' && S.qseen[4] > S.quest[4] && questSpot(4);
+    if (q) return ['Moonthread', q.x, q.y];
+    const o = spotOf('silk');
+    return o ? [S.met[1] ? 'Silk' : 'Soft light', o.x, o.y] : null;
+  }
+  if (at === 'sky') return ['Nimbus', HOME.x, HOME.y];
+  if (at === 'spire') {
+    const l = LAND.find((q) => q.k === 'spire');
+    return ['Starlight Spire', l.x, l.y];
+  }
+  if (at === 'comet') return S.peak.fall ? ['Fallen comet', S.peak.fall.x, S.peak.fall.y] : null;
+  if (at === 'marsh' || at === 'can') {
+    const q = at === 'can' && S.qseen[3] > S.quest[3] && questSpot(3);
+    if (q) return ['Watering can', q.x, q.y];
+    const o = spotOf('marsh');
+    return o ? [S.met[0] ? 'Marsh' : 'Someone humming', o.x, o.y] : null;
+  }
+  if (at === 'jetty') return ['Fishing pond', JETTY.x, JETTY.y];
+  if (at === 'caps') {
+    const l = LAND.find((q) => q.k === 'giantcaps');
+    return ['Giant Glowcaps', l.x, l.y];
+  }
+  if (at === 'oldlamp' || at === 'mirelamp' || at === 'peaklamp') {
     const l = [0, 1, 2]
-      .filter((i) => !S.glade.lit[i])
-      .map((i) => gladeAt('oldlamp' + i))
+      .filter((i) => !gladeLit(at + i))
+      .map((i) => gladeAt(at + i))
       .sort((a, b) => Math.hypot(a.x - S.x, a.y - S.y) - Math.hypot(b.x - S.x, b.y - S.y))[0];
     return l ? ['Old lantern', l.x, l.y] : null;
   }
@@ -4388,7 +4730,8 @@ function storySpot() {
   if (s.at === 'gate2') return ['Waylight', WAY[2].x, WAY[2].y];
   if (s.at === 'pondsite') return ['Pond', PONDX, 350];
   if (s.at === 'beacon' && S.shards >= want) return ['Great Lantern', beaconAt().x, beaconAt().y];
-  if (S.act === 1) return gladeSpot(s.at);
+  if (S.act < 3 || (S.act === 3 && s.at !== 'shard' && s.at !== 'cat') || (S.act === 4 && s.at !== 'beacon'))
+    return gladeSpot(s.at);
   const near = SHARDS.filter((_, i) => shardUp(i)).sort(
     (a, b) => Math.hypot(a.x - S.x, a.y - S.y) - Math.hypot(b.x - S.x, b.y - S.y),
   )[0];
@@ -4414,10 +4757,12 @@ function storySites() {
   if (!zoneOpen(1)) l.push(['gate', WAY[1].d, 1]);
   else if (!zoneOpen(2)) l.push(['gate', WAY[2].d, 2]);
   if (!S.pond && zoneOpen(1) && S.act > 1) l.push(['pondsite', { x: PONDX, y: 408 }]);
-  for (const k in GLADE) {
+  if (zoneOpen(1)) l.push(['jetty', JETTY.door]);
+  if (S.peak.fall) l.push(['comet', { x: S.peak.fall.x, y: S.peak.fall.y + 26 }]);
+  for (const k in PLACES) {
     const o = gladeAt(k),
       i = +k.at(-1);
-    if (o && !(k.startsWith('oldlamp') && S.glade.lit[i])) l.push([k, at(o, 0, KIND[k].f[3] + 16), i]);
+    if (o && !(/lamp\d$/.test(k) && gladeLit(k))) l.push([k, at(o, 0, KIND[k].f[3] + 16), i]);
   }
   return l;
 }
@@ -4439,7 +4784,8 @@ function storyTick(dt) {
   }
   if (S.catchUp) {
     delete S.catchUp;
-    while (storyNow() && stepDone(storyNow()) && S.storyStep < STORY[0].steps.length - 1) S.storyStep++;
+    while (storyNow() && stepDone(storyNow()) && S.storyStep < STORY[S.act - 1].steps.length - 1)
+      S.storyStep++;
     save(true);
   }
   const s = storyNow();
@@ -4466,6 +4812,7 @@ function storyTick(dt) {
   } else {
     const q = storyNow().part && partOf(S.act, S.storyStep);
     if (q) {
+      arrive();
       // a new part of the act: its name crosses the screen, like the name of an area does
       const v = $('veil');
       v.classList.remove('go');
@@ -4532,6 +4879,7 @@ function openGate(z) {
     sparkle(o.x, 60, o.y, '#cfe6ff', 60, 2);
   }
   addSpots(S);
+  arrive();
   for (const w of NEWER) if (spotOf(w)) settleNode(spotOf(w));
   for (const p of S.plots) if (!p.w && !p.s) p.z = p.c = openZone(p.x, p.y);
   close();
@@ -4649,23 +4997,25 @@ function storyCard(b) {
 }
 
 // --- the old lanterns, the postbox, the well and the Meadow Lantern ---
-function relightLamp(i) {
-  if (S.glade.lit[i]) return;
+function relightLamp(k) {
+  const L = k.startsWith('mire') ? S.mire.lit : k.startsWith('peak') ? S.peak.lit : S.glade.lit,
+    i = +k.at(-1);
+  if (L[i]) return;
   if (S.lan < LANTERN_COST + 5) {
     say('Your own lantern is too dim to share. Stand by a glowing plant for a moment.');
     sfx.no();
     return;
   }
   S.lan -= LANTERN_COST;
-  S.glade.lit[i] = 1;
-  const o = gladeAt('oldlamp' + i);
-  sparkle(o.x, 52, o.y + 8, '#ffd98a', 60, 1.7);
+  L[i] = 1;
+  const o = gladeAt(k);
+  sparkle(o.x, 52, o.y + 8, L === S.mire.lit ? '#a9ffdc' : L === S.peak.lit ? '#d9c2ff' : '#ffd98a', 60, 1.7);
   sfx.big();
   hop = 1;
   relight();
-  const left = S.glade.lit.filter((q) => !q).length;
+  const left = L.filter((q) => !q).length;
   say(left ? 'It remembers how to glow! ' + left + ' to go.' : 'All three old lanterns are awake again!');
-  if (!left) hush(1);
+  if (!left && L === S.glade.lit) hush(1);
   save();
 }
 
@@ -4674,10 +5024,13 @@ const HUSH = [
   'Oh. This tree. I... no. Never mind. Let’s keep going!',
   'That last one was still warm, Luna. Who kept it warm?',
   'Shh. Can you hear singing? No? Then it was nothing. I am sure it was nothing.',
+  'It is so warm here. It feels like... I don’t know. Like a room I used to sleep in. Isn’t that silly?',
+  'Luna? Can we stay here for a bit? I don’t know why. I just... I would like to stay for a bit.',
+  'Luna? I feel ever so awake all of a sudden. Do you feel awake? It is probably nothing.',
 ];
 
 function hush(i) {
-  if (S.glade.hush[i] || S.act > 1) return;
+  if (S.glade.hush[i]) return;
   S.glade.hush[i] = 1;
   tip = HUSH[i];
   tipT = 7;
@@ -4689,6 +5042,12 @@ let gladeT = 0;
 function gladeTick(dt) {
   if ((gladeT -= dt) > 0) return;
   gladeT = 0.7;
+  cometTick();
+  if (S.act === 3 && S.quest[4] && !S.peak.gift) {
+    S.peak.gift = 1;
+    S.store.echochime = (S.store.echochime || 0) + 1;
+    save(true);
+  }
   const G1 = S.glade;
   if (G1.post && G1.wait < 0 && G1.mailAt < phaseNo()) {
     const L = LETTERS.map((_, i) => i).filter((i) => !G1.read.includes(i) && (LETTERS[i].act || 1) <= S.act);
@@ -4700,9 +5059,1537 @@ function gladeTick(dt) {
       save(true);
     }
   }
-  if (S.act > 1 || open || tipT > 0) return;
+  if (open || tipT > 0) return;
+  if (S.act === 2 && S.found.includes('giantcaps')) hush(3);
+  if (S.act === 3 && S.found.includes('spire')) hush(4);
+  if (S.act > 1) return;
   if (S.found.includes('greatoak')) hush(0);
   if (phase() === 3 && rareOpen()) hush(2);
+}
+
+/* ===== The Starlight Fishing Pond ===== */
+const JETTY = (() => {
+    const p = LAND.find((l) => l.k === 'mirrorpond'),
+      x = p.x + 112, // clear of the two flower beds on this pond
+      y = p.y + 78;
+    // x, y: the end of the jetty by the bank. seat: where Luna sits, fl: where the float lands
+    return { x, y, door: { x, y: y + 34 }, seat: { x, y: y - 44 }, fl: { x: p.x + 4, y: p.y + 6 } };
+  })(),
+  jettyN = mk.jetty(),
+  floatN = mk.bobber(),
+  // the thing on the hook, one of each
+  hookN = Object.fromEntries(Object.keys(FISH).map((k) => [k, mk['fish_' + k]()]));
+
+jettyN.p = [JETTY.x, 0, JETTY.y];
+jettyN.wide = 150;
+floatN.on = false;
+for (const k in hookN) hookN[k].on = false;
+world.push(jettyN, floatN, ...Object.values(hookN));
+
+let fishing = null; // t: seconds left of this moment, s: 'cast', 'wait', 'bite' or 'show', got: what came up
+
+const reelBox = el('div', 'reel'),
+  reelText = el('p');
+
+reelText.setAttribute('role', 'status');
+reelBox.hidden = true;
+{
+  const bar = el('div', 'bar2');
+  bar.append(
+    pill('Reel in', () => reel(), 'small gold'),
+    pill('Stop', () => stopFishing(), 'small'),
+  );
+  reelBox.append(reelText, bar);
+}
+$('hud').append(reelBox);
+
+function castLine(words) {
+  Object.assign(fishing, { s: 'cast', t: 0.7, got: null });
+  reelText.textContent = words || 'Wait for the float to dip...';
+  sfx.plant(3);
+}
+
+function startFishing() {
+  close();
+  goal = null;
+  queue = [];
+  keys = {};
+  S.x = JETTY.seat.x;
+  S.y = JETTY.seat.y;
+  fishing = {};
+  reelBox.hidden = false;
+  $('hud').classList.add('fishing');
+  castLine();
+}
+
+function stopFishing() {
+  if (!fishing) return;
+  fishing = null;
+  S.x = JETTY.door.x;
+  S.y = JETTY.door.y;
+  reelBox.hidden = true;
+  $('hud').classList.remove('fishing');
+  floatN.on = false;
+  for (const k in hookN) hookN[k].on = false;
+  save(true);
+}
+
+function pickFish() {
+  const M = S.mire,
+    step = S.act === 2 && storyNow();
+  M.casts++;
+  if (starOn()) S.star.supper++;
+  if (!M.fish.moonfin && M.casts > 1) return 'moonfin';
+  if (step && step.t === 'Catch Old Whiskers' && !M.fish.whisker) {
+    M.late++;
+    if (M.late > 3 || Math.random() < 0.3) return 'whisker';
+  }
+  // the glass for the Marsh Lantern never takes too long
+  if (S.act === 2 && M.fish.glass < MIRE_COST[1] && M.casts % 3 === 0) return 'glass';
+  if (M.fish.whisker && phase() === 3 && Math.random() < 0.06) return 'whisker';
+  let n = Math.random() * Object.values(FISH).reduce((a, q) => a + q.w, 0);
+  for (const k in FISH) if ((n -= FISH[k].w) < 0) return k;
+  return 'gill';
+}
+
+function reel() {
+  const f = fishing;
+  if (!f) return;
+  if (f.s === 'wait') {
+    sfx.no();
+    castLine('A little too soon. Try again...');
+    return;
+  }
+  if (f.s !== 'bite') return;
+  const k = pickFish(),
+    q = FISH[k],
+    first = !S.mire.fish[k];
+  S.mire.fish[k]++;
+  let gift = '';
+  if (q.dust) {
+    earn(q.dust);
+    gift = '+' + q.dust + ' Glow Dust';
+  }
+  if (q.coins) {
+    S.coins += q.coins;
+    gift = '+' + q.coins + ' Moon Coins';
+  }
+  if (q.seeds) {
+    const c = Math.random() < 0.35 && rareOpen() ? rareNow() : pick([0, 1].concat(zoneOpen(2) ? 2 : []));
+    S.seeds[c] += q.seeds;
+    gift = '+' + q.seeds + ' ' + CROPS[c].n + ' seeds';
+  }
+  Object.assign(f, { s: 'show', t: k === 'whisker' || first ? 3.4 : 2, got: k });
+  reelText.innerHTML = '';
+  reelText.append(el('b', '', (first ? 'New! ' : '') + q.n + '. '), q.t + ' ' + gift + '.');
+  sparkle(JETTY.fl.x, 12, JETTY.fl.y, '#bff0ff', 30, 1.1);
+  k === 'whisker' ? sfx.big() : sfx.jingle();
+  hop = 1;
+  refresh();
+  save(true);
+}
+
+function fishTick(dt) {
+  const f = fishing;
+  if (!f) return;
+  if (open || mode !== 'play') {
+    stopFishing();
+    return;
+  }
+  goal = null;
+  queue = [];
+  S.x = JETTY.seat.x;
+  S.y = JETTY.seat.y;
+  face = -2.2;
+  tipT = Math.min(tipT, 0);
+  if ((f.t -= dt) > 0) return;
+  if (f.s === 'cast') Object.assign(f, { s: 'wait', t: rnd(2, 5.2) });
+  else if (f.s === 'wait') {
+    Object.assign(f, { s: 'bite', t: 1.5 });
+    reelText.textContent = 'Now!';
+    sfx.chime();
+    sparkle(JETTY.fl.x, 6, JETTY.fl.y, '#e8fbff', 14, 0.7);
+  } else if (f.s === 'bite') castLine('It slipped away. No hurry, there are plenty more...');
+  else castLine();
+}
+
+// the float, the line and whatever is on the hook
+function drawFishing(title) {
+  jettyN.ok.on = !!S.mire.jetty;
+  jettyN.sad.on = !S.mire.jetty;
+  const f = title ? null : fishing;
+  floatN.on = !!f && f.s !== 'show';
+  for (const k in hookN) hookN[k].on = !!f && f.s === 'show' && f.got === k;
+  if (!f) return;
+  const { x, y: z } = JETTY.fl,
+    far = clamp(1 - f.t / 0.7, 0, 1);
+  if (f.s === 'cast')
+    floatN.p = [lerp(S.x + 10, x, far), 40 + Math.sin(far * Math.PI) * 40 - far * 33, lerp(S.y - 10, z, far)];
+  else
+    floatN.p = [
+      x,
+      f.s === 'bite'
+        ? 2.5 + Math.sin(T * 26) * 1.6
+        : 7 + Math.sin(T * 2.2) * 0.9 - Math.max(0, Math.sin(T * 1.3)) ** 24 * 2,
+      z,
+    ];
+  const tip3 = [S.x - 18, 58, S.y - 8];
+  if (f.s === 'show') {
+    const n = hookN[f.got],
+      u = clamp(((f.got === 'whisker' ? 3.4 : 2) - f.t) * 2.4, 0, 1);
+    n.p = [lerp(x, S.x - 26, u * 0.5), 14 + Math.sin(u * 1.9) * 62, lerp(z, S.y - 10, u * 0.5)];
+    n.r = [0, Math.sin(T * 3) * 0.35, Math.sin(T * 9) * 0.07];
+  }
+  const to = f.s === 'show' ? hookN[f.got].p : floatN.p;
+  // the line, as a row of tiny glints
+  for (let i = 0; i <= 14; i++) {
+    const u = i / 14;
+    spr(
+      lerp(tip3[0], to[0], u),
+      lerp(tip3[1], to[1] + 5, u) - Math.sin(u * Math.PI) * (f.s === 'bite' || f.s === 'show' ? 2 : 9),
+      lerp(tip3[2], to[2], u),
+      3.4,
+      0.8,
+      0.86,
+      1,
+      0.5,
+    );
+  }
+  // rings on the water
+  if (f.s !== 'show' && f.s !== 'cast')
+    for (let i = 0; i < 10; i++) {
+      const u = (T * (f.s === 'bite' ? 1.6 : 0.5)) % 1,
+        a = (i * TAU) / 10;
+      spr(x + Math.cos(a) * (5 + u * 18), 5, z + Math.sin(a) * (4 + u * 12), 6, 0.75, 0.95, 1, 0.6 * (1 - u));
+    }
+}
+
+// while fishing, E, Space, a click or a tap reels in, and walking away stops
+addEventListener(
+  'keydown',
+  (e) => {
+    if (!fishing || mode !== 'play' || open) return;
+    const c = e.code;
+    if (c === 'KeyE' || c === 'Space' || c === 'Enter') {
+      if (e.target.tagName === 'BUTTON') e.target.blur();
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (!e.repeat) reel();
+    } else if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Escape'].includes(c)) {
+      if (c === 'Escape') e.stopImmediatePropagation();
+      stopFishing();
+    }
+  },
+  true,
+);
+
+$('c').addEventListener(
+  'pointerdown',
+  (e) => {
+    if (!fishing || mode !== 'play' || open || e.button) return;
+    e.stopImmediatePropagation();
+    wake();
+    reel();
+  },
+  true,
+);
+
+function jettyPage(b) {
+  const M = S.mire,
+    bar = el('div', 'bar2');
+  b.append(el('h2', 'jh', 'Starlight Fishing Pond'));
+  if (!M.jetty) {
+    const p = pill('Mend the jetty', mendJetty, 'small gold');
+    p.disabled = S.dust < JETTY_COST[0] || S.basket[1] < JETTY_COST[1];
+    b.append(
+      el('p', 'sub', 'Half the planks are gone. Under the water, something small and bright darts away.'),
+      need('dust', 'Glow Dust', S.dust, JETTY_COST[0]),
+      need('crop1', 'Glowcaps from your basket', S.basket[1], JETTY_COST[1]),
+    );
+    bar.append(p);
+  } else {
+    b.append(
+      el('p', 'sub', 'Wait for the float to dip, then press E, click or tap. If you miss, just try again.'),
+    );
+    const box = el('div', 'creel');
+    for (const k in FISH) {
+      const n = M.fish[k],
+        d = el('div', n ? '' : 'unmet');
+      d.append(
+        n ? icon('fish_' + k) : el('i', '', '?'),
+        el('b', '', n ? FISH[k].n : 'Not yet met'),
+        el('small', '', n ? 'x' + n : ''),
+      );
+      box.append(d);
+    }
+    b.append(box);
+    bar.append(pill('Cast a line', startFishing, 'small gold'));
+    if (S.up[2] || admin) bar.append(pill('Look up', openSky, 'small'));
+  }
+  bar.append(pill('Goodbye', close, 'small'));
+  b.append(bar);
+}
+
+function mendJetty() {
+  if (S.mire.jetty || S.dust < JETTY_COST[0] || S.basket[1] < JETTY_COST[1]) return;
+  S.dust -= JETTY_COST[0];
+  S.basket[1] -= JETTY_COST[1];
+  S.mire.jetty = 1;
+  sparkle(JETTY.x, 20, JETTY.y - 20, '#a9ffdc', 60, 1.6);
+  sfx.big();
+  refresh();
+  save();
+  panel('jetty');
+}
+
+/* ===== The Starlight Festival: guests, favours, wishes and embers ===== */
+const EMBERS = ['meadowlamp', 'marshlamp', 'cavernlamp'],
+  EMBER_C = [
+    [1, 0.76, 0.42],
+    [0.45, 1, 0.78],
+    [0.78, 0.6, 1],
+  ];
+
+function guestAt(i) {
+  const k = GUESTS[i].k;
+  return k === 'owl' ? OWL : k === 'cat' ? HOME : k === 'marsh' || k === 'silk' ? spotOf(k) : gladeAt(k);
+}
+
+const guestFar = (i) => {
+    const p = guestAt(i);
+    return p ? Math.hypot(p.x - S.x, p.y - S.y) : 1e9;
+  },
+  canHelp = (i) => {
+    const q = GUESTS[i];
+    return +(
+      (q.crops || []).every(([c, n]) => S.basket[c] >= n) &&
+      S.dust >= (q.dust || 0) &&
+      S.coins >= (q.coins || 0) &&
+      S.shards >= (q.shards || 0) &&
+      S.found.length >= (q.marks || 0)
+    );
+  };
+
+const starOn = () => S.act === 4 && !S.fest;
+
+function helpGuest(i) {
+  const q = GUESTS[i];
+  if (S.star.fav[i] || !canHelp(i)) return false;
+  for (const [c, n] of q.crops || []) S.basket[c] -= n;
+  S.dust -= q.dust || 0;
+  S.coins -= q.coins || 0;
+  S.shards -= q.shards || 0;
+  S.star.fav[i] = 1;
+  const o = bring(S, i);
+  if (o) settleNode(o);
+  const w = FRIENDS.indexOf(q.k);
+  if (w >= 0) befriend(w, 3);
+  sfx.big();
+  refresh();
+  save();
+  return true;
+}
+
+// what the festival adds to a page: an invitation, a favour, some writing paper or an ember
+function starExtra(kind, b, again) {
+  if (!starOn()) return;
+  const X = S.star,
+    put = (...e) => {
+      // first on the list, so nobody has to scroll for it
+      const bar = b.querySelector(':scope > .row:not(.fest1)') || b.querySelector(':scope > .bar2');
+      for (const q of e) {
+        q.classList.add('fest1');
+        bar ? b.insertBefore(q, bar) : b.append(q);
+      }
+    },
+    i = GUESTS.findIndex((q) => q.k === kind);
+  if (kind === 'postbox' && S.beacon[0] && !X.ink) {
+    const p = pill(
+      'Write them',
+      () => {
+        if (S.basket[0] < INVITE_COST || X.ink) return;
+        S.basket[0] -= INVITE_COST;
+        X.ink = 1;
+        sfx.jingle();
+        refresh();
+        save();
+        close();
+        say('Six invitations, and only one ink blot. Time to deliver them!');
+        msgT = 5;
+      },
+      'small gold',
+    );
+    p.disabled = S.basket[0] < INVITE_COST;
+    put(
+      row(
+        'crop0',
+        'Festival invitations',
+        INVITE_COST + ' Moonflowers for the paper. You have ' + S.basket[0],
+        p,
+      ),
+    );
+  }
+  if (i >= 0 && X.ink) {
+    const q = GUESTS[i];
+    if (!X.inv[i])
+      put(
+        row(
+          'festbanner',
+          'An invitation for ' + q.n,
+          'It smells of Moonflowers',
+          pill(
+            'Give it',
+            () => {
+              X.inv[i] = 1;
+              sfx.jingle();
+              hop = 1;
+              save();
+              starSay = [i, q.i];
+              again();
+            },
+            'small gold',
+          ),
+        ),
+      );
+    else if (!X.fav[i]) {
+      const p = pill(
+        q.marks ? 'Show him' : 'Help',
+        () => {
+          if (!helpGuest(i)) return;
+          starSay = [i, q.y];
+          again();
+        },
+        'small gold',
+      );
+      p.disabled = !canHelp(i);
+      const cost = [
+        ...(q.crops || []).map(([c, n]) => n + ' ' + CROPS[c].n + 's (you have ' + S.basket[c] + ')'),
+        ...(q.shards ? [q.shards + ' Moonshards (you have ' + S.shards + ')'] : []),
+        ...(q.dust ? [q.dust + ' dust'] : []),
+        ...(q.coins ? [q.coins + ' Moon Coins (you have ' + S.coins + ')'] : []),
+        ...(q.marks ? ['You have found ' + S.found.length + ' of ' + q.marks] : []),
+      ].join(', ');
+      put(row(q.g, 'For the festival: ' + KIND[q.g].n, q.w + '. ' + cost + '.', p));
+    }
+    if (starSay && starSay[0] === i) put(el('p', 'bram', starSay[1]));
+  }
+  const e = EMBERS.indexOf(kind);
+  if (e >= 0 && storyNow()?.at === 'ember' && !X.ember[e]) {
+    const p = pill(
+      X.carry === e ? 'In your lantern' : 'Take an ember',
+      () => {
+        X.carry = e;
+        sparkle(S.x, 40, S.y, ['#ffd98a', '#a9ffdc', '#d9c2ff'][e], 60, 1.6);
+        sfx.hybrid();
+        save();
+        close();
+        say('An ember is glowing in your lantern. Carry it to the Great Lantern.');
+        msgT = 5;
+      },
+      'small gold',
+    );
+    p.disabled = X.carry >= 0;
+    put(
+      row(
+        kind,
+        'An ember of its light',
+        X.carry < 0 || X.carry === e ? 'For the Great Lantern' : 'Your lantern can only hold one at a time',
+        p,
+      ),
+    );
+  }
+}
+
+let starSay = null; // [guest, words]: the last thing a guest said about the festival
+
+// the last parts of the Great Lantern's page in Act 4
+function starBeacon(b, bar) {
+  const X = S.star,
+    at1 = storyNow()?.at === 'ember';
+  if (at1 || X.ember.some((q) => q)) {
+    const d = el('div', 'part' + (X.ember.every((q) => q) ? ' ok' : ''));
+    d.append(
+      el('b', '', 'The embers: ' + X.ember.reduce((a, q) => a + q, 0) + ' of 3'),
+      el('p', '', 'One from each of the three big lanterns. Your own lantern can carry one at a time.'),
+    );
+    if (X.carry >= 0)
+      d.append(
+        pill(
+          'Add the ' + ['Meadow', 'Marsh', 'Cavern'][X.carry] + ' ember',
+          () => {
+            const q = beaconAt();
+            X.ember[X.carry] = 1;
+            sparkle(q.x, 90, q.y + 20, ['#ffd98a', '#a9ffdc', '#d9c2ff'][X.carry], 90, 2.2);
+            X.carry = -1;
+            sfx.big();
+            save();
+            if (X.ember.every((e) => e)) {
+              close();
+              hush(5);
+            } else panel('beacon');
+          },
+          'small gold',
+        ),
+      );
+    b.append(d);
+  }
+  if (!S.beacon.every((q) => q) || !X.ember.every((q) => q)) return;
+  if (!X.gave) {
+    b.append(
+      el(
+        'p',
+        'sub',
+        'Everything is in its place, but the flame will not catch. It is waiting for something. There is a small hook inside, just the right size for Luna’s own lantern.',
+      ),
+    );
+    const p = pill('Give it your light', giveLight, 'small gold');
+    p.disabled = S.lan < 90;
+    if (p.disabled) b.append(el('p', 'sub', 'Your lantern is not full. Rest by some glowing plants first.'));
+    bar.append(p);
+    return;
+  }
+  const full = phase() === 3 || !!admin,
+    p = pill('Light the Grand Beacon', () => festival(), 'small gold');
+  p.disabled = !full;
+  b.append(
+    el(
+      'p',
+      'sub',
+      full
+        ? 'The moon is full, and everyone you know is here.'
+        : 'It is ready. It only needs a Full Moon. Tonight is a ' + PHASES[phase()] + '.',
+    ),
+  );
+  bar.append(p);
+}
+
+function giveLight() {
+  if (S.star.gave || S.lan < 90) return;
+  S.star.gave = 1;
+  S.lan = 0;
+  startScene('gift', beaconAt(), GIFT_LIT, 48, 0);
+}
+
+// --- sky lanterns: one wish, and then one more each night for the fun of it ---
+const lifting = [];
+
+function standPage(b) {
+  const X = S.star,
+    bar = el('div', 'bar2'),
+    done = X.wishAt === phaseNo();
+  b.append(
+    el('h2', 'jh', 'Sky lantern stand'),
+    el(
+      'p',
+      'sub',
+      done
+        ? 'Your lantern is up there somewhere. Silk will have another one ready tomorrow night.'
+        : 'Write a wish, light the paper, and let go. What will you wish for?',
+    ),
+  );
+  if (X.up) b.append(el('p', 'sub', 'Lanterns sent up: ' + X.up));
+  if (!done)
+    WISHES.forEach((w, i) =>
+      bar.append(
+        pill(
+          w.n,
+          () => {
+            X.wish = i;
+            X.wishAt = phaseNo();
+            X.up++;
+            close();
+            liftLantern();
+            earn(10);
+            save();
+            say('Up it goes! +10 Glow Dust.');
+          },
+          'small gold',
+        ),
+      ),
+    );
+  bar.append(pill('Goodbye', close, 'small'));
+  b.append(bar);
+}
+
+function liftLantern() {
+  const o = gladeAt('skystand') || S,
+    n = mk.skylantern(S.star.up % 4);
+  n.wide = 420;
+  world.push(n);
+  lifting.push({ n, x: o.x, y: o.y + 34, t: T });
+  sparkle(o.x, 40, o.y + 30, '#ffd98a', 30, 1.2);
+  sfx.jingle();
+}
+
+function drawStar() {
+  for (let i = lifting.length - 1; i >= 0; i--) {
+    const q = lifting[i],
+      a = T - q.t;
+    if (a > 16) {
+      world.splice(world.indexOf(q.n), 1);
+      lifting.splice(i, 1);
+      continue;
+    }
+    const k = Math.min(1, a * 1.4) * clamp((16 - a) / 3, 0, 1);
+    q.n.s = [k, k, k];
+    q.n.p = [q.x + Math.sin(a * 0.7) * 16, 30 + a * 20 + a * a * 0.8, q.y - a * 3];
+    q.n.r = [0, a * 0.3, Math.sin(a * 1.2) * 0.1];
+  }
+  // an ember colours the light she carries, with a few sparks behind her
+  const e = S.star.carry;
+  if (e < 0) return;
+  const [r, gg, bb] = EMBER_C[e];
+  spr(S.x, 30, S.y + 8, 120 + Math.sin(T * 4) * 8, r, gg, bb, 0.5);
+  for (let i = 0; i < 7; i++) {
+    const u = (T * 0.5 + i / 7) % 1;
+    spr(
+      S.x + Math.sin(i * 2.4 + T * 1.6) * (14 + u * 18),
+      24 + u * 60,
+      S.y + Math.cos(i * 2.4 + T) * 12,
+      11,
+      r,
+      gg,
+      bb,
+      1.1 * (1 - u),
+    );
+  }
+}
+
+// --- the end of the story: a page to look back on ---
+function endPage(b) {
+  const bar = el('div', 'bar2'),
+    sum1 = (l) => l.reduce((a, q) => a + q, 0),
+    line = (k, n, t) => b.append(row(k, n, t));
+  b.append(
+    el('p', 'actn', 'The end of the story'),
+    el('h2', 'actt', 'And the night goes on'),
+    el('p', 'sub', 'The Great Lantern is lit, but a garden is never finished. This is yours so far.'),
+  );
+  line('crop0', 'Nights in the valley', String(phaseNo() + 1));
+  line('crop2', 'Flowers and plants picked', String(sum1(S.jr.h)));
+  line('crop7', 'Hybrids discovered', S.hyb.filter((n) => n > 0).length + ' of ' + S.hyb.length);
+  line('fish_moonfin', 'Things caught in the pond', String(S.mire.casts));
+  line('oldlamp0', 'Constellations', S.peak.stars.length + ' of ' + CONST.length);
+  line('postbox', 'Letters kept', S.glade.read.length + ' of ' + LETTERS.length);
+  line(
+    'silk',
+    'Hearts with your friends',
+    sum1(FRIENDS.map((_, i) => hearts(i))) + ' of ' + FRIENDS.length * 5,
+  );
+  bar.append(pill('Back to the garden', close, 'small gold'));
+  b.append(bar);
+}
+
+/* ===== Echo Chimes: one note each. Further east is higher, so a row of them plays a tune as Luna walks by ===== */
+const rung = new Map();
+let breezeT = 6;
+
+function ringChime(o, soft) {
+  const n = nodes.get(o);
+  if (n) n.rung = T;
+  const k = ((Math.round(o.x / 44) % 10) + 10) % 10;
+  bell(note(4 + k), soft ? 0.05 : 0.15, 0);
+  if (!soft) sparkle(o.x, 44, o.y, '#cfeaff', 8, 0.6);
+}
+
+function chimeTick(dt) {
+  let near = null;
+  for (const o of S.objs) {
+    if (o.k !== 'echochime') continue;
+    const d = Math.hypot(o.x - S.x, o.y - S.y);
+    if (d < 58) {
+      if (!rung.get(o)) {
+        rung.set(o, 1);
+        ringChime(o);
+        S.peak.heard++;
+      }
+    } else if (d > 74) rung.delete(o);
+    if (d < 420 && Math.random() < 0.5) near = o;
+  }
+  // now and then the breeze finds one
+  if ((breezeT -= dt) < 0) {
+    breezeT = rnd(3, 9);
+    if (near && !open) ringChime(near, true);
+  }
+}
+
+/* ===== Comets: one falls for the story, and after that only once in a long while ===== */
+const cometN = mk.comet();
+
+cometN.on = false;
+world.push(cometN);
+
+function dropComet() {
+  const z = pick([0, 1, 2].filter((q) => zoneOpen(q))),
+    cx = [150, 1340, 2650][z] + rnd(-320, 320),
+    cy = pick([rnd(-420, -120), rnd(950, 1250)]),
+    o = freeSpot(S, 'stool', cx, cy, (q) => zoneAt(q.x, q.y) === z && !wildAt(q.x, q.y) && clearView(S, q));
+  S.peak.fall = { x: o.x, y: o.y };
+  S.peak.fallAt = phaseNo();
+  sparkle(o.x, 30, o.y, '#dff6ff', 90, 2.4);
+  sfx.hybrid();
+  say('Something fell out of the sky! A shimmering trail leads the way.');
+  msgT = 6;
+  save(true);
+}
+
+function takeComet() {
+  const f = S.peak.fall;
+  if (!f) return;
+  S.peak.fall = null;
+  S.peak.comets++;
+  S.peak.cores++;
+  earn(40);
+  sparkle(f.x, 20, f.y, '#dff6ff', 120, 2.4);
+  sfx.big();
+  hop = 1;
+  say('A Comet Core! It is cold and warm at the same time. +40 Glow Dust.');
+  msgT = 6;
+  refresh();
+  save();
+}
+
+function cometTick() {
+  const P1 = S.peak;
+  if (P1.fall || open) return;
+  if (S.act === 3 && storyNow()?.at === 'comet' && !P1.comets) dropComet();
+  else if (S.act > 3 && P1.fallAt < phaseNo()) {
+    P1.fallAt = phaseNo();
+    if (Math.random() < 0.07) dropComet();
+  }
+}
+
+// the comet on the ground, and the trail of motes that drifts towards it
+function drawComet() {
+  const f = S.peak.fall;
+  cometN.on = !!f;
+  if (!f) return;
+  cometN.p = [f.x, 0, f.y];
+  idle.comet(cometN, T);
+  for (let i = 0; i < 16; i++)
+    spr(
+      f.x - i * 9,
+      20 + i * 20,
+      f.y - i * 13,
+      30 - i,
+      0.75,
+      0.92,
+      1,
+      0.5 * (1 - i / 16) * (0.8 + 0.2 * Math.sin(T * 5 + i)),
+    );
+  const dx = f.x - S.x,
+    dy = f.y - S.y,
+    d = Math.hypot(dx, dy);
+  if (d < 70) return;
+  for (let i = 0; i < 22; i++) {
+    const u = ((T * 0.22 + i / 22) % 1) * Math.min(d, 420),
+      w = Math.sin(T * 2 + i * 1.9) * 12;
+    spr(
+      S.x + (dx / d) * u - (dy / d) * w,
+      16 + Math.sin(T * 3 + i) * 7,
+      S.y + (dy / d) * u + (dx / d) * w,
+      9,
+      0.8,
+      0.94,
+      1,
+      0.9 * Math.sin((Math.PI * u) / Math.min(d, 420)),
+    );
+  }
+}
+
+/* ===== Pebble, and the compass stones ===== */
+const STONE_COST = 20,
+  STONES = ['Meadow', 'Marsh', 'Cavern'];
+
+function pebblePage(b, again) {
+  const P1 = S.peak,
+    bar = el('div', 'bar2');
+  if (!talkedPebble) {
+    talkedPebble = 1;
+    P1.shop++;
+  }
+  b.append(
+    el('h2', 'jh', 'Pebble the mapmaker'),
+    el('p', 'bram', P1.shop < 2 ? PEBBLE[0] : PEBBLE[1 + (P1.shop % (PEBBLE.length - 1))]),
+    el('p', 'sub', 'You have ' + S.coins + ' Moon Coins.'),
+  );
+  const first = !P1.own.some((q) => q);
+  STONES.forEach((n, i) => {
+    const p = pill(
+      P1.own[i] ? 'Awake' : first ? 'Free' : STONE_COST + ' coins',
+      () => {
+        if (P1.own[i]) return;
+        if (!first) S.coins -= STONE_COST;
+        P1.own[i] = 1;
+        arrive();
+        sfx.big();
+        refresh();
+        save();
+        again();
+        say('The ' + n + ' compass stone is awake. You can move it in Build Mode.');
+      },
+      'small' + (P1.own[i] ? '' : ' gold'),
+    );
+    p.disabled = !!P1.own[i] || (!first && S.coins < STONE_COST);
+    b.append(row('waystone' + i, n + ' compass stone', 'Step on one, and step off at another', p));
+  });
+  for (const k of ['signpost', 'maprug']) {
+    const c = KIND[k].cost,
+      p = pill(
+        c + ' coins',
+        () => {
+          S.coins -= c;
+          S.store[k] = (S.store[k] || 0) + 1;
+          sfx.chime();
+          refresh();
+          save();
+          again();
+        },
+        'small',
+      );
+    p.disabled = S.coins < c;
+    b.append(
+      row(k, KIND[k].n, 'Waiting for you in Build Mode' + (S.store[k] ? '. You have ' + S.store[k] : ''), p),
+    );
+  }
+  bar.append(pill('Goodbye', close, 'small'));
+  b.append(bar);
+}
+
+let talkedPebble = 0,
+  stoneAt = 0; // which stone Luna is standing on
+
+function stonePage(b) {
+  const P1 = S.peak,
+    bar = el('div', 'bar2'),
+    l = [0, 1, 2].filter((i) => i !== stoneAt && P1.own[i]);
+  b.append(
+    el('h2', 'jh', STONES[stoneAt] + ' compass stone'),
+    el(
+      'p',
+      'sub',
+      l.length
+        ? 'It hums under your feet. Where to?'
+        : 'It hums, all by itself. Pebble can wake another one for it to talk to.',
+    ),
+  );
+  for (const i of l) bar.append(pill('To the ' + STONES[i], () => travel(i), 'small gold'));
+  bar.append(pill('Stay here', close, 'small'));
+  b.append(bar);
+}
+
+function travel(i) {
+  const o = gladeAt('waystone' + i);
+  if (!o) return;
+  close();
+  sparkle(S.x, 30, S.y, '#fff3c4', 50, 1.6);
+  sfx.hybrid();
+  const d = at(o, 0, KIND['waystone' + i].f[3] + 18);
+  S.x = d.x;
+  S.y = d.y;
+  goal = null;
+  queue = [];
+  trail = [];
+  cam.x = S.x;
+  cam.y = S.y - 40;
+  fly.x = S.x - 60;
+  fly.y = S.y;
+  zoneT = 1;
+  sparkle(S.x, 30, S.y, '#fff3c4', 50, 1.6);
+  save(true);
+}
+
+function peakLampPage(b) {
+  const P1 = S.peak,
+    bar = el('div', 'bar2'),
+    ready = S.act > 3 || storyNow()?.at === 'cavernlamp' || !!admin;
+  b.append(el('h2', 'jh', 'Cavern Lantern'));
+  if (P1.lamp)
+    b.append(
+      el('p', 'sub', 'The crystals pass its light from one to the next, all the way up to the stars.'),
+    );
+  else if (!ready)
+    b.append(
+      el(
+        'p',
+        'sub',
+        'The last of the three great lanterns. There is a hollow in the middle, just the size of something that fell from the sky.',
+      ),
+    );
+  else {
+    const full = phase() === 3,
+      p = pill('Light it', lightCavern, 'small gold');
+    p.disabled = !full || S.dust < PEAK_COST[0] || S.basket[2] < PEAK_COST[1] || P1.cores < 1;
+    b.append(
+      el(
+        'p',
+        'sub',
+        full
+          ? 'The moon is full. Every crystal is leaning in to look.'
+          : 'It needs a Full Moon. Tonight is a ' + PHASES[phase()] + '.',
+      ),
+      need('dust', 'Glow Dust', S.dust, PEAK_COST[0]),
+      need('crop2', 'Starcrystals from your basket', S.basket[2], PEAK_COST[1]),
+      need('comet', 'Comet Core', P1.cores, 1),
+    );
+    bar.append(p);
+  }
+  bar.append(pill('Goodbye', close, 'small'));
+  b.append(bar);
+}
+
+function lightCavern() {
+  const P1 = S.peak;
+  if (P1.lamp || phase() !== 3 || S.dust < PEAK_COST[0] || S.basket[2] < PEAK_COST[1] || P1.cores < 1) return;
+  S.dust -= PEAK_COST[0];
+  S.basket[2] -= PEAK_COST[1];
+  P1.cores--;
+  P1.lamp = 1;
+  relight();
+  refresh();
+  const o = gladeAt('cavernlamp');
+  startScene('cavern', { x: o.x, y: o.y }, CAVERN_LIT, 33, 30);
+}
+
+/* ===== The night sky: Luna looks up, and joins the stars with her finger ===== */
+const SKYW = 3400; // how wide the sky is. It is 1000 tall
+const skyBox = el('div', 'skybox'),
+  skyCv = document.createElement('canvas'),
+  skyName = el('b'),
+  skyNote = el('p'),
+  skyBar = el('div', 'bar2');
+
+skyBox.hidden = true;
+skyCv.setAttribute('aria-label', 'The night sky');
+skyNote.setAttribute('role', 'status');
+{
+  const d = el('div', 'skytext');
+  d.append(skyName, skyNote, skyBar);
+  skyBox.append(skyCv, d);
+}
+document.body.append(skyBox);
+
+// open: 0 to 1 as it slides into view, cx: the middle of the view, sel: which constellation, done: joined lines, at: the star being drawn from
+let sv = null,
+  skyPaint = null;
+
+const skyList = () => CONST.filter((q) => admin || (q.act || 1) <= S.act || S.peak.stars.includes(q.id));
+
+// the far stars and the milky way are painted once
+function paintSky() {
+  const cv2 = document.createElement('canvas');
+  cv2.width = SKYW / 2;
+  cv2.height = 500;
+  const x = cv2.getContext('2d');
+  x.scale(0.5, 0.5);
+  for (let i = 0; i < 260; i++) {
+    const u = hz(i, 71) * SKYW,
+      mid = 420 + Math.sin((u / SKYW) * TAU) * 190,
+      v = mid + (hz(i, 72) - 0.5) * (hz(i, 73) * 420),
+      r1 = 50 + hz(i, 74) * 150,
+      q = x.createRadialGradient(u, v, 0, u, v, r1),
+      c = ['150,130,230', '110,160,240', '220,150,220', '120,210,220'][i % 4];
+    q.addColorStop(0, `rgba(${c},.075)`);
+    q.addColorStop(1, `rgba(${c},0)`);
+    x.fillStyle = q;
+    for (const w of [-SKYW, 0, SKYW]) {
+      x.setTransform(0.5, 0, 0, 0.5, w / 2, 0);
+      x.fillRect(u - r1, v - r1, r1 * 2, r1 * 2);
+    }
+    x.setTransform(0.5, 0, 0, 0.5, 0, 0);
+  }
+  for (let i = 0; i < 1500; i++) {
+    const u = hz(i, 81) * SKYW,
+      v = i % 3 ? hz(i, 82) * 1000 : 420 + Math.sin((u / SKYW) * TAU) * 190 + (hz(i, 83) - 0.5) * 260;
+    x.globalAlpha = 0.25 + hz(i, 84) * 0.6;
+    x.fillStyle = ['#ffffff', '#dfe6ff', '#fff0cf'][i % 3];
+    x.beginPath();
+    x.arc(u, v, 0.8 + hz(i, 85) ** 3 * 2.2, 0, TAU);
+    x.fill();
+  }
+  return cv2;
+}
+
+function openSky() {
+  if ((!S.up[2] && !admin) || (mode !== 'play' && mode !== 'sky')) return;
+  close();
+  stopFishing();
+  goal = null;
+  queue = [];
+  keys = {};
+  skyPaint = skyPaint || paintSky();
+  const L = skyList(),
+    i = L.findIndex((q) => !S.peak.stars.includes(q.id));
+  sv = {
+    t: 0,
+    out: false,
+    sel: Math.max(0, i),
+    done: new Set(),
+    at: null,
+    ptr: null,
+    cx: 0,
+    won: 0,
+    drag: null,
+    fall: [],
+    nextFall: 2,
+  };
+  sv.cx = L[sv.sel].x;
+  mode = 'sky';
+  skyBox.hidden = false;
+  $('hud').hidden = true;
+  if (!S.peak.looked) {
+    S.peak.looked = 1;
+    save(true);
+  }
+  pickStars(sv.sel);
+  sfx.chime();
+}
+
+function closeSky() {
+  if (!sv || sv.out) return;
+  sv.out = true;
+  sfx.tap();
+}
+
+function pickStars(i) {
+  const L = skyList();
+  sv.sel = (i + L.length) % L.length;
+  sv.done = new Set();
+  sv.at = null;
+  sv.won = 0;
+  const q = L[sv.sel],
+    has = S.peak.stars.includes(q.id);
+  skyName.textContent = has ? q.n : 'Unknown stars';
+  skyNote.textContent = has ? q.t : 'Hold down on a star, and draw along the faint lines.';
+  skyBar.innerHTML = '';
+  skyBar.append(
+    pill('Previous', () => pickStars(sv.sel - 1), 'small'),
+    pill('Trace it', () => traceSky(), 'small'),
+    pill('Next', () => pickStars(sv.sel + 1), 'small'),
+    pill('Back down', closeSky, 'small gold'),
+  );
+}
+
+// for anybody who would rather not draw: the lines join themselves, one by one
+function traceSky() {
+  if (!sv || sv.won) return;
+  sv.auto = 0.01;
+}
+
+function joinStar(i) {
+  const q = skyList()[sv.sel];
+  sv.done.add(i);
+  sv.at = null;
+  bell(note(4 + Math.min(12, sv.done.size)), 0.14, 0);
+  if (sv.done.size < q.e.length) return;
+  // all joined
+  const first = !S.peak.stars.includes(q.id);
+  sv.won = 0.01;
+  sv.auto = 0;
+  if (first) S.peak.stars.push(q.id);
+  skyName.textContent = q.n;
+  let t = q.t;
+  if (S.peak.skyAt !== phaseNo()) {
+    S.peak.skyAt = phaseNo();
+    if (q.b === 'glow') S.fx.glimmer = Math.max(S.fx.glimmer, 240);
+    if (q.b === 'coins') S.coins += 20;
+    if (q.b === 'swift') S.mire.swift = Math.max(S.mire.swift, 180);
+    if (q.b === 'seeds') S.seeds[rareNow()] += 3;
+    if (q.b === 'dew') S.fx.dewdrop = Math.max(S.fx.dewdrop, 120);
+    if (q.b === 'spark') S.glade.spark = phaseNo();
+    t += ' ' + BLESS[q.b];
+  } else t += ' The sky has already given its blessing tonight.';
+  skyNote.textContent = t;
+  first ? sfx.hybrid() : sfx.big();
+  save(true);
+}
+
+// from the screen to the sky, and back
+// on a short screen the words sit at the side, and otherwise below. skyPane: the space they take
+let skyPane = 130;
+const skySide = () => innerHeight < 480,
+  skyFoot = () => innerHeight - (skySide() ? 0 : skyPane), // where the ground is
+  skyMid = () => (innerWidth - (skySide() ? 270 : 0)) / 2,
+  skyK = () => skyFoot() / 900,
+  toSky = (x, y) => ({ x: (x - skyMid()) / skyK() + sv.cx, y: y / skyK() }),
+  starsOf = (q) => q.p.map(([x, y]) => ({ x: q.x - 200 + x, y: q.y - 180 + y }));
+
+function skyPress(e) {
+  if (!sv || sv.out) return;
+  wake();
+  const p = toSky(e.clientX, e.clientY),
+    st = starsOf(skyList()[sv.sel]),
+    reach = Math.max(34, 30 / skyK()),
+    far = st.map((s) => Math.hypot(s.x - p.x, s.y - p.y)),
+    n = far.indexOf(Math.min(...far)),
+    i = far[n] < reach ? n : -1;
+  sv.ptr = p;
+  if (i >= 0 && !sv.won) {
+    sv.at = i;
+    bell(note(4), 0.08, 0);
+  } else sv.drag = { x: e.clientX, cx: sv.cx };
+  try {
+    skyCv.setPointerCapture(e.pointerId);
+  } catch (_) {}
+}
+
+function skyMove(e) {
+  if (!sv) return;
+  sv.ptr = toSky(e.clientX, e.clientY);
+  if (sv.drag) {
+    sv.cx = clamp(sv.drag.cx - (e.clientX - sv.drag.x) / skyK(), 200, SKYW - 200);
+    sv.free = 1;
+    return;
+  }
+  if (sv.at === null || sv.won) return;
+  const q = skyList()[sv.sel],
+    st = starsOf(q),
+    reach = Math.max(30, 26 / skyK());
+  for (let i = 0; i < q.e.length; i++) {
+    const [a, b] = q.e[i],
+      to = a === sv.at ? b : b === sv.at ? a : -1;
+    if (
+      to < 0 ||
+      sv.done.has(i) ||
+      Math.hypot(st[to].x - sv.ptr.x, st[to].y - sv.ptr.y) >
+        Math.min(reach, 0.45 * Math.hypot(st[a].x - st[b].x, st[a].y - st[b].y))
+    )
+      continue;
+    joinStar(i);
+    if (sv && !sv.won) sv.at = to;
+    return;
+  }
+}
+
+const skyUp = () => {
+  if (sv) sv.at = sv.drag = null;
+};
+
+skyCv.addEventListener('pointerdown', skyPress);
+skyCv.addEventListener('pointermove', skyMove);
+skyCv.addEventListener('pointerup', skyUp);
+skyCv.addEventListener('pointercancel', skyUp);
+
+addEventListener(
+  'keydown',
+  (e) => {
+    if (mode !== 'sky') return;
+    if (e.code === 'Escape') closeSky();
+    else if (e.code === 'ArrowLeft') pickStars(sv.sel - 1);
+    else if (e.code === 'ArrowRight') pickStars(sv.sel + 1);
+    else return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  },
+  true,
+);
+
+function skyFrame(dt) {
+  const v = sv;
+  T += dt;
+  v.t = clamp(v.t + (v.out ? -dt : dt) / 1.1, 0, 1);
+  const e = v.t * v.t * (3 - 2 * v.t),
+    slide = 'translateY(' + (e - 1) * 100 + '%)';
+  skyBox.style.transform = slide;
+  $('gl').style.transform = $('c').style.transform = 'translateY(' + e * 45 + '%)';
+  if (v.out && v.t <= 0) {
+    skyBox.hidden = true;
+    $('gl').style.transform = $('c').style.transform = '';
+    sv = null;
+    mode = 'play';
+    $('hud').hidden = false;
+    hudKey = '';
+    return;
+  }
+  const L = skyList(),
+    q = L[v.sel];
+  if (!v.drag && !v.free) v.cx += (q.x - v.cx) * Math.min(1, dt * 3);
+  if (v.auto && !v.won && (v.auto += dt) > 0.45) {
+    v.auto = 0.01;
+    joinStar(q.e.findIndex((_, i) => !v.done.has(i)));
+    if (v.won) v.auto = 0;
+  }
+  if (v.won) v.won = Math.min(1, v.won + dt * 0.8);
+  // --- drawing ---
+  const r1 = Math.min(2, devicePixelRatio || 1),
+    W = innerWidth,
+    H = innerHeight;
+  if (skyCv.width !== Math.round(W * r1) || skyCv.height !== Math.round(H * r1)) {
+    skyCv.width = Math.round(W * r1);
+    skyCv.height = Math.round(H * r1);
+  }
+  const x = skyCv.getContext('2d'),
+    k = skyK(),
+    M = skyMid();
+  if (!skySide()) skyPane = skyBox.querySelector('.skytext').offsetHeight + 22;
+  x.setTransform(r1, 0, 0, r1, 0, 0);
+  const bg = x.createLinearGradient(0, 0, 0, H),
+    w = seaW;
+  bg.addColorStop(0, '#0d0b2c');
+  bg.addColorStop(0.55, '#231d54');
+  // the horizon takes a little colour from the season
+  const hue = [0, 1, 2].map((i) =>
+    Math.round(
+      [
+        [62, 84, 120],
+        [66, 60, 118],
+        [104, 62, 92],
+        [78, 96, 146],
+      ].reduce((a, c, s) => a + c[i] * w[s], 0),
+    ),
+  );
+  bg.addColorStop(1, `rgb(${hue})`);
+  x.fillStyle = bg;
+  x.fillRect(0, 0, W, H);
+  x.setTransform(r1 * k, 0, 0, r1 * k, (M - v.cx * k) * r1, 0);
+  const x0 = v.cx - M / k,
+    x1 = v.cx + (W - M) / k,
+    xr = v.cx + M / k; // the right edge of the clear part
+  // the painted sky repeats, and whole pixels keep the joins from showing
+  x.setTransform(1, 0, 0, 1, 0, 0);
+  const px = (u) => Math.round((M + (u - v.cx) * k) * r1);
+  for (const w1 of [-SKYW, 0, SKYW])
+    if (w1 < x1 && w1 + SKYW > x0)
+      x.drawImage(skyPaint, px(w1), 0, px(w1 + SKYW) - px(w1), Math.round(1000 * k * r1));
+  // the northern lights, when they are really there tonight: soft curtains
+  if (S.sky.k === 3) {
+    x.globalCompositeOperation = 'lighter';
+    const step = Math.max(2, Math.round(4 * r1));
+    for (let b = 0; b < 3; b++)
+      for (let p = 0; p < skyCv.width; p += step) {
+        const u = x0 + p / r1 / k,
+          a = 0.5 + 0.5 * Math.sin(u * 0.0046 + b * 2.3 + T * 0.16),
+          top =
+            40 + b * 70 + Math.sin(u * 0.0037 + T * 0.24 + b * 2) * 60 + Math.sin(u * 0.013 - T * 0.3) * 12;
+        x.globalAlpha = a * (0.24 + 0.1 * Math.sin(u * 0.05 + T * 0.8 + b));
+        x.drawImage(auroraInk(b), p, top * k * r1, step, 330 * k * r1);
+      }
+    x.globalAlpha = 1;
+    x.globalCompositeOperation = 'source-over';
+  }
+  x.setTransform(r1 * k, 0, 0, r1 * k, (M - v.cx * k) * r1, 0);
+  // twinkling stars
+  for (let i = 0; i < 150; i++) {
+    let u = hz(i, 91) * SKYW;
+    if (u > x1) u -= SKYW;
+    else if (u < x0) u += SKYW;
+    if (u < x0 - 10 || u > x1 + 10) continue;
+    const a = 0.35 + 0.65 * Math.abs(Math.sin(T * (0.5 + hz(i, 93)) + i));
+    x.globalAlpha = a;
+    x.fillStyle = i % 4 ? '#ffffff' : '#ffe7b0';
+    x.beginPath();
+    x.arc(u, hz(i, 92) * 860, 1.4 + hz(i, 94) * 1.8, 0, TAU);
+    x.fill();
+  }
+  x.globalAlpha = 1;
+  // tonight's moon
+  drawBigMoon(x, Math.max(xr - 110, x0 + 90), 120);
+  // shooting stars
+  v.nextFall -= dt;
+  if (v.nextFall < 0) {
+    v.nextFall = S.sky.k === 1 ? rnd(0.3, 0.9) : rnd(4, 11);
+    v.fall.push({ x: rnd(x0, x1), y: rnd(40, 380), a: 0, s: rnd(0.7, 1.2) });
+  }
+  v.fall = v.fall.filter((f) => (f.a += dt * 1.5) < 1);
+  for (const f of v.fall) {
+    const u = f.x + f.a * 420 * f.s,
+      y = f.y + f.a * 210 * f.s,
+      a = x.createLinearGradient(u, y, u - 130, y - 65);
+    a.addColorStop(0, `rgba(255,246,214,${Math.sin(f.a * Math.PI)})`);
+    a.addColorStop(1, 'rgba(255,246,214,0)');
+    x.strokeStyle = a;
+    x.lineWidth = 3.4;
+    x.beginPath();
+    x.moveTo(u, y);
+    x.lineTo(u - 130, y - 65);
+    x.stroke();
+  }
+  // the constellations
+  for (const c1 of L) {
+    const st = starsOf(c1),
+      me = c1 === q,
+      has = S.peak.stars.includes(c1.id),
+      pic = me ? Math.max(v.won, has ? 0.45 : 0) : has ? 0.3 : 0;
+    if (st[0].x < x0 - 500 || st[0].x > x1 + 500) continue;
+    if (pic > 0) {
+      const im = icons['sky_' + c1.art] || (icons['sky_' + c1.art] = snap(c1.art, 300));
+      x.globalAlpha = 0.34 * pic;
+      x.globalCompositeOperation = 'screen';
+      x.drawImage(im, c1.x - 225, c1.y - 225, 450, 450);
+      x.globalCompositeOperation = 'source-over';
+      x.globalAlpha = 1;
+    }
+    c1.e.forEach(([a, b], i) => {
+      const lit = me ? v.done.has(i) || v.won : has;
+      if (!lit && !me) return;
+      x.beginPath();
+      x.moveTo(st[a].x, st[a].y);
+      x.lineTo(st[b].x, st[b].y);
+      x.setLineDash(lit ? [] : [3, 13]);
+      x.strokeStyle = lit
+        ? me
+          ? '#fff0c0'
+          : '#cfd9ff66'
+        : `rgba(200,214,255,${0.42 + 0.14 * Math.sin(T * 2)})`;
+      x.lineWidth = lit ? (me ? 3.6 : 2) : 2.6;
+      x.shadowColor = '#ffe08a';
+      x.shadowBlur = lit && me ? 14 * r1 : 0;
+      x.stroke();
+      x.shadowBlur = 0;
+    });
+    x.setLineDash([]);
+    st.forEach((s, i) => {
+      const hot = me && v.at === i,
+        rr = (me ? 7.5 : 4.5) + (me ? Math.sin(T * 3 + i) * 1.1 : 0) + (hot ? 3 : 0),
+        a = x.createRadialGradient(s.x, s.y, 0, s.x, s.y, rr * 3.6);
+      a.addColorStop(0, '#ffffff');
+      a.addColorStop(0.24, me ? '#fff0c0' : '#dfe6ff');
+      a.addColorStop(1, 'rgba(255,224,138,0)');
+      x.globalAlpha = me ? 1 : has ? 0.8 : 0.6;
+      x.fillStyle = a;
+      x.beginPath();
+      x.arc(s.x, s.y, rr * 3.6, 0, TAU);
+      x.fill();
+    });
+    x.globalAlpha = 1;
+  }
+  // the line being drawn
+  if (v.at !== null && v.ptr) {
+    const s = starsOf(q)[v.at];
+    x.strokeStyle = '#fff0c0';
+    x.lineWidth = 3;
+    x.beginPath();
+    x.moveTo(s.x, s.y);
+    x.lineTo(v.ptr.x, v.ptr.y);
+    x.stroke();
+  }
+  // down below: the trees, the dome, Luna and Nimbus, all looking up
+  x.setTransform(r1, 0, 0, r1, 0, 0);
+  skyline(x, W, H, k);
+}
+
+// one thin strip of each curtain, clear at the top and glowing near the hem
+const auroraStrips = [];
+
+function auroraInk(b) {
+  if (auroraStrips[b]) return auroraStrips[b];
+  const q = document.createElement('canvas');
+  q.width = 1;
+  q.height = 128;
+  const x = q.getContext('2d'),
+    a = x.createLinearGradient(0, 0, 0, 128),
+    [top, hem] = [
+      ['150,120,255', '90,255,196'],
+      ['201,154,255', '110,215,255'],
+      ['255,150,215', '130,170,255'],
+    ][b];
+  a.addColorStop(0, `rgba(${top},0)`);
+  a.addColorStop(0.45, `rgba(${top},.4)`);
+  a.addColorStop(0.82, `rgba(${hem},.85)`);
+  a.addColorStop(1, `rgba(${hem},0)`);
+  x.fillStyle = a;
+  x.fillRect(0, 0, 1, 128);
+  return (auroraStrips[b] = q);
+}
+
+function drawBigMoon(x, u, y) {
+  const r = 62,
+    ph = phase();
+  const a = x.createRadialGradient(u, y, r * 0.7, u, y, r * 3.4);
+  a.addColorStop(0, `rgba(255,236,190,${ph ? 0.34 : 0.1})`);
+  a.addColorStop(1, 'rgba(255,236,190,0)');
+  x.fillStyle = a;
+  x.fillRect(u - r * 3.4, y - r * 3.4, r * 6.8, r * 6.8);
+  x.fillStyle = '#34306a';
+  x.beginPath();
+  x.arc(u, y, r, 0, TAU);
+  x.fill();
+  if (!ph) {
+    x.strokeStyle = '#8f8cc4';
+    x.lineWidth = 2;
+    x.stroke();
+    return;
+  }
+  x.save();
+  x.fillStyle = '#ffefc8';
+  x.beginPath();
+  x.arc(u, y, r, -Math.PI / 2, Math.PI / 2);
+  const q = [0, 0.55, 0, -1][ph];
+  x.ellipse(u, y, Math.abs(q) * r, r, 0, Math.PI / 2, -Math.PI / 2, q > 0);
+  x.fill();
+  x.clip();
+  x.fillStyle = '#e6cd9a88';
+  for (const [i, j, s] of [
+    [0.35, -0.3, 0.2],
+    [0.5, 0.25, 0.26],
+    [0.12, 0.5, 0.14],
+    [-0.35, -0.15, 0.24],
+    [-0.45, 0.4, 0.15],
+  ]) {
+    x.beginPath();
+    x.arc(u + i * r, y + j * r, s * r, 0, TAU);
+    x.fill();
+  }
+  x.restore();
+}
+
+function skyline(x, W, H, k) {
+  const g1 = skyFoot(),
+    ink = '#0e0b28';
+  x.fillStyle = '#1a1540';
+  x.beginPath();
+  x.moveTo(0, H);
+  for (let i = 0; i <= 40; i++)
+    x.lineTo((W * i) / 40, g1 - 26 * k - Math.sin(i * 1.7) * 9 * k - Math.abs(Math.sin(i * 0.83)) * 34 * k);
+  x.lineTo(W, H);
+  x.fill();
+  x.fillStyle = ink;
+  x.fillRect(0, g1, W, H);
+  const blob = (u, y, rx, ry, t = 0) => {
+      x.beginPath();
+      x.ellipse(u, y, rx * k, ry * k, t, 0, TAU);
+      x.fill();
+    },
+    m1 = Math.max(76 * k, skyMid() - 620 * k),
+    s = Math.sin(T * 1.1) * 0.03;
+  // Luna, with her sprout
+  blob(m1, g1 - 26 * k, 34, 40);
+  blob(m1 + 2 * k, g1 - 84 * k, 42, 40);
+  x.lineWidth = 5 * k;
+  x.strokeStyle = ink;
+  x.beginPath();
+  x.moveTo(m1 + 2 * k, g1 - 120 * k);
+  x.quadraticCurveTo(m1 + 1 * k, g1 - 138 * k, m1 + 9 * k, g1 - 148 * k);
+  x.stroke();
+  blob(m1 + 22 * k, g1 - 156 * k, 15, 7, -0.5 + s);
+  blob(m1 - 2 * k, g1 - 157 * k, 12, 6, 0.5 - s);
+  // Nimbus
+  const c1 = m1 + 118 * k;
+  blob(c1, g1 - 18 * k, 34, 34);
+  blob(c1 + 2 * k, g1 - 62 * k, 30, 25);
+  for (const q of [-1, 1]) {
+    x.beginPath();
+    x.moveTo(c1 + (2 + q * 26) * k, g1 - 70 * k);
+    x.lineTo(c1 + (2 + q * 22) * k, g1 - 102 * k);
+    x.lineTo(c1 + (2 + q * 5) * k, g1 - 82 * k);
+    x.fill();
+  }
+  x.beginPath();
+  x.lineWidth = 11 * k;
+  x.lineCap = 'round';
+  x.moveTo(c1 + 30 * k, g1 - 4 * k);
+  x.quadraticCurveTo(c1 + 70 * k, g1 - 14 * k, c1 + 58 * k, g1 - (46 + Math.sin(T * 1.6) * 8) * k);
+  x.stroke();
+  // Pip, a warm speck between them
+  const p1 = m1 + (62 + Math.sin(T * 0.9) * 8) * k,
+    p2 = g1 - (128 + Math.sin(T * 1.7) * 7) * k,
+    a = x.createRadialGradient(p1, p2, 0, p1, p2, 60 * k);
+  a.addColorStop(0, '#fff6cf');
+  a.addColorStop(0.16, '#ffd97acc');
+  a.addColorStop(1, '#ffc46b00');
+  x.fillStyle = a;
+  x.fillRect(p1 - 60 * k, p2 - 60 * k, 120 * k, 120 * k);
+}
+
+/* ===== Bramble's bakery ===== */
+let brambleT = 0;
+
+const canBake = (q) =>
+  S.dust >= q.dust &&
+  (q.crops || []).every(([k, n]) => S.basket[k] >= n) &&
+  (!q.fish || S.mire.fish[q.fish[0]] >= q.fish[1]);
+
+function bakeryPage(b, again) {
+  const M = S.mire,
+    bar = el('div', 'bar2');
+  b.append(
+    el('h2', 'jh', 'Bramble’s bakery'),
+    el('p', 'bram', M.treats ? BRAMBLE[1 + (brambleT % (BRAMBLE.length - 1))] : BRAMBLE[0]),
+    el('p', 'sub', 'You have ' + S.dust + ' Glow Dust.'),
+  );
+  for (const q of TREATS) {
+    const p = pill(
+      'Eat one',
+      () => {
+        if (!canBake(q)) return;
+        S.dust -= q.dust;
+        for (const [k, n] of q.crops || []) S.basket[k] -= n;
+        if (q.fish) M.fish[q.fish[0]] = Math.max(0, M.fish[q.fish[0]] - q.fish[1]);
+        M.treats++;
+        brambleT++;
+        if (q.k === 'tart') M.swift = q.s;
+        if (q.k === 'bun') S.fx.glimmer = Math.max(S.fx.glimmer, q.s);
+        if (q.k === 'pie') S.fx.dewdrop = Math.max(S.fx.dewdrop, q.s);
+        sfx.jingle();
+        refresh();
+        save();
+        again();
+        say('Delicious! ' + q.d + '.');
+      },
+      'small gold',
+    );
+    p.disabled = !canBake(q);
+    const cost = [
+      ...(q.crops || []).map(
+        ([k, n]) => n + ' ' + CROPS[k].n + (n > 1 ? 's' : '') + ' (you have ' + S.basket[k] + ')',
+      ),
+      ...(q.fish ? [q.fish[1] + ' ' + FISH[q.fish[0]].n + ' (you have ' + M.fish[q.fish[0]] + ')'] : []),
+      q.dust + ' dust',
+    ].join(', ');
+    b.append(row('treat_' + q.k, q.n, q.d + '. Costs ' + cost + '.', p));
+  }
+  bar.append(pill('Goodbye', close, 'small'));
+  b.append(bar);
+}
+
+function mireLampPage(b) {
+  const M = S.mire,
+    bar = el('div', 'bar2'),
+    ready = S.act > 2 || storyNow()?.at === 'marshlamp' || !!admin;
+  b.append(el('h2', 'jh', 'Marsh Lantern'));
+  if (M.lamp)
+    b.append(
+      el('p', 'sub', 'Its light ripples like water. On quiet nights, you can hear the pond humming to it.'),
+    );
+  else if (!ready)
+    b.append(
+      el(
+        'p',
+        'sub',
+        'A tall stone lantern with empty windows. Its glass must have fallen out long ago. Perhaps it is still at the bottom of a pond.',
+      ),
+    );
+  else {
+    const full = phase() === 3,
+      p = pill('Light it', lightMarsh, 'small gold');
+    p.disabled = !full || S.dust < MIRE_COST[0] || M.fish.glass < MIRE_COST[1];
+    b.append(
+      el(
+        'p',
+        'sub',
+        full
+          ? 'The moon is full, and the pond is holding its breath.'
+          : 'Marsh says that it has to be under a Full Moon. Tonight is a ' + PHASES[phase()] + '.',
+      ),
+      need('dust', 'Glow Dust', S.dust, MIRE_COST[0]),
+      need('fish_glass', 'Lantern Glass', M.fish.glass, MIRE_COST[1]),
+    );
+    bar.append(p);
+  }
+  bar.append(pill('Goodbye', close, 'small'));
+  b.append(bar);
+}
+
+function lightMarsh() {
+  const M = S.mire;
+  if (M.lamp || phase() !== 3 || S.dust < MIRE_COST[0] || M.fish.glass < MIRE_COST[1]) return;
+  S.dust -= MIRE_COST[0];
+  M.fish.glass -= MIRE_COST[1];
+  M.lamp = 1;
+  relight();
+  refresh();
+  const o = gladeAt('marshlamp');
+  startScene('marsh', { x: o.x, y: o.y }, MARSH_LIT, 31, 26);
 }
 
 function mendPost() {
@@ -4918,6 +6805,16 @@ const storyPages = {
   postbox: postPage,
   well: wellPage,
   meadowlamp: lampPage,
+  marshlamp: mireLampPage,
+  cavernlamp: peakLampPage,
+  skystand: standPage,
+  ending: endPage,
+  turtle: (b) => pebblePage(b, () => panel('turtle')),
+  waystone0: stonePage,
+  waystone1: stonePage,
+  waystone2: stonePage,
+  jetty: jettyPage,
+  bakery: (b) => bakeryPage(b, () => panel('bakery')),
   alchemy: craftPage,
   chest: chestPage,
   act(b) {
@@ -4991,9 +6888,12 @@ const storyPages = {
       );
     else if (S.fest) {
       b.append(el('p', 'sub', 'Its light reaches every corner of the valley.'));
-      bar.append(pill('Hold the festival again', () => festival(true), 'small gold'));
+      bar.append(
+        pill('Hold the festival again', () => festival(true), 'small gold'),
+        pill('Your garden so far', () => panel('ending'), 'small'),
+      );
     } else {
-      b.append(el('p', 'sub', 'Finish all three parts, in any order, and then light it together.'));
+      b.append(el('p', 'sub', 'Finish all of its parts, and then light it together.'));
       BEACON.forEach((c, i) => {
         const d = el('div', 'part' + (S.beacon[i] ? ' ok' : ''));
         d.append(el('b', '', c.n + (S.beacon[i] ? ': finished' : '')), el('p', '', c.d));
@@ -5031,8 +6931,7 @@ const storyPages = {
         }
         b.append(d);
       });
-      if (S.beacon.every((q) => q))
-        bar.append(pill('Light the Grand Beacon', () => festival(), 'small gold'));
+      starBeacon(b, bar);
     }
     bar.append(pill('Goodbye', close, 'small'));
     b.append(bar);
@@ -5041,6 +6940,7 @@ const storyPages = {
 
 function storyPanel(kind, b) {
   storyPages[kind](b);
+  starExtra(kind, b, () => panel(kind));
 }
 
 // --- the Starlight Festival: a short scene with everyone at the Beacon ---
@@ -5063,7 +6963,8 @@ function festival(again) {
     S.fest = 1;
     earn(STORY[3].gift);
   }
-  startScene('festival', b, FESTIVAL, 29, 42, first);
+  const script = FESTIVAL.map((q) => (q[2] ? q : [q[0], q[1], WISHES[Math.max(0, S.star.wish)].l]));
+  startScene('festival', b, script, 53, 60, first);
 }
 
 /* A short scene with everyone in it. kind: 'festival' at the Great Lantern, 'meadow' at the Meadow Lantern, or 'intro'.
@@ -5126,12 +7027,16 @@ function endFest() {
   keys = {};
   fingers.clear();
   for (const o of S.objs) if (o.k === 'home' || o.k === 'stall') settleNode(o);
+  for (const w of NEWER) if (spotOf(w)) settleNode(spotOf(w));
+  if (gladeAt('turtle')) settleNode(gladeAt('turtle'));
+  if (kind === 'gift') S.lan = 100;
   cat.r[1] = ang(HOME);
   owl.r = [0, 0, 0];
   pushOut(S);
   if (first) {
     say('The Great Lantern is lit! +' + STORY[3].gift + ' Glow Dust. Thank you for playing the story.');
     msgT = 7;
+    panel('ending');
   }
   if (kind === 'intro') {
     zoom = set.zoom;
@@ -5234,6 +7139,31 @@ function festTick(dt) {
 }
 
 function festMove(f, b, dt) {
+  if (f.kind === 'marsh') crew.marsh.p = [b.x + 146, 0, b.y + 44];
+  const peb = (f.kind === 'gift' || f.kind === 'festival') && nodes.get(gladeAt('turtle'));
+  if (peb) peb.p = [b.x + 8, 0, b.y + 172]; // he set off in good time
+  if (f.kind === 'gift') {
+    // her light goes into the Great Lantern, and then comes back from everyone
+    f.shine = clamp((f.t - 1) / 5, 0, 1) * 0.3 + clamp((f.t - 40) / 6, 0, 1) * 0.3;
+    const from = { 18: owl.p, 24: cat.p, 30: crew.silk.p, 36: [fly.x, 40, fly.y] };
+    S.lan = f.t < 18 ? 0 : clamp((f.t - 18) * 4.2, 0, 100);
+    for (const k in from)
+      if (f.t > +k && f.t < +k + 3.4 && Math.random() < dt * 26) {
+        const u = Math.random();
+        sparkle(
+          from[k][0] + (S.x - from[k][0]) * u,
+          44 + Math.sin(u * 3) * 22,
+          from[k][2] + (S.y - from[k][2]) * u,
+          '#ffd98a',
+          3,
+          0.5,
+        );
+      }
+  }
+  if (f.kind !== 'marsh' && f.kind !== 'meadow') {
+    crew.silk.p = [b.x + 146, 0, b.y + 44];
+    crew.marsh.p = [b.x - 142, 0, b.y + 40];
+  }
   // Hoots and Nimbus come down to watch
   owl.p = [b.x - 72, Math.abs(Math.sin(f.t * 2.4)) * 5, b.y + 62];
   cat.p = [b.x + 84, 0, b.y + 68];
@@ -5514,6 +7444,13 @@ function turnTo(c, a, k) {
 }
 
 // puts the models where the critters are, with mist and moth dust
+// the drops in a Dew-Frog's fountain
+const DROPS = [...Array(16)].map(() => {
+  const n = new Node();
+  P(n, Dot, '#a9ecff', 0, 0, 0, 1.9, 2.5, 1.9, { e: 0.45, sp: 0.95, o: 0.4 });
+  return n;
+});
+
 function drawCritters(cm) {
   const g = Math.max(0.35, set.glow);
   for (const [o, c] of crit) {
@@ -5541,21 +7478,34 @@ function drawCritters(cm) {
     } else c.n.p = [c.x, j * (q.what === 'beetle' ? 7 : 11), c.y];
     if (q.what === 'beetle') c.n.load.on = !!c.load;
     if (c.puff) {
+      // a little fountain: drops arc over to the bed, and splash where they land
       const { p, t } = c.puff;
-      for (let i = 0; i < 6; i++) {
-        const u = clamp((t - i * 0.1) / 1.1, 0, 1),
-          w = Math.sin(Math.PI * clamp((t - i * 0.1) / 2, 0, 1));
-        if (w <= 0) continue;
-        spr(
-          c.x + (p.x - c.x) * u + Math.sin(i * 2.4) * 16 * u,
-          20 + Math.sin(Math.PI * u) * 26 + (1 - u) * 6,
-          c.y + (p.y - c.y) * u + Math.cos(i * 2.4) * 11 * u,
-          26 + 34 * u,
-          0.5,
-          0.8,
-          0.95,
-          (0.3 * w) / g,
-        );
+      for (let i = 0; i < DROPS.length; i++) {
+        const u = (t - i * 0.075) / 0.75,
+          ex = p.x + Math.sin(i * 2.4) * 27,
+          ez = p.y + Math.cos(i * 3.1) * 17;
+        if (u > 0 && u < 1) {
+          const n = DROPS[i],
+            s = 0.75 + 0.35 * Math.sin(i * 1.7);
+          n.p = [lerp(c.x, ex, u), 16 + 4 * 34 * u * (1 - u) - 6 * u, lerp(c.y + 6, ez, u)];
+          n.s = [s, s, s];
+          walkTree(n, ID);
+        } else if (u >= 1 && u < 1.5) {
+          const w = (u - 1) * 2;
+          for (let q = 0; q < 5; q++) {
+            const a = (q * TAU) / 5 + i;
+            spr(
+              ex + Math.cos(a) * (2 + w * 8),
+              9 + Math.sin(w * Math.PI) * 5,
+              ez + Math.sin(a) * (2 + w * 6),
+              6,
+              0.7,
+              0.95,
+              1,
+              0.8 * (1 - w),
+            );
+          }
+        }
       }
     }
   }
@@ -6799,6 +8749,17 @@ function show(name) {
       ],
       ['Dream Postbox', 'Once it is mended, a letter comes each night, with something tucked inside'],
       ['Wishing Well', 'Once it is restored, you can make one wish each night'],
+      [
+        'Fishing',
+        'At the Mirror Pond, in the south of the marsh. Wait for the float to dip, then press E, click or tap',
+      ],
+      ['Bramble', 'Bakes treats that help Luna for a little while'],
+      [
+        'Night sky',
+        'Once the Observatory is built, ask Nimbus. Draw from star to star. One blessing each night',
+      ],
+      ['Sky lanterns', 'In Act 4, Silk sets up a stand by the Great Lantern. One wish each night'],
+      ['Compass stones', 'Pebble can wake one in each area. Step on one to travel to another'],
       ['Hybrids', 'Grow different crops in neighbouring beds. The task board has clues'],
       [
         'Build Mode',
@@ -7184,7 +9145,7 @@ function pickModel(i) {
 
 $('ev').onclick = () => {
   $('ev').blur();
-  if (mode === 'play' && !open) {
+  if (mode === 'play' && !open && S.sky.k) {
     say(SKIES[S.sky.k].n + ': ' + Math.ceil(S.sky.t) + ' seconds left. ' + SKIES[S.sky.k].d);
     msgT = 5;
   }
@@ -8664,7 +10625,9 @@ function setCam(dt) {
         ? styleOn === 'roof'
           ? 1.25
           : 2
-        : set.zoom) -
+        : fishing
+          ? Math.max(set.zoom, vw > 760 ? 1.75 : 1.2)
+          : set.zoom) -
       zoom) *
     Math.min(1, dt * 8);
   if (fest?.kind === 'intro') {
@@ -8695,7 +10658,11 @@ function setCam(dt) {
     const lx = hx * 0.5,
       up = hy * 0.52,
       dn = hy * 0.5;
-    playCam(dt, lx, up, dn);
+    if (fishing) {
+      const k = Math.min(1, dt * 3);
+      cam.x += (JETTY.x - 70 - cam.x) * k;
+      cam.y += (JETTY.y - 10 - cam.y) * k;
+    } else playCam(dt, lx, up, dn);
   }
   const t = [cam.x, 12, cam.y];
   // close up, the tilt stops a little earlier so the camera stays above the rooftops
@@ -8782,10 +10749,11 @@ function hit(mx, my) {
     if (h && near(h.x, 8, 28, h.y, 26)) return { k: 'chest' };
     const t = tableAt();
     if (t) big(t.x, 14, 62, t.y, 38, { k: 'alchemy' });
-    for (const k in GLADE) {
+    if (S.peak.fall) big(S.peak.fall.x, 4, 34, S.peak.fall.y, 34, { k: 'comet' });
+    if (zoneOpen(1)) big(JETTY.x, 4, 24, JETTY.y - 24, 60, { k: 'jetty' });
+    for (const k in PLACES) {
       const o = gladeAt(k);
-      if (o && !(k.startsWith('oldlamp') && gladeLit(k)))
-        big(o.x, 8, KIND[k].h - 8, o.y, KIND[k].f[2] + 4, { k });
+      if (o && !(/lamp\d$/.test(k) && gladeLit(k))) big(o.x, 8, KIND[k].h - 8, o.y, KIND[k].f[2] + 4, { k });
     }
     for (const [k, , z] of storySites())
       if (k === 'gate' ? near(WAY[z].x, 6, 70, WAY[z].y, 24) : k === 'pondsite' && near(PONDX, 6, 6, 358, 50))
@@ -8894,10 +10862,14 @@ function use(o) {
   else if (o.k === 'shard') takeShard(o.i);
   else if (o.k === 'home') visitHome(o.o);
   else if (o.k === 'quest') questFound(o.i ?? o.z);
-  else if (o.k.startsWith('oldlamp')) relightLamp(+o.k.at(-1));
+  else if (/lamp\d$/.test(o.k)) relightLamp(o.k);
+  else if (o.k === 'comet') takeComet();
   else {
     if (o.k === 'postbox') letterNow = -1;
     if (o.k === 'well') wished = '';
+    starSay = null;
+    if (o.k === 'turtle') talkedPebble = 0;
+    if (o.k.startsWith('waystone')) stoneAt = +o.k.at(-1);
     if (o.k === 'gate') gateZ = o.z;
     panel(o.k);
   }
@@ -9397,7 +11369,9 @@ function update(dt) {
   }
   const m = Math.hypot(dx, dy);
   if (m > 1e-6) {
-    const st = Math.min(left, Math.min(1, m) * (goal && goal.p ? 275 : 245) * dt) / m,
+    const st =
+        Math.min(left, Math.min(1, m) * (goal && goal.p ? 275 : 245) * (S.mire.swift > 0 ? 1.35 : 1) * dt) /
+        m,
       ox = S.x,
       oy = S.y;
     S.x += dx * st;
@@ -9459,11 +11433,17 @@ function update(dt) {
     S.plots.some((p) => p.s && Math.hypot(p.x - S.x, p.y - S.y) < 130);
   S.lan = clamp(
     S.lan + dt * (warm || S.fx.glimmer > 0 ? 22 : (S.up[2] ? -1 : -2) * (1 - 0.25 * S.oil.evergleam)),
-    0,
+    S.star.gave ? 40 : 0, // a little of everyone burns in it
     100,
   );
   glassTick(dt);
   gladeTick(dt);
+  fishTick(dt);
+  chimeTick(dt);
+  if (S.mire.swift > 0 && (S.mire.swift -= dt) <= 0) {
+    S.mire.swift = 0;
+    say('The Moonberry Tart has worn off.');
+  }
   meetTick(dt);
   const k = 1 - Math.pow(0.08, dt);
   // Pip keeps to Luna's side, but slips home for a moment when she stops near the nook
@@ -9877,7 +11857,11 @@ function scene(dt) {
     sq = mv ? Math.sin(walk * 2) * 0.06 : Math.sin(T * 2.2) * 0.02,
     j = Math.sin(hop * Math.PI);
   const wade = tileAt(S.x, S.y) === 3 && !bridgeAt(S.x, S.y) ? -4 : 0;
-  luna.p = [S.x, wade + bridgeY(S.x, S.y) + (mv ? Math.abs(Math.sin(walk)) * 5 : 0) + j * 13, S.y];
+  luna.p = [
+    S.x,
+    wade + (fishing ? 13 : 0) + bridgeY(S.x, S.y) + (mv ? Math.abs(Math.sin(walk)) * 5 : 0) + j * 13,
+    S.y,
+  ];
   luna.r = [0, face, mv ? Math.sin(walk) * 0.05 : 0];
   luna.body.s = [1 - sq - j * 0.05, 1 + sq + j * 0.09, 1 - sq - j * 0.05];
   luna.feet.forEach((f, i) => {
@@ -9967,6 +11951,11 @@ function scene(dt) {
   house.panes.forEach((p) => (p.g.e = S.up[0] ? 1.7 + Math.sin(T * 3) * 0.12 : 0.8));
   for (const [o, n] of nodes) if (o.k) idle[o.k]?.(n, T);
   drawGlass(dt, title);
+  drawFishing(title);
+  if (!title) {
+    drawComet();
+    drawStar();
+  }
   wildAir(cm, title);
   // crops
   const lit = [];
@@ -10237,6 +12226,22 @@ function ring(x, y, r, c, w = 3) {
 }
 
 const SITE_TIP = {
+  skystand: 'E: send up a sky lantern',
+  comet: 'E: pick up the comet',
+  turtle: 'E: talk to Pebble',
+  cavernlamp: 'E: look at the lantern',
+  peaklamp0: 'E: share your light',
+  peaklamp1: 'E: share your light',
+  peaklamp2: 'E: share your light',
+  waystone0: 'E: use the compass stone',
+  waystone1: 'E: use the compass stone',
+  waystone2: 'E: use the compass stone',
+  jetty: 'E: visit the fishing pond',
+  bakery: 'E: talk to Bramble',
+  marshlamp: 'E: look at the lantern',
+  mirelamp0: 'E: share your light',
+  mirelamp1: 'E: share your light',
+  mirelamp2: 'E: share your light',
   postbox: 'E: look in the postbox',
   well: 'E: lean over the well',
   oldlamp0: 'E: share your light',
@@ -10371,9 +12376,11 @@ function overlay() {
     const hc = chestAt();
     if (hc) names.chest = ['Harvest Chest' + (S.chest.dust ? ': ' + S.chest.dust : ''), hc.x, 62, hc.y];
     if (tb) names.alchemy = ['Alchemy table', tb.x, 104, tb.y];
-    for (const k in GLADE) {
+    if (zoneOpen(1) && !fishing)
+      names.jetty = [S.mire.jetty ? 'Starlight Fishing Pond' : 'Old jetty', JETTY.x, 64, JETTY.y - 40];
+    for (const k in PLACES) {
       const o = gladeAt(k);
-      if (o && !(k.startsWith('oldlamp') && gladeLit(k)))
+      if (o && !(/lamp\d$/.test(k) && gladeLit(k)))
         names[k] = [
           KIND[k].n + (k === 'postbox' && S.glade.wait >= 0 ? '  !' : ''),
           o.x,
@@ -10389,7 +12396,7 @@ function overlay() {
         label(n[0], q.x, q.y, hover?.k === k);
     }
     const o = hover?.k === 'plot' ? { k: 'plot', p: hover.p, x: hover.p.x, y: hover.p.y } : target();
-    if (o && (!look3.out || hover?.k === 'plot')) {
+    if (o && !fishing && (!look3.out || hover?.k === 'plot')) {
       const p = o.p,
         low = turned(0, p ? 46 : 30),
         q = scr(o.x + low.x, 0, o.y + low.y);
@@ -10422,6 +12429,7 @@ function overlay() {
       );
     }
     const lost = (name, hx2, hy2) => {
+      if (fishing) return; // nothing to hurry to
       const q = scr(hx2, 60, hy2);
       if (q.x < -40 || q.x > vw + 40 || q.y < -60 || q.y > vh + 60) {
         const d = look3.free ? unturned(hx2 - cam.x, hy2 - cam.y) : unturned(hx2 - S.x, hy2 - S.y),
@@ -10614,7 +12622,10 @@ function loop(t) {
   }
   if (mode !== 'pause') drift(dt);
   if (mode === 'gallery') drawGallery(dt);
-  else {
+  else if (mode === 'sky') {
+    if (sv.t < 1) scene(0);
+    skyFrame(dt);
+  } else {
     scene(mode === 'pause' ? 0 : dt);
     overlay();
   }
