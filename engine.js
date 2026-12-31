@@ -519,7 +519,7 @@ const GAP = 560;
 const LN = 16,
   COMMON = `#version 300 es
 precision highp float;precision highp sampler2DShadow;
-uniform mat4 vp,lvp;uniform vec3 eye,focus,skyA,gndA,moonC,moonD,fogC;uniform vec2 fogR;uniform vec4 wb,grd,sea;uniform float time,ow,plain;
+uniform mat4 vp,lvp;uniform vec3 eye,focus,skyA,gndA,moonC,moonD,fogC;uniform vec2 fogR;uniform vec4 wb,grd,sea,hole,mir;uniform vec2 mil;uniform float time,ow,plain;
 uniform vec4 lp[${LN}];uniform vec3 lc[${LN}];uniform sampler2DShadow sh;
 `,
   LIGHT = `
@@ -528,7 +528,7 @@ for(int i=0;i<9;i++){vec2 o=vec2(float(i%3)-1.,float(i/3)-1.)*1.7/2048.;s+=textu
 vec3 lamps(vec3 w,vec3 n,float wrap){vec3 c=vec3(0.);for(int i=0;i<${LN};i++){float r=lp[i].w;if(r<=0.)continue;vec3 d=lp[i].xyz-w;float q=dot(d,d)/(r*r);if(q>=1.)continue;float a=(1.-q)*(1.-q);
 float b=floor(a*5.+.5)/5.;a=mix(a,mix(b,a,smoothstep(.0,.5,abs(fract(a*5.)-.5))),.35);float l=dot(n,normalize(d))*(1.-wrap)+wrap;c+=lc[i]*a*max(l,0.);}return c/(1.+.38*max(c.r,max(c.g,c.b)));}
 vec3 tone(vec3 c){c=c*1.18/(1.+c*.42);return pow(c,vec3(1./2.2));}
-vec3 haze(vec3 c,vec3 w){float gx=w.x-clamp(w.x-590.,0.,${GAP}.)-clamp(w.x-${1130 + GAP}.,0.,${GAP}.);vec2 e=abs((vec2(gx,w.z)-wb.xy)/wb.zw);c=mix(c,fogC*1.3+.008,smoothstep(1.03,1.27,pow(dot(e*e,e),.33333))*.9);return mix(c,fogC,smoothstep(fogR.x,fogR.y,length((w.xz-focus.xz)*vec2(.8,1.))));}
+vec3 haze(vec3 c,vec3 w){float gx=w.x-clamp(w.x-590.,0.,${GAP}.)-clamp(w.x-${1130 + GAP}.,0.,${GAP}.);vec2 e=abs((vec2(gx,w.z)-wb.xy)/wb.zw);c=mix(c,fogC*1.3+.008,smoothstep(1.03,1.27,pow(dot(e*e,e),.33333))*.9*(1.-hole.w*(1.-smoothstep(hole.z*.45,hole.z,length(w.xz-hole.xy)))));return mix(c,fogC,smoothstep(fogR.x,fogR.y,length((w.xz-focus.xz)*vec2(.8,1.))));}
 `,
   VERT =
     COMMON +
@@ -537,9 +537,32 @@ out vec3 W,NN,L;flat out vec4 K,Q,Z;
 void main(){vec3 nn=normalize(n/sz.xyz);vec3 p=c*max(sz.xyz-sz.w,vec3(0.))+nn*(sz.w+ow*mi.y);vec4 w=m*vec4(p,1.);
 w.x+=(sin(time*1.5+w.x*.012+w.z*.017)+.4*sin(time*3.1+w.x*.03))*mi.x*max(w.y,0.);W=w.xyz;NN=mat3(m)*nn;K=col;Q=mi;Z=sz;L=p;gl_Position=vp*w;}`;
 
+// All the water in the game: painted water, the river, ponds, the well and the fountain.
+// p is the place on the map. d is how deep it is: about .35 at the bank, 1 in the middle.
+// v is how far the view slides over the ground for each step down, so the bed really looks lower than the surface.
+// The bed is a mix of rippled sand, dirt and pebbles, and it shows most near the bank
+const WATER = `float hh(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x*7.3);}
+float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hh(i),hh(i+vec2(1,0)),f.x),mix(hh(i+vec2(0,1)),hh(i+vec2(1,1)),f.x),f.y);}
+vec2 slope(vec3 e,vec3 w){vec3 q=w-e;vec2 s=q.xz/max(-q.y,1.);return s*min(1.,1.6/max(length(s),.01));}
+vec3 waters(vec2 p,float d,vec2 v){float dp=smoothstep(.4,.95,d);vec2 b=p+v*(4.+20.*dp)+(vec2(vn(p/17.+time*.24),vn(p/17.+40.-time*.2))-.5)*5.;
+float sa=smoothstep(.36,.62,vn(b/62.)*.65+vn(b/23.+9.)*.35),ri=.5+.5*sin((b.y+(vn(b/27.)-.5)*40.)*.48);
+vec3 bed=mix(mix(vec3(.4,.33,.31),vec3(.6,.49,.42),vn(b/11.)*.6+vn(b/4.)*.4),mix(vec3(.74,.64,.48),vec3(.95,.86,.68),ri*.6+vn(b/8.)*.4),sa);
+vec2 k=b/14.,ci=floor(k),q=(fract(k)-.5-(vec2(hh(ci),hh(ci+7.))-.5)*.5)*vec2(.8,1.15);float on=step(.5,hh(ci+3.)),R=.13+.13*hh(ci+5.);
+bed=mix(bed,bed*.62,on*(1.-smoothstep(R,R+.12,length(q-vec2(.03,.06)))));
+bed=mix(bed,mix(vec3(.5,.47,.52),vec3(.94,.87,.8),hh(ci+11.))*(1.05-q.y*.9),on*(1.-smoothstep(R-.04,R,length(q))));
+vec3 wc=mix(vec3(.36,.8,.84),vec3(.17,.55,.74),smoothstep(.42,1.02,d+(vn(p/24.+time*.12)-.5)*.35));
+wc=mix(bed*mix(vec3(.82,1.02,1.02),vec3(.38,.86,1.08),dp),wc*vec3(.9,1.04,1.12),mix(.24,.56,dp));
+float rp=.5+.5*sin(time*1.3+vn(p/45.)*9.+d*16.);
+wc+=vec3(.3,.32,.3)*(smoothstep(.36,.4,d)-smoothstep(.41,.5,d))*(.35+.65*rp);
+wc+=.15*smoothstep(.72,.8,vn(p/vec2(21.,9.)+vec2(time*.22,time*.09)))*smoothstep(.5,.8,d);
+// thin ice along the banks in winter
+return mix(wc,mix(vec3(.74,.86,.93),vec3(.9,.95,.98),vn(p/9.)),sea.w*smoothstep(.74,.44,d+(vn(p/14.)-.5)*.24)*.85);}
+`;
+
 const FRAG =
   COMMON +
   LIGHT +
+  WATER +
   `in vec3 W,NN,L;flat in vec4 K,Q,Z;out vec4 o;
 float h3(vec3 p){p=fract(p*.3183+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
 float nz(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z);}
@@ -570,7 +593,17 @@ else if(M==7){vec3 r=reflect(-v,n);float b=smoothstep(-.25,.3,sin(r.y*4.2+r.x*1.
 else if(M==8){a*=mix(.92,1.05,nz(L*.09+O))*mix(1.,mix(.955,1.02,nz(L*.7)),D);hg=nz(L*.4+O)*.35;}
 else if(M==9){float g=nz(L*.2+O),g2=nz(L*.52-O),c=smoothstep(.36,.62,g*.45+g2*.55);a*=mix(.76,1.17,c)*mix(.84,1.1,t);hg=(g*1.5+c*1.1);rim=1.3;}
 else if(M==10){a*=mix(vec3(.97,.94,.93),vec3(1.03,1.02,1.),nz(L*.12+O));rim=1.35;}
-else if(M==11){float g=nz(vec3(L.xz*.11,time*.35)),g2=nz(vec3(L.xz*.27+4.,time*.6));float c=smoothstep(.03,.0,abs(g*.6+g2*.4-.5));a=a*mix(.8,1.15,g)+c*.28;n=normalize(n+vec3(g-.5,0.,g2-.5)*.7);sharp=50.;}
+else if(M==11){F=0;rim=.25;float z=min(Z.x,Z.z);vec2 v=slope(eye,W);
+mat2 A=mat2(dFdx(W.xz),dFdy(W.xz)),B=mat2(dFdx(L.xz),dFdy(L.xz));float dt=determinant(A);vec2 l=L.xz;
+if(abs(dt)>1e-7)l+=B*inverse(A)*v*min(16.,z*.3*sqrt(abs(dt/determinant(B))));
+float R=length(l/Z.xz),d=.35+clamp((1.-R)*z/min(30.,z*.6),0.,1.)*.6,k=clamp(24./z,1.,2.);
+vec3 wa=waters(W.xz*k+v*8.,d,v)*mix(.72,1.,smoothstep(.35,.62,d)),ea=vec3(.4,.38,.47)*mix(.95,.6,smoothstep(1.,1.12,R))*(.85+.3*vn(W.xz*.3));
+if(mir.z>0.&&mir.w>0.){// it lies in the water, so ripples bend it and break its edge
+vec2 q=(W.xz-mir.xy)/mir.z;q.y*=.8;q.x+=sin(q.y*9.+time*1.5)*.03+(vn(W.xz*.07+time*.3)-.5)*.08;q.y+=(vn(W.xz*.06+9.-time*.25)-.5)*.06;
+float r=length(q),di=1.-smoothstep(.93,1.07,r),ed=(1.-2.*mil.x)*sqrt(max(1.-q.y*q.y,0.)),li=di*smoothstep(-.07,.07,q.x-ed)*smoothstep(.0,.03,mil.x),br=.78+.3*vn(vec2(W.x*.05,W.z*.22+time*.5));
+float cr=smoothstep(.24,.16,length(q-vec2(.4,.25)))+smoothstep(.2,.13,length(q-vec2(.25,-.4)))+smoothstep(.22,.14,length(q-vec2(-.35,-.2)));
+wa=mix(wa,vec3(1.02,.9,.6)*(1.-.16*min(cr,1.)),li*br*mir.w);wa+=vec3(.5,.55,.6)*(di-li)*-.12*mir.w;wa+=vec3(.4,.38,.28)*exp(-max(r-.9,0.)*3.)*.22*mil.x*mir.w;}
+a=pow(mix(wa,ea,smoothstep(.985,1.01,R)),vec3(2.2))*1.3;}
 else if(M==12){float g=nz(L*.3+O),g2=nz(L*.85-O);a*=mix(.74,1.14,g*.5+g2*.5);hg=g*1.6+g2*.9*D;}
 else if(M==13){float k=floor(6.283*Z.x/7.5+.5),row=L.y/6.2,uu=atan(L.x,L.z)/6.2832*k+.5*mod(floor(row),2.);vec2 c=vec2(fract(uu)-.5,fract(row));float d=length(vec2(c.x*1.15,(1.-c.y)*.86));float e=smoothstep(.62,.8,d);a*=mix(1.,mix(1.08,.72,e)*mix(.92,1.08,h3(vec3(floor(uu),floor(row),3.))),D*.9);hg=-e*.8;rim=1.35;}
 else if(M==14){float q=length(L.xz)+nz(L*.4+O)*1.2;a*=mix(1.,mix(.72,1.06,smoothstep(.1,.5,abs(fract(q*.42)-.5)*2.)),D);}
@@ -599,18 +632,17 @@ const GF =
   COMMON +
   LIGHT +
   `in vec3 W;in vec2 uv;out vec4 o;uniform sampler2D tx,tl;uniform vec4 tla;
-float hh(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x*7.3);}
-float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hh(i),hh(i+vec2(1,0)),f.x),mix(hh(i+vec2(0,1)),hh(i+vec2(1,1)),f.x),f.y);}
-// the ground you paint in Build Mode: red is grass, green a dirt path, blue shallow water. Gives back how wet it is
-float painted(inout vec3 t){vec2 p=W.xz;vec3 m=texture(tl,(p+(vec2(vn(p/31.),vn(p/31.+19.))-.5)*17.-tla.xy)/tla.zw).rgb;if(m.r+m.g+m.b<.02)return 0.;
+${WATER}// the ground you paint in Build Mode: red is grass, green a dirt path, blue shallow water. Gives back how wet it is
+vec3 tile(vec2 p){return texture(tl,(p+(vec2(vn(p/31.),vn(p/31.+19.))-.5)*17.-tla.xy)/tla.zw).rgb;}
+float painted(inout vec3 t){vec2 p=W.xz;vec3 m=tile(p);if(m.r+m.g+m.b<.02)return 0.;
 t=mix(t,mix(vec3(.36,.565,.465),vec3(.45,.66,.54),vn(p/52.)*.7+vn(p/17.)*.3),smoothstep(.3,.42,m.r));
 float d=smoothstep(.3,.37,m.g);vec2 k=p/13.,ci=floor(k),q=fract(k)-.5-(vec2(hh(ci),hh(ci+7.))-.5)*.5;float pb=(1.-smoothstep(.17,.23,length(q*vec2(.8,1.2))))*step(.55,hh(ci+3.));
 vec3 dc=mix(vec3(.55,.43,.43),mix(vec3(.69,.553,.5),vec3(.78,.645,.565),vn(p/40.)),smoothstep(.36,.47,m.g));dc=mix(dc,mix(vec3(.6,.48,.45),vec3(.87,.75,.66),hh(ci+11.)),pb*.75);t=mix(t,dc,d);
 float b=smoothstep(.33,.37,m.b);t=mix(t,vec3(.43,.47,.5),smoothstep(.17,.3,m.b)*.85);
-float rp=.5+.5*sin(time*1.3+vn(p/45.)*9.+m.b*16.);vec3 wc=mix(vec3(.24,.6,.68),vec3(.42,.82,.82),smoothstep(.5,.98,m.b+(vn(p/24.+time*.12)-.5)*.35));
-wc+=vec3(.3,.32,.3)*(smoothstep(.36,.4,m.b)-smoothstep(.41,.5,m.b))*(.35+.65*rp);wc+=.13*smoothstep(.72,.8,vn(p/vec2(21.,9.)+vec2(time*.22,time*.09)))*smoothstep(.5,.8,m.b);t=mix(t,wc,b);
-// thin ice along the banks in winter
-t=mix(t,mix(vec3(.74,.86,.93),vec3(.9,.95,.98),vn(p/9.)),sea.w*b*smoothstep(.74,.44,m.b+(vn(p/14.)-.5)*.24)*.85);return b;}
+if(b>0.){// the surface lies 15 below the grass. Where the view meets the bank on its way down there is earth, otherwise water
+vec2 v=slope(eye,W);float e=tile(p+v*15.).b,f=clamp((m.b-.35)/max(m.b-e,.001),0.,1.);
+vec3 ea=mix(vec3(.56,.43,.36),vec3(.27,.21,.25),f)*(.82+.36*vn(p*vec2(.32,.09)))*mix(.7,1.,smoothstep(0.,.18,f));
+vec3 wa=waters(p+v*15.,max(e,.36),v)*mix(.7,1.,smoothstep(.35,.62,e));t=mix(t,mix(ea,wa,smoothstep(.335,.36,e)),b);}return b;}
 // the season on the grass: mint in spring, teal in summer, olive in autumn, a dusting of frost in winter
 void season(inout vec3 t,float wet){float ss=dot(sea,vec4(1.));if(ss<=0.)return;vec2 p=W.xz;
 float y=dot(t,vec3(.3,.59,.11))/.52,gm=smoothstep(.02,.14,t.g-t.r)*(1.-wet),w=mix(.42,1.,smoothstep(.03,-.06,t.b-t.g)),pa=vn(p/64.)*.6+vn(p/19.)*.4;
@@ -791,10 +823,39 @@ function fillLights(L, f) {
 
 /* ===== Storybook Test: a hand-painted look that can be switched on and off =====
    The original shaders above are never changed. This makes painted copies of them the first time they are needed. */
-const PLAIN = { main: pMain, out: pOut, gnd: pGnd, dep: pDep },
+const PLAIN = { main: pMain, out: pOut, gnd: pGnd, dep: pDep, src: [VERT, FRAG, VERT, OUTF] },
   NOGREAT = [0, 0, 0, 0];
 
 let BOOK = null;
+
+/* Things that stand in water: the part below the ground. It is drawn after the ground, just in front of it, and only
+   where there is painted water. Below the surface (15 down) it takes on the colour of the water, more so towards the bed */
+function sunkProgs(set) {
+  if (set.sunk) return set.sunk;
+  const MAP = `uniform sampler2D tl;uniform vec4 tla;
+bool dry(){vec2 p=eye.xz+(W.xz-eye.xz)*(eye.y/(eye.y-W.y));p+=(vec2(vn(p/31.),vn(p/31.+19.))-.5)*17.;return texture(tl,(p-tla.xy)/tla.zw).b<.36;}
+vec3 under(vec3 c){float k=1.-smoothstep(-40.,-15.,W.y);vec3 w=vec3(.035,.34,.6)*(skyA*.9+moonC*.6+lamps(W,vec3(0.,1.,0.),.5));
+return W.y<-15.?mix(c,w,.34+.5*k):c+vec3(.2,.26,.25)*smoothstep(-17.5,-15.,W.y)*(1.-smoothstep(-15.,-13.2,W.y));}
+`,
+    swap = (s, a, b) => {
+      if (!s.includes(a)) throw new Error('Water: shader line not found: ' + a.slice(0, 50));
+      return s.replace(a, () => b);
+    },
+    [v, m, , o] = set.src,
+    vert = swap(
+      v,
+      'gl_Position=vp*w;',
+      `vec4 P=vp*w;if(w.y<0.){vec3 r=w.xyz-eye;vec4 q=vp*vec4(eye+r*((.7+w.y*.01-eye.y)/r.y),1.);P.z=q.z/q.w*P.w;}gl_Position=P;`,
+    ),
+    noise = WATER.slice(0, WATER.indexOf('vec2 slope'));
+  let main = swap(m, 'void main(){', MAP + 'void main(){if(dry())discard;'),
+    out = swap(o, 'void main(){', noise + MAP + 'void main(){if(dry())discard;');
+  main = swap(main, 'c=haze(c,W);', 'c=haze(under(c),W);');
+  out = out.includes('c=haze(c*')
+    ? swap(out, 'c=haze(c*', 'c=under(c);c=haze(c*')
+    : swap(out, 'c=haze(c,W);', 'c=haze(under(c),W);');
+  return (set.sunk = { main: prog(vert, main), out: prog(vert, out) });
+}
 
 // Two small paintings made with canvas brushes. Each colour channel is its own picture, and the edges join up when repeated
 function paintTexture(size, unit, layers) {
@@ -1008,7 +1069,7 @@ vec3 lo=L*.014+Z.xyz*.13+K.rgb;vec3 bt=texture(pt,lo.zy).rgb*tw.x+texture(pt,lo.
     [
       'if(hg!=0.',
       `if(wd){vec3 q=Z.y>=Z.x&&Z.y>=Z.z?L.xzy:(Z.x>=Z.z?L.yzx:L.xyz);float g=texture(pt,vec2((q.x+q.y*.7)*.03+O.x,q.z*.0065+O.y)).g;a*=mix(.62,1.38,g);a=mix(a,a*vec3(1.1,.96,.86),bt.b);}
-a*=mix(.8,1.2,bt.r);a*=mix(vec3(.93,.97,1.08),vec3(1.07,1.03,.92),smoothstep(.25,.75,bt.b));
+if(M!=11)a*=mix(.8,1.2,bt.r);a*=mix(vec3(.93,.97,1.08),vec3(1.07,1.03,.92),smoothstep(.25,.75,bt.b));
 if(hg!=0.`,
     ],
     [
@@ -1035,7 +1096,7 @@ if(gl.w>0.){vec3 g=gl.xyz-W;float d=length(g);c+=rm*max(dot(n,g/d),0.)*exp(-d/42
       'vec3 c=pow(t.rgb,vec3(2.2));',
       `vec3 c=pow(t.rgb,vec3(2.2));vec3 g1=texture(gt,W.xz/330.).rgb,g2=texture(gt,vec2(W.x*.8+W.z*.6,W.z*.8-W.x*.6)/520.+.37).rgb,br=texture(gt,W.xz/1500.).rgb;
 float path=smoothstep(.02,.16,t.r-t.b),gr=mix(g1.r,g2.r,.4),pe=mix(g1.g,g2.g,.35);
-c*=mix(mix(.62,1.4,gr),mix(.68,1.34,pe),path);c*=mix(vec3(.84,.94,1.1),vec3(1.14,1.08,.88),smoothstep(.2,.8,br.b));
+c*=mix(mix(mix(.62,1.4,gr),mix(.68,1.34,pe),path),mix(.86,1.16,g2.g),wet);c*=mix(vec3(.84,.94,1.1),vec3(1.14,1.08,.88),smoothstep(.2,.8,br.b));
 c=mix(c,c*vec3(1.08,1.,.92),path);`,
     ],
     [
@@ -1045,7 +1106,13 @@ vec3 L=skyA*1.02*mix(${COOL}*.85,vec3(1.03,1.02,1.),(s-.4)/.6)+moonC*s*.84*vec3(
     ],
     ['o=vec4(tone(haze(c,W)),1.);', 'o=vec4(grade(tone(haze(c,W))),1.);'],
   ]);
-  BOOK = { main: prog(vert, frag), out: prog(vert, ink), gnd: prog(GV, ground), dep: prog(vert, DEPF) };
+  BOOK = {
+    main: prog(vert, frag),
+    out: prog(vert, ink),
+    gnd: prog(GV, ground),
+    dep: prog(vert, DEPF),
+    src: [vert, frag, vert, ink],
+  };
 }
 
 // returns true if the look could be changed
@@ -1103,6 +1170,10 @@ function render(f, w, h) {
     if (u.tl) gl.uniform1i(u.tl, 4);
     if (u.tla) gl.uniform4fv(u.tla, tileArea);
     if (u.gl) gl.uniform4fv(u.gl, f.great || NOGREAT);
+    // the moon mirrored in a pond: x, y, how big, how strong. mil: how much of it is lit
+    if (u.mir) gl.uniform4fv(u.mir, f.mirror ? f.mirror.at : NOGREAT);
+    if (u.mil) gl.uniform2f(u.mil, f.mirror ? f.mirror.lit : 0, 0);
+    if (u.hole) gl.uniform4fv(u.hole, f.hole || NOGREAT); // where the mist around the valley opens: x, y, how wide, how much
     if (u.sea) gl.uniform4fv(u.sea, f.sea || NOGREAT); // menu pictures and the gallery have no season
   };
   const load = (k) => {
@@ -1159,6 +1230,21 @@ function render(f, w, h) {
     gl.bindVertexArray(gVao);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     gl.enable(gl.CULL_FACE);
+    if (f.under && f.under.length) {
+      const q = sunkProgs(story ? BOOK : PLAIN);
+      for (const g of GEO) g.op.n = g.det.n = 0;
+      for (const n of f.under) walkTree(n, ID);
+      load('op');
+      use(q.main, f.vp);
+      all('op');
+      use(q.out, f.vp, f.ink);
+      gl.cullFace(gl.FRONT);
+      all('op');
+      gl.cullFace(gl.BACK);
+      load('det');
+      use(q.main, f.vp);
+      all('det');
+    }
   }
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);

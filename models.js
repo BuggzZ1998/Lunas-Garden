@@ -2601,7 +2601,7 @@ mk.pool = () => {
   const n = new Node(),
     lp = false;
   P(n, Cyl, '#4a5f78', 0, -3.4, 0, 63, 6, 37.5, { r: 4, m: SOI });
-  P(n, Cyl, '#3a93a6', 0, 1.6, 0, 60, 2.4, 35, { r: 1.4, o: 0, e: 0.2, sp: 0.9, m: WAT });
+  P(n, Cyl, '#3a93a6', 0, 1.6, 0, 60, 2.4, 35, { r: 1.4, o: 0, e: 0.2, sp: 0.2, m: WAT });
   for (let i = 0; i < 30; i++) {
     const a = (i * TAU) / 30 + hz(i) * 0.08;
     P(
@@ -3068,7 +3068,7 @@ mk.fountain = () => {
         rot: [0, -a + 1.57, 0],
       });
   }
-  P(n, Cyl, '#44b4c8', 0, 17.6, 0, 39, 2.4, 31, { r: 1.4, o: 0, e: 0.28, sp: 0.9, m: WAT });
+  P(n, Cyl, '#44b4c8', 0, 17.6, 0, 39, 2.4, 31, { r: 1.4, o: 0, e: 0.2, sp: 0.2, m: WAT });
   for (const [x, z] of [
     [20, 14],
     [-22, 12],
@@ -3093,7 +3093,7 @@ mk.fountain = () => {
   for (const y of [19, 45]) P(n, Ring, BRASS, 0, y, 0, 8.4, 13, 8.4, { m: MET, o: 0.6 });
   P(n, Skirt, '#c6bfd2', 0, 49, 0, 24.4, 6.4, 21.4, { rot: [Math.PI, 0, 0], m: ST });
   P(n, Ring, '#d4cedd', 0, 54, 0, 22.6, 20, 19.4, { m: ST, o: 0.8 });
-  P(n, Cyl, '#6fd4de', 0, 53.6, 0, 21.4, 1.4, 18.4, { r: 1, o: 0, e: 0.35, sp: 0.9, m: WAT });
+  P(n, Cyl, '#6fd4de', 0, 53.6, 0, 21.4, 1.4, 18.4, { r: 1, o: 0, e: 0.25, sp: 0.2, m: WAT });
   P(n, Cyl, '#c6bfd2', 0, 58, 0, 4.4, 5, 4.4, { r: 1.6, m: ST, o: 0.8 });
   const m = G(n, -3, 82, 0, [0, 0, 0.35]);
   P(m, Moonlet, '#ffdf8a', 0, 0, 0, 22, 22, 19, { e: 0.5, m: MET, sp: 0.95 });
@@ -3414,7 +3414,8 @@ mk.moonstones = () => {
   }
   P(n, Cyl, '#b6b0c4', 0, 0, 0, 40, 6, 30, { r: 4 });
   P(n, Cyl, '#8f9fe0', 0, 4, 0, 31, 3.4, 22, { r: 2, e: 0.5, o: 0 });
-  P(n, Moonlet, '#fff0c4', -4, 44, 0, 24, 24, 20, { e: 0.9, rot: [0, 0, 0.35] });
+  P(n, Cyl, '#b6b0c4', 0, 13, 0, 13, 7, 10, { r: 3 }); // the moon rests on a small plinth
+  P(n, Moonlet, '#fff0c4', -4, 38, 0, 24, 24, 20, { e: 0.9, rot: [0, 0, 0.35] });
   shine(n, '#cfe0ff', 300, 0.4, 0, 40, 0);
   return n;
 };
@@ -3447,7 +3448,7 @@ mk.lanterngrove = () => {
   }
   P(n, Cyl, '#b6b0c4', 0, 0, 0, 36, 6, 27, { r: 4 });
   sub(n, 'stone', 0, 0, 1.1, 0, 4);
-  P(n, Heart, '#ff9fb8', 0, 34, 0, 15, 15, 6, { r: 4, e: 0.75 });
+  P(n, Heart, '#ff9fb8', 0, 27, 0, 15, 15, 6, { r: 4, e: 0.75 });
   for (let i = 0; i < 10; i++) {
     const a = (i * TAU) / 10;
     sub(n, 'flower', Math.sin(a) * 46, Math.cos(a) * 34, 1.1, 0, 0, ['#ffb0c8', '#fff0c4', '#c8b4ff'][i % 3]);
@@ -3467,7 +3468,7 @@ mk.mirrorpond = () => {
     [154, 38, 1.2],
   ])
     sub(n, 'reeds', x, z, s);
-  P(n, Moonlet, '#fff0c4', -10, 11, 10, 34, 34, 16, { e: 0.8, o: 0, rot: [-1.45, 0, 0.4] });
+  // the moon in the water is part of the water itself. See mir in engine.js
   shine(n, '#a9e6ff', 380, 0.26, 0, 20, 0);
   return n;
 };
@@ -3599,7 +3600,7 @@ CROPS.push(
         [12, 8, -0.35, '#a9d8ff'],
         [2, 14, -0.05, '#e7a2ff'],
       ])
-        P(n, Gem, c, x, 8, z, 3.4, 9, 3.4, { e: 0.6, r: 1, rot: [0, 0, r], sp: 0.95 });
+        P(n, Gem, c, x, 8.4, z, 3.2, 7.6, 3.2, { e: 0.6, r: 1, rot: [0, 0, r], sp: 0.95 });
     },
   },
   {
@@ -4031,7 +4032,7 @@ function classicModels() {
       o: q.o === undefined ? (m < 2.2 ? 0.6 : 1) : q.o,
       a: q.a || 1,
       sway: q.sway || 0,
-      sp: Math.min(0.95, q.sp ?? 0.35),
+      sp: (q.m === WAT ? WAT : 0) + Math.min(0.95, q.sp ?? 0.35),
     };
     if (q.rot) n.r = q.rot;
     return to.add(n);
@@ -4694,13 +4695,13 @@ function classicModels() {
           [11, 3, 20, -0.35, '#f0b3f2'],
           [3, 10, 13, -0.1, '#b9f0ff'],
         ])
-          P(n, Gem, c, x, h * 0.92, z, h * 0.28, h, h * 0.28, {
+          P(n, Gem, c, x, h + 0.4, z, h * 0.28, h, h * 0.28, {
             e: 0.55,
             r: 2,
             rot: [z * 0.02, 0, r],
             sp: 0.9,
           });
-        P(n, Star, '#fff1b0', 0, 58, -2, 5, 5, 1.8, { e: 1.1, r: 1.4, o: 0.6 });
+        P(n, Star, '#fff1b0', 0, 57, -2, 5, 5, 1.8, { e: 1.1, r: 1.4, o: 0.6 });
       },
     },
     {
@@ -4930,8 +4931,7 @@ function classicModels() {
   mk.pool = () => {
     const n = new Node();
     P(n, Cyl, '#5b6f86', 0, -3, 0, 66, 6.5, 40, { r: 4 });
-    P(n, Cyl, '#3f9fb0', 0, 2.4, 0, 60, 2.4, 35, { r: 2, o: 0, e: 0.25, sp: 1 });
-    P(n, Cyl, '#6fd3d0', -8, 3.2, -4, 38, 2, 19, { r: 1.8, o: 0, e: 0.2, sp: 1 });
+    P(n, Cyl, '#3f9fb0', 0, 2.4, 0, 60, 2.4, 35, { r: 1.4, o: 0, e: 0.2, sp: 0.2, m: WAT });
     for (const [x, z, r] of [
       [-30, 10, 12],
       [26, -9, 14],
@@ -5085,10 +5085,10 @@ function classicModels() {
   mk.fountain = () => {
     const n = new Node();
     P(n, Cyl, '#a9a3b8', 0, 9, 0, 46, 10, 38, { r: 6 });
-    P(n, Cyl, '#5cc3d2', 0, 17, 0, 39, 3.4, 31, { r: 2.6, o: 0, e: 0.35, sp: 1 });
+    P(n, Cyl, '#5cc3d2', 0, 17, 0, 39, 3.4, 31, { r: 1.6, o: 0, e: 0.2, sp: 0.2, m: WAT });
     P(n, Cyl, '#bdb7ca', 0, 30, 0, 8, 18, 8, { r: 4 });
     P(n, Cyl, '#c9c3d4', 0, 48, 0, 23, 4.6, 20, { r: 4 });
-    P(n, Cyl, '#7fdce4', 0, 52, 0, 18.5, 2.2, 15.5, { r: 2, o: 0, e: 0.4, sp: 1 });
+    P(n, Cyl, '#7fdce4', 0, 52, 0, 18.5, 2.2, 15.5, { r: 1.2, o: 0, e: 0.25, sp: 0.2, m: WAT });
     P(n, Moonlet, '#ffe59a', -4, 73, 0, 21, 21, 18, { e: 0.75, rot: [0, 0, 0.35] });
     P(n, Cyl, '#c9c3d4', 0, 55.5, 0, 5.4, 4.4, 5.4, { r: 2.4 }); // the moon's stand
     for (let i = 0; i < 6; i++) {
@@ -5487,11 +5487,11 @@ mk.fragment = () => {
   const h = G(n, 0, 17, 0, [0.42, 0, 0.28]);
   P(h, RingT, '#c9b8ff', 0, 0, 0, 17, 26, 17, { e: 0.9, o: 0.4 });
   for (const [x, z, s] of [
-    [-9, 5, 3.4],
-    [9, 6, 2.8],
-    [1, 10, 2.4],
+    [-7, 1, 3.4],
+    [7, 1.4, 3],
+    [0, 2.4, 2.8],
   ])
-    P(n, Gem, '#bfe6ff', x, 3, z, s * 0.7, s * 1.6, s * 0.7, { e: 0.7, r: 0.6, o: 0.6 });
+    P(n, Gem, '#bfe6ff', x, x ? 6 : 8.6, z, s * 0.7, s * 1.6, s * 0.7, { e: 0.7, r: 0.6, o: 0.6 });
   shine(n, '#ffe08a', 95, 0.55, 0, 17, 0);
   return n;
 };
@@ -5599,7 +5599,8 @@ mk.moonshard = () => {
     const q = G(n, x, 0, z, [0, 0, r]);
     P(q, Gem, c, 0, h * 0.9, 0, h * 0.34, h, h * 0.34, { r: 0.7, e: 0.3, sp: 0.95, o: 0.8 });
   }
-  P(n, Star, '#ffffff', 5, 27, 3, 3.4, 3.4, 1, { e: 1.6, o: 0, r: 0.6 });
+  P(n, Ball, '#8f88b6', 0, 1.6, 1.4, 11.5, 3, 7); // one bed of rock for all three
+  P(n, Star, '#ffffff', 0, 26.2, 0, 3.4, 3.4, 1.2, { e: 1.6, o: 0, r: 0.6 });
   shine(n, '#c4d8ff', 52, 0.7, 0, 20, 6);
   return n;
 };
@@ -5706,8 +5707,8 @@ const oilJar = (c, f) => {
   const n = new Node();
   P(n, Cyl, c, 0, 11, 0, 11, 11, 10, { r: 5, e: 0.4, sp: 0.95 });
   P(n, Cyl, '#c98a50', 0, 23.5, 0, 8.6, 2.6, 8, { r: 1.6, sp: 0.7 });
-  P(n, Star, '#fff6dc', 0, 11, 10.4, 5, 5, 1, { r: 0.8, e: 0.6, o: 0 });
-  P(n, Cyl, '#fff1d2', 0, 28, 0, 1.6, 3, 1.6, { r: 0.8, o: 0.5 });
+  P(n, Star, '#fff6dc', 0, 11, 9.6, 5, 5, 1.6, { r: 0.8, e: 0.6, o: 0 });
+  P(n, Cyl, '#fff1d2', 0, 28, 0, 1.6, 3, 1.6, { r: 0.8, o: 0.5, e: 0.8 });
   P(n, Ball, f, 0, 35, 0, 4, 6, 4, { e: 1.2, o: 0.4 });
   shine(n, f, 60, 0.5, 0, 34, 0);
   return n;
@@ -5721,7 +5722,7 @@ for (const [k, c] of [
   mk[k] = () => {
     const n = new Node();
     potion(n, c, 1.2);
-    if (k === 'moonessence') P(n, Moonlet, '#fff3c4', 0, 13, 12, 6, 6, 1.4, { e: 0.9, o: 0, r: 0.6 });
+    if (k === 'moonessence') P(n, Moonlet, '#fff3c4', 0, 12.4, 10.8, 5, 5, 2, { e: 0.9, o: 0, r: 0.6 });
     shine(n, c, 72, 0.45, 0, 13, 0);
     return n;
   };
@@ -5871,7 +5872,7 @@ mk.frogHome = () => {
     q = G(n);
   q.s = [0.8, 0.8, 0.8]; // small enough to fit between two beds
   P(q, Cyl, '#8d9bb0', 0, 2, 15, 19, 2.6, 11, { r: 2.4 });
-  P(q, Cyl, '#5cc3d2', 0, 4, 15, 15.6, 1.4, 8.4, { r: 1, o: 0, e: 0.4, sp: 1 });
+  P(q, Cyl, '#5cc3d2', 0, 4, 15, 15.6, 1.4, 8.4, { r: 1, o: 0, e: 0.25, sp: 0.2, m: WAT });
   P(q, Cyl, '#6fc294', 8, 5.6, 17, 4.6, 0.9, 3.8, { r: 0.8, o: 0.6 });
   P(q, Barrel, '#f6ead6', 0, 14, -5, 15, 14, 13);
   P(q, Ball, '#4a3f66', 0, 11, 6, 6.4, 8, 3, { o: 0.7 });
@@ -5982,11 +5983,9 @@ MODELS.push(
 mk.telescope = () => {
   const n = new Node();
   for (let i = 0; i < 3; i++) {
-    const a = (i * TAU) / 3 + 0.5;
-    P(n, Box, '#8d6250', Math.sin(a) * 9, 17, Math.cos(a) * 9, 2, 19, 2, {
-      r: 1.4,
-      rot: [-Math.cos(a) * 0.42, 0, Math.sin(a) * 0.42],
-    });
+    const g = G(n, 0, 0, 0, [0, (i * TAU) / 3 + 0.5, 0]);
+    P(g, Box, '#8d6250', 0, 17.4, 9, 2, 19, 2, { r: 1.4, rot: [-0.42, 0, 0] });
+    if (!i) P(g, Star, '#ffe08a', 0, 31, 5, 3.4, 3.4, 1.2, { r: 0.7, e: 0.6, o: 0.4 });
   }
   P(n, Ball, '#c98a50', 0, 36, 0, 5, 5, 5, { sp: 0.8 });
   const t = G(n, 0, 42, 0, [0.62, 0.5, 0]);
@@ -5995,7 +5994,7 @@ mk.telescope = () => {
   P(t, Cyl, '#b57a3c', 0, 27.4, 0, 9.4, 1.8, 9.4, { r: 1.2, sp: 0.95 });
   P(t, Ball, '#bfe6ff', 0, 28.4, 0, 7, 1.8, 7, { o: 0, e: 0.5, sp: 0.95 });
   P(t, Cyl, '#b57a3c', 0, -19, 0, 4.4, 5, 4.4, { r: 1.4, sp: 0.95 });
-  P(n, Star, '#ffe08a', 0, 30, 6, 3.4, 3.4, 1, { r: 0.7, e: 0.6, o: 0.4 });
+
   return n;
 };
 
@@ -6162,8 +6161,7 @@ mk.caplamp = () => {
 mk.lilypond = () => {
   const n = new Node();
   P(n, Cyl, '#8f9db0', 0, 1, 0, 48, 4.4, 32, { r: 4 });
-  P(n, Cyl, '#3f9fb0', 0, 4.4, 0, 42, 1.8, 26.5, { r: 1.6, o: 0, e: 0.28, sp: 1 });
-  P(n, Cyl, '#6fd3d0', -6, 5.2, -4, 25, 1.4, 13, { r: 1.2, o: 0, e: 0.22, sp: 1 });
+  P(n, Cyl, '#3f9fb0', 0, 4.4, 0, 42, 1.8, 26.5, { r: 1.2, o: 0, e: 0.2, sp: 0.2, m: WAT });
   for (const [x, z, r] of [
     [-20, 9, 10],
     [17, -8, 11],
@@ -6276,7 +6274,7 @@ mk.starbowl = () => {
   ])
     P(n, Ball, '#ffe08a', x, y, z, 8 * s, 12 * s, 7.4 * s, { e: 1.2, o: 0.4 });
   P(n, Ball, '#fff8e0', 0, 42, 6, 4, 6.4, 3, { e: 1.5, o: 0 });
-  P(n, Star, '#ffffff', 0, 63, 0, 5, 5, 1.6, { r: 1, e: 1.3, o: 0.4 });
+  P(n, Star, '#ffffff', 0, 60, 0, 5, 5, 1.6, { r: 1, e: 1.3, o: 0.4 });
   shine(n, '#ffd27a', 140, 0.6, 0, 46, 6);
   return n;
 };
@@ -6294,134 +6292,220 @@ mk.moonharp = () => {
   return n;
 };
 
-/* ===== Marsh and Silk, the newer friends. Both stand on the ground, at y 0 ===== */
+/* ===== Sionann and Silk, the newer friends. Both stand on the ground, at y 0.
+   Sionann the otter keeps the short name 'marsh' in the code, so that every old save still works ===== */
+const OtterTail = tube(
+  [...Array(18)].map((_, i) => {
+    const t = i / 17,
+      a = t * 2.1;
+    return [
+      0.62 * (1 - Math.cos(a)),
+      0.1 - 0.26 * Math.sin(t * 2.6) + 0.34 * t * t,
+      -0.82 * Math.sin(a) - 0.1 * t,
+    ];
+  }),
+  (t) => 0.24 * (1 - t * 0.72),
+  12,
+);
+
 mk.marsh = () => {
   const n = new Node(),
-    f = '#8cbf96', // moss green
-    d = '#6fa585',
-    c = '#eaf3d3';
+    f = '#a87b5f', // warm river brown
+    d = '#8a6250',
+    c = '#f4e4cc',
+    ink = '#4d3640';
+  P(n, OtterTail, f, 0, 9.4, -5, 36, 30, 34);
+  // broad webbed feet
   for (const s of [-1, 1]) {
-    P(n, Ball, d, s * 10, 2.8, 10, 8.2, 2.8, 8.6); // feet
+    P(n, Ball, d, s * 8.6, 2.8, 8.4, 6.6, 2.8, 8);
     for (const t of [-1, 0, 1])
-      P(n, Dot, d, s * 10 + t * 4.6, 2, 17.4 - Math.abs(t) * 1.4, 2.5, 2, 2.6, { o: 0.6 });
-    P(n, Ball, f, s * 12.5, 9.4, 0, 9, 9.4, 11.5); // folded legs
+      P(n, Dot, d, s * 8.6 + t * 3.8, 2.1, 15 - Math.abs(t) * 1.2, 2.2, 2, 2.4, { o: 0.6 });
   }
   n.body = G(n);
   const b = n.body;
-  P(b, Pear, f, 0, 20.5, 0, 17, 19, 14, { r: 4 });
-  P(b, Ball, c, 0, 17, 5, 12, 14, 10.4, { o: 0 });
-  // his arms rest on his tummy
+  P(b, Pear, f, 0, 21.5, 0, 15.6, 20.5, 13, { r: 4 });
+  P(b, Ball, c, 0, 19, 4.6, 10.6, 16, 9.8, { o: 0 });
+  // both paws hold a favourite smooth pebble
   n.arms = [-1, 1].map((s) => {
-    const a = G(b, s * 14.5, 28, 3, [0.5, 0, 0]);
-    P(a, Ball, f, 0, -6.5, 1, 4.5, 9, 4.7, { rot: [0, 0, s * 0.28] });
-    P(a, Ball, d, -s * 2.8, -14, 2.4, 3.9, 3.4, 3.7, { o: 0.7 });
+    const a = G(b, s * 12.4, 30, 3.4, [-0.5, 0, 0]);
+    P(a, Ball, f, -s * 2.6, -6.2, 3.2, 4.2, 9, 4.4, { rot: [-0.45, 0, -s * 0.42] });
+    P(a, Ball, d, -s * 6.6, -13, 7.2, 3.6, 3.3, 3.5, { o: 0.7 });
     return a;
   });
-  n.head = G(b, 0, 45, 1);
-  const h = n.head;
-  P(h, Ball, f, 0, 0, 0, 23, 16.8, 18);
-  P(h, Ball, c, 0, -5.4, 5.6, 17.4, 8.6, 12.8, { o: 0 });
-  for (const s of [-1, 1]) P(h, Ball, f, s * 12, 13.6, 4, 7.8, 7.8, 7.4);
-  n.eyes = mkface(h, 14.4, 9.3, 12.2, 3.7, { cheek: 0 });
-  blush(h, [0, 0, 0], [23, 16.8, 18], 15.6, -1.4, 3.9, 2.5);
-  P(onBall(h, [0, -5.4, 5.6], [17.4, 8.6, 12.8], 0, -1.6, 0.4), Smile, INKY, 0, 0, 0, 5.4, 4, 2.4, { o: 0 });
-  for (const s of [-1, 1]) P(h, Dot, '#6b9a78', s * 2.2, 3, 17.6, 0.8, 0.7, 0.6, { o: 0 });
-  // the lily that grew on him
-  const pad = G(h, 0, 17.6, -3.4, [-0.06, 0.3, 0.05]);
-  P(pad, Cyl, '#5f9f78', 0, 0, 0, 13.4, 1.5, 11.6, { r: 1.3 });
-  P(pad, Cyl, '#79b98d', 0, 1.3, 0, 10.6, 0.7, 9, { r: 0.6, o: 0 });
-  const lily = G(pad, -2, 2, 1);
+  P(b, Ball, '#a9c8cf', 0, 21.4, 17, 5.2, 4.6, 3.8, { sp: 0.9, o: 0.7 });
+  P(b, Dot, '#eaf8f6', -1.7, 23.4, 20, 1.3, 0.9, 0.5, { o: 0 });
+  // a long knitted scarf
+  P(b, RingF, '#4f9a96', 0, 34.6, 0.6, 13.4, 15, 12.2, { m: CLO, o: 0.8 });
+  const end = G(b, 7.6, 32.6, 12, [0.1, 0.3, 0.12]);
+  P(end, Box, '#4f9a96', 0, -6.4, 0, 3.6, 7.6, 1.3, { r: 1.2, m: CLO, o: 0.7 });
+  P(end, Box, '#f3dca4', 0, -8.4, 0.2, 3.7, 1.3, 1.4, { r: 0.6, m: CLO, o: 0 });
+  for (const x of [-2.2, 0, 2.2]) P(end, Dot, '#3f827f', x, -14.4, 0, 0.9, 2, 0.8, { o: 0.3 });
+  n.head = G(b, 0, 48.5, 1);
+  const h = n.head,
+    r = [19.4, 14.6, 15.6];
+  P(h, Ball, f, 0, 0, 0, ...r);
+  P(h, Ball, c, 0, -5.4, 4.4, 14.4, 8, 11.8, { o: 0 });
+  // small round ears, low at the sides
+  for (const s of [-1, 1]) {
+    P(h, Ball, f, s * 16.4, 7.6, -1.6, 4.8, 4.8, 3.2);
+    P(h, Ball, '#e8b7a6', s * 16.6, 7.6, 0.8, 2.6, 2.7, 1.4, { o: 0 });
+  }
+  n.eyes = mkface(h, 2.4, 13.4, 8.8, 3.5, { cheek: 0 });
+  blush(h, [0, 0, 0], r, 14, -3, 3.3, 2.1);
+  // the muzzle: two soft puffs, a wide nose and whiskers
+  P(h, Ball, c, 0, -7.4, 13, 3.6, 2.8, 3.4, { o: 0 });
+  for (const s of [-1, 1]) {
+    P(h, Ball, c, s * 3.9, -4.2, 14.4, 4.9, 3.9, 4, { o: 0.35 });
+    for (const t of [-1, 0, 1])
+      P(h, Barrel, '#fff8ea', s * 11.6, -4 + t * 1.9, 15.4 - t * 0.2, 0.32, 5, 0.32, {
+        o: 0.25,
+        rot: [0, s * 0.35, Math.PI / 2 + s * t * 0.2],
+      });
+  }
+  P(h, Ball, ink, 0, -1.3, 17.6, 3.3, 2.2, 1.9, { o: 0, sp: 0.9 });
+  P(h, Dot, '#ffffff', -1, -0.4, 19.2, 0.9, 0.5, 0.3, { o: 0, e: 0.6 });
+  P(h, Smile, INKY, 0, -6.4, 17.2, 2.9, 2.2, 1.7, { o: 0 });
+  // a reed hat, with the lily that grew on it
+  const hat = G(h, -1, 12.4, -3, [-0.2, 0, 0.1]);
+  P(hat, Cyl, '#d9bd7a', 0, 0, 0, 15.6, 1.2, 14.4, { r: 1.1 });
+  P(hat, Cone, '#e6cd8f', 0, 5, 0, 11.4, 5.6, 10.6, { r: 3 });
+  P(hat, RingF, '#b8955a', 0, 1.6, 0, 10.4, 7, 9.7, { o: 0 });
+  const lily = G(hat, 8.4, 2.6, 7.6, [0.3, 0.4, -0.2]);
+  P(lily, Cyl, '#5f9f78', 0, -0.4, 0, 5.6, 0.7, 5, { r: 0.6, o: 0.5 });
   for (let i = 0; i < 6; i++) {
     const a = (i * TAU) / 6;
-    P(lily, Ball, i % 2 ? '#ffc3dd' : '#ffd9ea', Math.sin(a) * 3.8, 2.2, Math.cos(a) * 3.8, 2.7, 3.3, 2.7, {
-      o: 0.6,
+    P(lily, Ball, i % 2 ? '#ffc3dd' : '#ffd9ea', Math.sin(a) * 2.7, 1.8, Math.cos(a) * 2.7, 2, 2.6, 2, {
+      o: 0.5,
       e: 0.12,
     });
   }
-  P(lily, Dot, '#ffe59a', 0, 4, 0, 2.3, 2.2, 2.3, { e: 0.8, o: 0.3 });
-  // a scarf of two leaves, tied at the front
-  P(b, RingF, '#4f8f86', 0, 32.6, 1, 14.2, 13, 12.4, { m: CLO, o: 0.8 });
-  P(b, Leaf, '#5fa593', -4.6, 25.6, 14.4, 4.2, 7.4, 2, { rot: [0.22, 0, 0.32], o: 0.7 });
-  P(b, Leaf, '#4f8f86', 4.2, 26.6, 14.6, 3.7, 6.4, 1.9, { rot: [0.2, 0, -0.38], o: 0.7 });
-  P(b, Ball, '#6db7a3', 0, 31.6, 15, 3, 2.8, 2.5, { o: 0.7 });
+  P(lily, Dot, '#ffe59a', 0, 3.2, 0, 1.7, 1.6, 1.7, { e: 0.8, o: 0.3 });
   return n;
 };
 
+// Silk: a round, fluffy silk moth. No gown, no arms and legs, only fluff, wings and tiny feet
 mk.silk = () => {
   const n = new Node(),
-    gown = '#9b7bb8', // soft plum
+    cream = '#fdf0e2',
+    snow = '#fffaf2',
     dark = '#7f619e',
-    cream = '#fdf0e2';
-  // wings first, folded like a cloak behind her
+    honey = '#f0c983';
+  // each side has a big wing in front and a small one behind, which flutter a little apart
   n.wings = [-1, 1].map((s) => {
-    const w = G(n, s * 6, 31, -8.5, [0, s * 0.42, 0]);
-    P(w, Ball, '#c3a4dd', s * 14, 7, 0, 17, 15.5, 2.5, { rot: [0, 0, s * 0.42] });
-    P(w, Ball, '#a888c9', s * 11.5, -13, 0.4, 12.6, 14.5, 2.3, { rot: [0, 0, -s * 0.3] });
+    const w = G(n, s * 5, 27, -8, [0, s * 0.4, 0]),
+      low = (w.low = G(w, 0, -2, -1.4)),
+      top = (w.top = G(w));
+    P(low, Ball, '#a888c9', s * 15, -9, 0, 15.6, 12.6, 1.8, { rot: [0, 0, -s * 0.5] });
+    P(top, Ball, '#b795d6', s * 21, 11, 0, 24, 15, 2, { rot: [0, 0, s * 0.5] });
     // the same marks front and back, so she looks right from every side
     for (const z of [-1, 1]) {
-      P(w, Ball, '#fbe0a8', s * 17.5, 9, z * 2, 6.4, 6.4, 1, { o: 0, e: 0.35 });
-      P(w, Dot, '#8a62a6', s * 17.5, 9, z * 2.7, 2.7, 2.7, 0.7, { o: 0 });
-      P(w, Dot, '#fbe0a8', s * 13.5, -17, z * 2, 3.6, 4, 0.9, { o: 0, e: 0.35 });
+      P(low, Ball, '#d9c2ea', s * 14.6, -8.6, z * 1.1, 11.6, 9, 1.2, { o: 0, rot: [0, 0, -s * 0.5] });
+      P(low, Dot, '#fbe0a8', s * 18.6, -11.6, z * 2.1, 3.8, 3.6, 0.7, { o: 0, e: 0.3 });
+      P(top, Ball, '#d5bdea', s * 20, 10.4, z * 1.2, 19.4, 11.2, 1.4, { o: 0, rot: [0, 0, s * 0.5] });
+      P(top, Ball, '#fbe0a8', s * 25.6, 13.4, z * 2.3, 6.2, 6.2, 0.9, { o: 0, e: 0.35 });
+      P(top, Dot, '#8a62a6', s * 25.6, 13.4, z * 3, 3.2, 3.2, 0.7, { o: 0 });
+      P(top, Dot, '#ffffff', s * 24.6, 14.6, z * 3.6, 1, 1, 0.4, { o: 0, e: 0.6 });
+      P(top, Dot, honey, s * 12.4, 6, z * 2.4, 2.6, 2.6, 0.7, { o: 0, e: 0.3 });
+    }
+    // scallops along the edge of the big wing
+    for (let i = 0; i < 5; i++) {
+      const u = -0.5 + i * 0.42,
+        x = Math.cos(u) * 23,
+        y = Math.sin(u) * 14.2;
+      P(
+        top,
+        Ball,
+        '#f3dfc4',
+        s * (21 + x * Math.cos(0.5) - y * Math.sin(0.5)),
+        11 + x * Math.sin(0.5) + y * Math.cos(0.5),
+        0,
+        2.9,
+        2.9,
+        1.6,
+        { o: 0.5 },
+      );
     }
     return w;
   });
-  for (const s of [-1, 1]) P(n, Ball, dark, s * 5.8, 2.7, 7.4, 5.2, 2.7, 6.4);
+  // four small feet, half hidden under the fluff
+  for (const [x, z] of [
+    [-5.4, 9],
+    [5.4, 9],
+    [-9, 1.4],
+    [9, 1.4],
+  ])
+    P(n, Ball, dark, x, 1.9, z, 3.1, 1.9, 3.7, { o: 0.7 });
   n.body = G(n);
   const b = n.body;
-  P(b, Pear, gown, 0, 20.4, 0, 15.6, 19.2, 13, { r: 4, m: CLO });
-  P(b, Ball, '#efe0f2', 0, 15.4, 5.6, 9, 13, 8.3, { o: 0, m: CLO });
-  for (const y of [9.5, 15.5, 21.5])
-    P(b, Dot, GOLD, 0, y, 13.9 - Math.abs(y - 15) * 0.12, 1.3, 1.3, 0.9, { o: 0, e: 0.4 });
-  // a warm shawl, and a ruff of moth fluff
-  P(b, RingF, '#f0c983', 0, 32, 0.4, 14.4, 15, 12.6, { m: CLO, o: 0.8 });
-  for (let i = 0; i < 11; i++) {
-    const a = (i * TAU) / 11;
-    P(
-      b,
-      Ball,
-      i % 2 ? '#fff7ec' : cream,
-      Math.sin(a) * 10.6,
-      36.4 - Math.cos(a) * 1.2,
-      Math.cos(a) * 9.6 + 0.6,
-      4.7,
-      4.1,
-      4.3,
-      { o: 0.6 },
-    );
-  }
-  n.head = G(b, 0, 50, 1);
-  const h = n.head;
-  P(h, Ball, cream, 0, 0, 0, 17.6, 15.8, 15.6);
-  P(h, Ball, '#fff9ef', 0, 9.6, 5.6, 8.4, 5, 7, { o: 0 }); // a tuft on her brow
-  n.eyes = mkface(h, 0.4, 13.7, 6.9, 3.3, { cheek: 0 });
-  blush(h, [0, 0, 0], [17.6, 15.8, 15.6], 11.4, -4.6, 3.3, 2.1);
-  P(h, Smile, INKY, 0, -4.4, 15.1, 2.7, 2.3, 2, { o: 0 });
+  P(b, Ball, cream, 0, 18.6, 0, 17, 17, 15, { m: FUR });
+  // soft bands, like a bumblebee in its pyjamas
+  for (const [y, k, c] of [
+    [9.4, 16, '#c9abe0'],
+    [17.8, 18.1, '#d9c2ea'],
+  ])
+    P(b, Ball, c, 0, y, 0, k, 3.4, k * 0.885, { o: 0, m: FUR });
+  // two tiny feet tucked under her chin
+  for (const s of [-1, 1]) P(b, Ball, dark, s * 4.4, 25.4, 14.6, 2.4, 2.6, 2.6, { o: 0.6 });
+  // the ruff: a honey-coloured row, and a white one on top
+  for (const [k, R0, y, z0, c, c2] of [
+    [13, 14.4, 30.6, 5.4, honey, '#f7dba6'],
+    [12, 12, 35.4, 5.6, snow, cream],
+  ])
+    for (let i = 0; i < k; i++) {
+      const a = ((i + (k & 1) / 2) * TAU) / k;
+      P(
+        b,
+        Ball,
+        i % 2 ? c : c2,
+        Math.sin(a) * R0,
+        y - Math.cos(a) * 1.4,
+        Math.cos(a) * R0 * 0.86,
+        z0,
+        z0 * 0.86,
+        z0,
+        {
+          o: 0.5,
+          m: FUR,
+        },
+      );
+    }
+  n.head = G(b, 0, 49, 1);
+  const h = n.head,
+    r = [18.4, 15.6, 15.8];
+  P(h, Ball, cream, 0, 0, 0, ...r);
+  for (const [x, y, z, k] of [
+    [0, 14.6, 5, 4.6],
+    [-4.6, 14, 3.4, 3.8],
+    [4.6, 14, 3.4, 3.8],
+    [0, 15.4, 0, 4.6],
+  ])
+    P(h, Ball, snow, x, y, z, k, k * 0.9, k, { o: 0.4, m: FUR }); // a tuft on her brow
+  n.eyes = mkface(h, -0.4, 13.7, 7.4, 3.9, { cheek: 0 });
+  blush(h, [0, 0, 0], r, 12.8, -5.6, 3.4, 2.1);
+  P(h, Smile, INKY, 0, -5.6, 15, 2.6, 2.2, 2, { o: 0 });
+  // feathery antennae, like two little ferns
   n.ants = [-1, 1].map((s) => {
-    const a = G(h, s * 6, 13.2, 1.5, [0.12, 0, -s * 0.5]);
-    P(a, Barrel, dark, 0, 9, 0, 1.15, 10.4, 1.15, { o: 0.5 });
-    for (let i = 0; i < 5; i++)
+    const a = G(h, s * 6.4, 12.6, 1.5, [0.12, 0, -s * 0.5]);
+    P(a, Barrel, dark, 0, 10, 0, 0.9, 11.6, 0.9, { o: 0.4 });
+    for (let i = 0; i < 8; i++) {
+      const u = i / 7,
+        w = 1.4 + 4.4 * Math.sin(Math.PI * (0.16 + u * 0.76));
       for (const q of [-1, 1])
-        P(a, Ball, '#c9a6dd', q * (3.5 - i * 0.35), 7 + i * 3, 0, 3.4 - i * 0.35, 1.35, 1.2, {
-          o: 0.4,
-          rot: [0, 0, q * 0.55],
+        P(a, Ball, i % 2 ? '#c9a6dd' : '#d9bfea', q * w * 0.8, 4.6 + i * 2.35, 0, w, 1.05, 0.9, {
+          o: 0.3,
+          rot: [0, 0, q * 0.6],
         });
-    P(a, Dot, GOLD, 0, 21, 0, 2.3, 2.3, 2.3, { e: 0.9, o: 0.5 });
+    }
     return a;
   });
-  // one arm rests, and the other holds up a little lantern on a ribbon
-  const rest = G(b, -13, 29, 3, [0.45, 0, -0.2]);
-  P(rest, Ball, gown, 0, -6, 1, 3.9, 8, 4.1, { m: CLO });
-  P(rest, Ball, cream, 2, -13, 2, 3, 2.8, 2.9, { o: 0.6 });
-  const up = G(b, 13, 29, 4);
-  P(up, Ball, gown, 4.2, 1, 3, 7.8, 3.9, 4.2, { m: CLO, rot: [0, -0.4, 0.34] });
-  P(up, Ball, cream, 11, 4.4, 6, 3, 2.9, 2.9, { o: 0.6 });
-  n.lan = G(b, 24.4, 32.4, 10.4);
-  P(n.lan, Barrel, '#f3a6bd', 0, -2.6, 0, 0.9, 4.4, 0.9, { o: 0.3 });
-  P(n.lan, Ball, '#ffdf9e', 0, -13, 0, 6.4, 7.2, 6.4, { e: 0.85, o: 0.8 });
-  for (const y of [-6.4, -19.6]) P(n.lan, Cyl, '#c98a50', 0, y, 0, 3.5, 1.2, 3.5, { r: 0.9, o: 0.6 });
+  // a little lantern on a ribbon, tied to her ruff
+  n.lan = G(b, 11.4, 27, 14.6);
+  P(n.lan, Barrel, '#f3a6bd', 0, -2.6, 0, 0.8, 4.4, 0.8, { o: 0.3 });
+  P(n.lan, Ball, '#ffdf9e', 0, -12, 1, 5.2, 6, 5.2, { e: 0.85, o: 0.8 });
+  for (const y of [-6.4, -17.6]) P(n.lan, Cyl, '#c98a50', 0, y, 1, 2.9, 1.1, 2.9, { r: 0.8, o: 0.6 });
   for (const s of [-1, 1])
     P(n.lan, Ball, '#f3a6bd', s * 2.6, 0.6, 0.6, 2.8, 1.6, 1.2, { o: 0.5, rot: [0, 0, s * 0.5] });
-  shine(n.lan, '#ffc987', 76, 0.5, 0, -13, 0);
+  shine(n.lan, '#ffc987', 70, 0.45, 0, -12, 1);
   return n;
 };
 
@@ -6430,20 +6514,27 @@ idle.marsh = (n, T) => {
   const q = Math.sin(T * 1.7) * 0.018;
   n.body.s = [1 - q, 1 + q, 1 - q];
   n.head.r = [Math.sin(T * 0.85) * 0.035, Math.sin(T * 0.5) * 0.1, Math.sin(T * 0.62) * 0.05];
-  n.arms.forEach((a, i) => (a.r[0] = 0.5 + Math.sin(T * 1.7 + i * 0.6) * 0.05));
+  n.arms.forEach((a, i) => (a.r[0] = -0.5 + Math.sin(T * 1.7 + i * 0.6) * 0.03));
 };
 
 idle.silk = (n, T) => {
   shutEyes(n, (T + 2.4) % 3.9 < 0.15);
-  const q = Math.sin(T * 2) * 0.015;
+  const q = Math.sin(T * 2) * 0.015,
+    // slow, sleepy wingbeats, and a quick flutter now and then
+    fl = Math.sin(T * 1.6) * 0.13 + Math.max(0, Math.sin(T * 0.8)) ** 6 * Math.sin(T * 15) * 0.17;
   n.body.s = [1 - q, 1 + q, 1 - q];
   n.head.r = [Math.sin(T * 0.9) * 0.03, Math.sin(T * 0.55) * 0.09, Math.sin(T * 0.75) * 0.06];
   n.ants.forEach((a, i) => (a.r[2] = (i ? -1 : 1) * (0.5 + Math.sin(T * 2.3 + i) * 0.06)));
-  n.wings.forEach((w, i) => (w.r[1] = (i ? 1 : -1) * (0.42 + Math.sin(T * 1.3) * 0.12)));
-  n.lan.r = [Math.sin(T * 1.6) * 0.09, 0, Math.sin(T * 1.9) * 0.1];
+  n.wings.forEach((w, i) => {
+    const s = i ? 1 : -1;
+    w.r[1] = s * (0.4 + fl);
+    w.low.r[1] = s * (0.1 + Math.sin(T * 1.6 - 0.7) * 0.07);
+    w.top.r[2] = s * Math.sin(T * 1.6 + 0.5) * 0.04;
+  });
+  n.lan.r = [Math.sin(T * 1.6) * 0.07, 0, Math.sin(T * 1.9) * 0.08];
 };
 
-// Marsh's place: a toadstool seat with his watering can, a jar of glow, and some reeds
+// Sionann's place: a toadstool seat with the watering can, a jar of glow, and some reeds
 mk.marshspot = () => {
   const n = new Node();
   P(n, Cyl, '#8fa79f', 0, -0.6, 1, 42, 2.2, 20, { r: 1.8, o: 0.7 });
@@ -6537,7 +6628,7 @@ mk.spool = () => {
   return n;
 };
 
-// Marsh's and Silk's gifts: blueprints for Build Mode
+// Sionann's and Silk's gifts: blueprints for Build Mode
 mk.reedlamp = () => {
   const n = new Node();
   P(n, Ball, '#7fae7c', 0, 1.4, 0, 16, 3.4, 12.6, { o: 0.7 });
@@ -6586,7 +6677,7 @@ mk.silkline = () => {
     P(l, Cyl, '#8d5f4c', 0, -3.6, 0, 0.6, 3.6, 0.6, { r: 0.4, o: 0.2, sway: 0.02 });
     P(l, Ball, c, 0, -7 - 8 * k, 0, 7.4 * k, 8.4 * k, 7.4 * k, { e: 0.8, o: 0.8, sway: 0.02 });
     P(l, Cyl, '#c98a50', 0, -7, 0, 3.4, 1.1, 3.4, { r: 0.8, o: 0.5, sway: 0.02 });
-    P(l, Barrel, c, 0, -11 - 17 * k, 0, 1, 3.6, 1, { o: 0.3, sway: 0.03 });
+    P(l, Barrel, c, 0, -9 - 16.4 * k, 0, 1, 3.6, 1, { o: 0.3, sway: 0.03 });
   }
   shine(n, '#ffb9a0', 150, 0.42, 0, 50, 8);
   return n;
@@ -6858,8 +6949,11 @@ mk.cathouse = () => {
   // wind chimes by the door
   const w = G(n, -44, 54, 46);
   P(w, Cyl, '#cf9c70', 0, 0, 0, 6.4, 1.2, 6.4, { r: 0.9, o: 0.6 });
+  P(w, Cyl, DARKW, 0, 2.6, 0, 0.6, 3, 0.6, { r: 0.4, o: 0.3 }); // the hook under the roof
+  P(w, Cyl, DARKW, 0, -12, 0, 0.35, 11.4, 0.35, { r: 0.2, o: 0, sway: 0.05 });
   for (let i = 0; i < 4; i++) {
     const a = (i * TAU) / 4 + 0.4;
+    P(w, Cyl, DARKW, Math.sin(a) * 4, -2.6, Math.cos(a) * 4, 0.35, 2.6, 0.35, { r: 0.2, o: 0 });
     P(
       w,
       Barrel,
@@ -6936,7 +7030,7 @@ mk.flyhouse = () => {
   return n;
 };
 
-// Marsh: a reed hut on stilts, happiest beside water
+// Sionann: a reed hut on stilts, happiest beside water
 mk.marshhouse = () => {
   const n = new Node(),
     REED = ['#a3b06a', '#8f9d5c', '#b7c27e'];
@@ -6983,6 +7077,8 @@ mk.marshhouse = () => {
   // steps down, a railing, lily pads and a lantern on a reed
   for (let i = 0; i < 3; i++)
     P(n, Box, '#a8805f', -9, 18.4 - i * 7.6, 50 + i * 5, 13, 2.2, 4.4, { r: 1.6, o: 0.8 });
+  for (const s of [-1, 1])
+    P(n, Box, '#84644c', -9 + s * 9.6, 10.2, 54.4, 1.6, 12, 2.6, { r: 1, o: 0.6, rot: [-0.58, 0, 0] });
   for (const x of [-46, 14, 46]) P(n, Barrel, '#75594a', x, 34, 43, 2.3, 10, 2.3, { o: 0.7 });
   P(n, Barrel, '#a8805f', 30, 42, 43, 1.9, 17, 1.9, { rot: [0, 0, Math.PI / 2], o: 0.7 });
   for (const [x, z, s] of [
@@ -7048,9 +7144,14 @@ mk.silkhouse = () => {
     });
     P(n, Dot, '#fff3dc', s * 40, 43, 40, 3, 3, 0.8, { e: 0.4, o: 0 });
   }
+  // a little arm on each pole, for the lanterns to hang from
+  for (const s of [-1, 1]) {
+    P(n, Barrel, '#cf9c70', s * 47, 54, 42.6, 1.5, 6.4, 1.5, { rot: [Math.PI / 2, 0, 0], o: 0.6 });
+    P(n, Barrel, '#cf9c70', s * 38, 54, 46.6, 1.5, 13, 1.5, { rot: [0, 0, Math.PI / 2], o: 0.6 });
+  }
   paper(n, -47, 53, 46, '#ffd08a', 0.85);
-  paper(n, -30, 50, 47, '#f6b0c6', 0.72);
-  paper(n, 30, 50, 47, '#cdb4f2', 0.72);
+  paper(n, -30, 53, 46.6, '#f6b0c6', 0.72);
+  paper(n, 30, 53, 46.6, '#cdb4f2', 0.72);
   paper(n, 47, 53, 46, '#ffd08a', 0.85);
   shine(n, '#ffb9a0', 170, 0.42, 0, 44, 50);
   return n;
@@ -7458,7 +7559,7 @@ const cragA = (k = 1) => {
     [22, 78, 6, 15],
     [-4, 50, 28, 13],
   ])
-    P(n, Ball, '#6f9c8c', x, y * k * 1.08, z, r * 1.2, r * 0.36, r, { o: 0.5, sp: 0.08 });
+    P(n, Ball, '#6f9c8c', x, y * k * 1.06, z - 5, r * 1.1, r * 0.5, r, { o: 0.5, sp: 0.08 });
   for (const [x, z, h, t, c] of [
     [46, 34, 17, -0.35, '#b58cf2'],
     [54, 26, 11, -0.6, '#8fb4ff'],
@@ -7785,7 +7886,7 @@ mk.greenhouse = () => {
             k % 2 ? '#ffc3d4' : '#e6dcff',
             x + Math.sin(k * 1.3 + i) * 3 + 3,
             y - k * 7,
-            z + out + 4,
+            z + out + 2.6,
             2,
             2,
             1.7,
@@ -7863,8 +7964,8 @@ mk.greenhouse = () => {
     // a star and a moon over the ridge
     P(g, Ball, BRASS, 0, 160, z, 4, 4, 4, { o: 0.7 });
     k
-      ? P(g, Star, '#ffe59a', 0, 173, z, 9, 9, 3, { e: 0.8, r: 1.6, o: 0.7 })
-      : P(g, Moonlet, '#ffe9b8', 0, 172, z, 8, 8, 3, { e: 0.5, o: 0.7 });
+      ? P(g, Star, '#ffe59a', 0, 171, z, 9, 9, 3, { e: 0.8, r: 1.6, o: 0.7 })
+      : P(g, Moonlet, '#ffe9b8', -1.5, 169.6, z, 8, 8, 3, { e: 0.5, o: 0.7, rot: [0, 0, -0.35] });
   });
 
   // the walls and the lower part of the roof. The ridge is left open to the sky
@@ -7931,7 +8032,7 @@ mk.greenhouse = () => {
       [50, 0.32],
       [62, -0.2],
     ]) {
-      P(g, Box, y > 55 ? '#8d5f4c' : '#b5805a', 55.5, y, z + 3, 19, 4.4, 1.5, {
+      P(g, Box, y > 55 ? '#8d5f4c' : '#b5805a', 55.5, y, z + (y > 55 ? 3 : 4.2), 19, 4.4, 1.5, {
         r: 1.2,
         o: 0.6,
         rot: [0, 0, r],
@@ -8005,18 +8106,18 @@ MODELS.push(
     0,
   ],
   ['glassbed', 'Greenhouse bed', 'Stone trim and star gems. Every seed is welcome.', 0],
-  ['marsh', 'Marsh', 'The Pond Keeper. Brings rain, and knows how hybrids grow.', 1],
+  ['marsh', 'Sionann', 'The Pond Keeper, a river otter. Brings rain, and knows how hybrids grow.', 1],
   ['silk', 'Silk', 'The Lantern Weaver. Mends your light, and knows the crystals.', 2],
-  ['marshspot', 'Marsh’s waterside stool', 'Where Marsh waits, beside the pond.', 1],
+  ['marshspot', 'Sionann’s waterside stool', 'Where Sionann waits, beside the pond.', 1],
   ['silkspot', 'Silk’s loom', 'Where Silk weaves light into lanterns.', 2],
   ['owlhouse', 'Hoots’ Treehouse', 'A hollow oak stump with a lookout on top.', 0],
   ['cathouse', 'Nimbus’s Starlight Cabin', 'The best roof in the village for naps.', 0],
   ['flyhouse', 'Pip’s Cozy Nook', 'You can always tell when Pip is home.', 0],
-  ['marshhouse', 'Marsh’s Pondside Shack', 'Happiest on stilts, beside the water.', 1],
+  ['marshhouse', 'Sionann’s Pondside Shack', 'Happiest on stilts, beside the water.', 1],
   ['silkhouse', 'Silk’s Lantern Cottage', 'Draped in silk and full of light.', 2],
-  ['reedlamp', 'Reed lantern', 'Marsh’s blueprint.', 1],
+  ['reedlamp', 'Reed lantern', 'Sionann’s blueprint.', 1],
   ['silkline', 'Silk lantern line', 'Silk’s blueprint.', 2],
-  ['can', 'Copper watering can', 'Part of Marsh’s story.', 1],
+  ['can', 'Copper watering can', 'Part of Sionann’s story.', 1],
   ['spool', 'Spool of moonthread', 'Part of Silk’s story.', 2],
   ['bush', 'Leafy bush', 'Free to plant, in Greenery.', 0],
   ['berrybush', 'Moonberry bush', 'Its berries hold a little moonlight.', 0],
@@ -8097,7 +8198,7 @@ mk.well = () => {
   }
   P(n, Cyl, '#2f2a52', 0, 20, 0, 24.5, 1.4, 21, { r: 1, o: 0 });
   n.water = G(n);
-  P(n.water, Cyl, '#5cc4cb', 0, 21.4, 0, 24, 1.2, 20.5, { r: 1, o: 0, e: 0.5, sp: 1 });
+  P(n.water, Cyl, '#5cc4cb', 0, 21.4, 0, 24, 1.2, 20.5, { r: 1, o: 0, e: 0, sp: 0.1, m: WAT });
   shine(n.water, '#8fe3ff', 130, 0.4, 0, 30, 6);
   n.stars = [0, 1, 2, 3].map((i) => {
     const q = G(n.water, 0, 24, 0);
@@ -8112,7 +8213,7 @@ mk.well = () => {
   P(n.roof, Cone, '#a488c8', 0, 25, 0, 21, 9, 17, { r: 4, o: 0.6 });
   P(n.roof, Moonlet, GOLD, 0, 39, 0, 6, 6, 2, { e: 0.6, o: 0.6 });
   // the bucket on its rope
-  n.pail = G(n, 0, 64, 4);
+  n.pail = G(n, 0, 65.4, 0); // tied to the beam under the roof
   P(n.pail, Cyl, '#d8c69a', 0, -9, 0, 0.7, 9, 0.7, { o: 0.3 });
   P(n.pail, Cyl, '#b5805a', 0, -22, 0, 5.6, 5, 5.6, { r: 1.6 });
   P(n.pail, Cyl, '#8d5f4c', 0, -20, 0, 6, 0.9, 6, { r: 0.6, o: 0.4 });
@@ -8215,12 +8316,15 @@ mk.jetty = () => {
     const z = 14 - i * 10;
     P(n.ok, Box, i % 2 ? '#b5805a' : '#c08a62', 0, 11, z, 26, 1.8, 4.5, { r: 1.4, o: 0.7 });
     if (![2, 4, 5, 7].includes(i))
-      P(n.sad, Box, '#8d6a55', (i % 3) * 3 - 3, 8 - i * 0.5, z, 24, 1.6, 4.2, {
+      P(n.sad, Box, '#8d6a55', (i % 3) * 3 - 3, 10.4, z, 24, 1.6, 4.2, {
         r: 1.3,
         o: 0.7,
         rot: [0.06, 0.1 * (i % 2 ? 1 : -1), 0.07],
       });
   }
+  // two long beams carry the planks
+  for (const x of [-22.6, 22.6])
+    P(n, Barrel, '#75594a', x, 7, -27, 2.4, 42, 2.4, { rot: [Math.PI / 2, 0, 0], o: 0.7 });
   for (const x of [-26, 26])
     for (const z of [12, -28, -66]) {
       P(n, Barrel, '#75594a', x, 9, z, 3.2, 14, 3.2);
@@ -8233,7 +8337,7 @@ mk.jetty = () => {
   P(l, Cone, '#c98a50', 0, 13, 0, 5.4, 2.8, 5.4, { r: 0.8, o: 0.6 });
   shine(l, '#8ff0d2', 90, 0.5, 0, 6, 2);
   P(n.ok, Cyl, '#b5805a', 16, 18, -4, 6, 5.6, 6, { r: 1.4 });
-  P(n.ok, Cyl, '#5cc4cb', 16, 23, -4, 5, 0.8, 5, { r: 0.6, o: 0, e: 0.3 });
+  P(n.ok, Cyl, '#5cc4cb', 16, 23, -4, 5, 0.8, 5, { r: 0.6, o: 0, e: 0.25, sp: 0.2, m: WAT });
   return n;
 };
 
@@ -8255,7 +8359,8 @@ const fishOf =
     q.s = [s, s, s];
     P(q, Ball, body, 0, 0, 0, 14, 9, 6, { e: 0.12 });
     P(q, Ball, belly, 1, -2.6, 0, 11.6, 6, 5.6, { o: 0, e: 0.12 });
-    if (tail) P(q, Moonlet, fin, -18, 0, 0, 9, 9, 2, { e: 0.4, rot: [0, 0, Math.PI] });
+    if (tail)
+      P(q, Moonlet, fin, -20.4, 0, 0, 9, 9, 2.4, { e: 0.4 }); // the round side joins the body
     else
       for (const t of [-1, 1])
         P(q, Ball, fin, -16, t * 4, 0, 5.6, 3.4, 1.4, { rot: [0, 0, t * -0.7], e: 0.25 });
@@ -8313,7 +8418,7 @@ mk.fish_boot = () => {
   P(n, Cyl, '#5d3f3a', 2, 1.4, 0, 12, 1.6, 7, { r: 1.2, o: 0.5 });
   P(n, Cyl, '#c98a50', -3, 24, 0, 7.2, 1.8, 6.8, { r: 1.2, o: 0.6 });
   P(n, Ball, '#7fae7c', 1, 25.4, 2, 4.4, 2.4, 3.4, { o: 0.5 });
-  P(n, Drop, '#a9e6ff', 9, 13, 3, 1.6, 2.4, 1.6, { e: 0.4, o: 0.3 });
+  P(n, Drop, '#a9e6ff', 5, 11.8, 3, 1.6, 2.4, 1.6, { e: 0.4, o: 0.3 });
   return n;
 };
 // --- Bramble's treats ---
@@ -8341,7 +8446,7 @@ mk.treat_pie = () => {
   const n = new Node();
   P(n, Cyl, '#a9b8d8', 0, 4, 0, 15, 3.6, 13, { r: 2.4 });
   P(n, Ball, '#e0b070', 0, 7, 0, 13.4, 5.6, 11.6);
-  P(n, Moonlet, '#fff3dc', 0, 12.4, 1, 4.6, 4.6, 1.2, { rot: [-1.3, 0, 0], o: 0.4 });
+  P(n, Moonlet, '#fff3dc', 0, 12.9, 1, 4.6, 4.6, 1.6, { rot: [-1.48, 0, 0], o: 0.4 });
   for (let i = 0; i < 9; i++) {
     const a = (i * TAU) / 9;
     P(n, Ball, '#d29a58', Math.sin(a) * 13.4, 6.6, Math.cos(a) * 11.6, 2.6, 2, 2.6, { o: 0.4 });
@@ -8385,50 +8490,78 @@ mk.bakery = () => {
     P(k, Ball, col, x, 42, z, 5.4, 3.6, 5);
   P(k, Cyl, '#7d86e0', 18, 44.4, 4, 3.6, 0.8, 3.4, { r: 0.6, o: 0, e: 0.3 });
   shine(k, '#ffb45c', 130, 0.45, -22, 48, 18);
-  // Bramble
-  const b = (n.bram = G(n, 52, 0, 14, [0, -0.2, 0]));
+  // Bramble, as round and warm as a loaf. He stands beside his cart, clear of the awning
+  const b = (n.bram = G(n, 73, 0, 16, [0, -0.22, 0]));
   const f = '#8d8798',
     w = '#fbf4ea',
-    ink = '#4a4358';
-  for (const s of [-1, 1]) P(b, Ball, ink, s * 7.5, 3, 4, 6.4, 3.6, 8);
-  P(b, Pear, f, 0, 20, 0, 17.5, 19, 14.5, { r: 4 });
-  P(b, Ball, '#fff0dc', 0, 16, 5.4, 13, 13, 10.4, { o: 0.4, m: CLO }); // the apron
-  P(b, Box, '#e58aa6', 0, 14, 15.6, 5, 3.4, 0.8, { r: 1, o: 0.5, m: CLO });
+    ink = '#4a4358',
+    white = '#fff8ee';
+  for (const s of [-1, 1]) P(b, Ball, ink, s * 11, 3.4, 6, 8.4, 4, 10);
+  // big shoulders, and a bigger tummy
+  P(b, Pear, f, 0, 29, -1, 21.6, 27, 19, { r: 6 });
+  P(b, Ball, f, 0, 24, 3.4, 32, 22.4, 26);
+  // the apron, its bib, a pocket and a wooden spoon
+  P(b, Ball, '#fff0dc', 0, 23.6, 12.4, 23, 18.6, 19.4, { o: 0.5, m: CLO });
+  P(b, Ball, '#fff0dc', 0, 38, 8.4, 11.6, 10, 12.2, { o: 0.4, m: CLO });
+  P(b, RingF, '#e58aa6', 0, 47.6, 0, 16.4, 17, 14.6, { m: CLO, o: 0.8 }); // a neckerchief
+  P(b, Cone, '#e58aa6', 0, 40, 14.4, 5.6, 5.4, 2, { rot: [Math.PI + 0.24, 0, 0], r: 1.4, m: CLO, o: 0.7 });
+  const pk = G(b, 0, 17, 30.2, [0.3, 0, 0]);
+  P(pk, Barrel, '#c98a50', 3, 5, -0.6, 1, 7, 1, { o: 0.4, rot: [0, 0, -0.16] });
+  P(pk, Ball, '#d9a066', 4.4, 12.6, -0.6, 2.6, 3.4, 1.4, { o: 0.4, rot: [0, 0, -0.16] });
+  P(pk, Box, '#e58aa6', 0, 0, 0, 7.4, 5.4, 1.6, { r: 1.6, o: 0.6, m: CLO });
+  P(pk, Heart, '#fff0dc', -1, 0, 1.7, 2.6, 2.6, 0.7, { o: 0, r: 0.5 });
   n.arms = [-1, 1].map((s) => {
-    const a = G(b, s * 14, 27, 3, [0.7, 0, s * 0.25]);
-    P(a, Ball, f, 0, -6, 0, 4.6, 8.6, 4.8);
-    P(a, Ball, ink, 0, -13, 0.6, 4.2, 3.8, 4.2, { o: 0.7 });
+    const a = G(b, s * 23, 39, 12, [-0.9, 0, 0]);
+    P(a, Ball, f, s * 3, -7.4, 1, 7, 11.4, 7.2, { rot: [0, 0, s * 0.1] });
+    P(a, Ball, white, s * 1.6, -14, 1.4, 6.4, 3.2, 6.6, { m: CLO, o: 0.5 }); // rolled sleeves
+    P(a, Ball, ink, -s * 0.6, -19.4, 1.6, 5.6, 5, 5.6, { o: 0.7 });
     return a;
   });
-  const h = (n.head = G(b, 0, 46, 1));
-  P(h, Ball, w, 0, 0, 0, 18.5, 15.5, 15.5);
+  // the evening's best bun, held out to you
+  const bun = G(n.arms[0], 1, -23, 6.4, [1.1, 0, 0]);
+  P(bun, Cyl, '#a9b8d8', 0, -1.6, 0, 8.4, 1, 8.4, { r: 0.8, o: 0.6 });
+  P(bun, Ball, '#e6a860', 0, 2, 0, 6, 4.2, 5.8, { o: 0.7 });
+  P(bun, Ball, '#fff3dc', 0, 5, 0, 3.8, 1.6, 3.8, { o: 0 });
+  P(bun, Dot, '#ff8fb0', 0, 6.8, 0, 1.4, 1.3, 1.4, { o: 0.3 });
+  const h = (n.head = G(b, 0, 61, 2));
+  P(h, Ball, w, 0, 0, 0, 21.6, 16.8, 17.4);
   for (const s of [-1, 1]) {
-    P(h, Ball, ink, s * 8.6, 2.6, 5.4, 5.6, 11, 10.6, { rot: [0, 0, s * 0.16], o: 0 });
-    P(h, Ball, f, s * 14, 11, -2, 5, 5, 3.8);
-    P(h, Ball, '#ffc3cf', s * 14, 11, 1, 2.8, 2.8, 1.6, { o: 0 });
-    P(h, Ball, '#ffffff', s * 8, 2, 15.2, 2.9, 3.3, 1.5, { o: 0 });
-    P(h, Dot, INKY, s * 7.8, 1.8, 16.5, 1.8, 2.2, 0.9, { o: 0 });
-    P(h, Dot, '#ffffff', s * 7.8 + 0.7, 2.8, 17.3, 0.7, 0.7, 0.4, { o: 0, e: 0.8 });
-    P(h, Ball, '#ffb0b8', s * 11.6, -4.6, 12, 3, 1.9, 1.6, { o: 0 });
+    P(h, Ball, ink, s * 8.8, 3.6, 3.6, 5, 13, 14.2, { rot: [0, 0, s * 0.2], o: 0 });
+    P(h, Ball, f, s * 18.4, 8.6, -2, 5.6, 5.6, 4);
+    P(h, Ball, '#ffc3cf', s * 18.6, 8.6, 1.2, 3.1, 3.1, 1.6, { o: 0 });
+    P(h, Ball, '#ffffff', s * 9, 2, 16.8, 3.2, 3.7, 1.6, { o: 0 });
+    P(h, Dot, INKY, s * 8.8, 1.8, 18.2, 2, 2.5, 0.9, { o: 0 });
+    P(h, Dot, '#ffffff', s * 8.8 + 0.8, 2.9, 19, 0.8, 0.8, 0.4, { o: 0, e: 0.8 });
+    P(h, Ball, w, s * 9.6, 8.4, 16.2, 2.8, 1, 1.2, { o: 0, rot: [-0.3, 0, -s * 0.34] }); // kind brows
+    P(h, Ball, '#ffb0b8', s * 14, -5, 13, 3.5, 2.2, 1.8, { o: 0 });
+    P(h, Ball, w, s * 3.6, -5.4, 16, 5.2, 4.2, 4.6, { o: 0 }); // round cheeks under the nose
   }
-  P(h, Ball, w, 0, -4.4, 13, 6.4, 5, 5.4, { o: 0 });
-  P(h, Ball, ink, 0, -2.4, 18.4, 2.8, 2.1, 1.7, { o: 0.4 });
-  P(h, Smile, INKY, 0, -5.6, 18, 3.2, 2.2, 1.6, { o: 0 });
-  // a baker's hat
-  P(h, Cyl, '#fff8ee', 0, 15, -1, 9.4, 3, 9, { r: 1.4, m: CLO });
-  for (const [x, y, z, s] of [
-    [-5, 21, 1, 6.6],
-    [5, 21, 0, 6.8],
-    [0, 23, -3, 7.4],
-    [0, 21, 4, 6],
-  ])
-    P(h, Ball, '#fff8ee', x, y, z, s, s * 0.86, s, { m: CLO, o: 0.7 });
+  P(h, Ball, ink, 0, -2.4, 20.4, 3.3, 2.4, 2, { o: 0.4, sp: 0.9 });
+  P(h, Smile, INKY, 0, -7, 20, 3.8, 2.7, 1.8, { o: 0 });
+  // a tall baker's hat: a snug band, a pleated middle and a puffy top
+  const t = G(h, 0, 13, -1.4, [-0.05, 0, -0.06]);
+  P(t, Cyl, white, 0, 2.4, 0, 14.4, 5, 13, { r: 1.6, m: CLO });
+  P(t, Barrel, white, 0, 12.6, 0, 14, 8.6, 12.8, { r: 3, m: CLO, o: 0.6 });
+  for (let i = 0; i < 12; i++) {
+    const a = (i * TAU) / 12;
+    P(t, Barrel, '#ecdfd2', Math.sin(a) * 13.4, 12, Math.cos(a) * 12.2, 0.6, 6, 0.6, { o: 0, m: CLO });
+  }
+  for (let i = 0; i < 7; i++) {
+    const a = (i * TAU) / 7;
+    P(t, Ball, white, Math.sin(a) * 10.6, 22.4 + (i % 2), Math.cos(a) * 9.8, 8.4, 7.2, 8.2, {
+      m: CLO,
+      o: 0.7,
+    });
+  }
+  P(t, Ball, white, 0, 26, 0, 13, 7.6, 12, { m: CLO, o: 0.7 });
   return n;
 };
 idle.bakery = (n, T) => {
-  n.bram.s = [1 - Math.sin(T * 2) * 0.012, 1 + Math.sin(T * 2) * 0.018, 1];
-  n.head.r = [Math.sin(T * 0.8) * 0.05, Math.sin(T * 0.5) * 0.22, Math.sin(T * 0.9) * 0.05];
-  n.arms.forEach((a, i) => (a.r[0] = 0.7 + Math.max(0, Math.sin(T * 3 + i * Math.PI)) * 0.25));
+  const q = Math.sin(T * 2);
+  n.bram.s = [1 + q * 0.012, 1 + q * 0.014, 1 + q * 0.012]; // that tummy rises and falls
+  n.head.r = [Math.sin(T * 0.8) * 0.04, Math.sin(T * 0.5) * 0.18, Math.sin(T * 0.9) * 0.05];
+  n.arms[0].r[0] = -1.1 + Math.sin(T * 1.3) * 0.05; // he holds out a bun
+  n.arms[1].r = [-0.8 + Math.max(0, Math.sin(T * 3)) * 0.14, 0, -0.42]; // and pats his tummy
 };
 
 /* ===== Act 3: Pebble, the compass stones, chimes and comets ===== */
@@ -8619,7 +8752,7 @@ mk.cometlamp = () => {
   const n = new Node();
   P(n, Cyl, '#8f88a6', 0, 4, 0, 17, 5, 15, { r: 3 });
   P(n, Barrel, '#a9a3b8', 0, 28, 0, 4, 22, 4);
-  P(n, RingF, GOLD, 0, 62, 0, 17, 17, 17, { rot: [Math.PI / 2, 0, 0.4], e: 0.25, o: 0.6 });
+  P(n, RingF, GOLD, 0, 64, 0, 17, 14, 17, { rot: [Math.PI / 2, 0, 0], e: 0.25, o: 0.6 });
   const q = (n.q = G(n, 0, 64, 0));
   P(q, Ball, '#7fd0f2', 0, 0, 0, 8, 8, 8, { e: 0.35 });
   for (let i = 0; i < 6; i++) {
@@ -8660,9 +8793,9 @@ mk.festbook = () => {
   }
   P(b, Box, '#ff9fbf', 0.4, 5, 8, 1, 0.6, 8, { o: 0.3, r: 0.3 });
   // a candle for reading late
-  P(n, Cyl, GOLD, 22, 6, 6, 6, 1.4, 6, { r: 1 });
-  P(n, Barrel, '#fff3dc', 22, 13, 6, 3, 7, 3);
-  n.flame = G(n, 22, 23, 6);
+  P(n, Cyl, GOLD, 22, 3.8, 6, 6, 1.4, 6, { r: 1 });
+  P(n, Barrel, '#fff3dc', 22, 10.8, 6, 3, 7, 3);
+  n.flame = G(n, 22, 20.8, 6);
   P(n.flame, Ball, '#ffd27a', 0, 0, 0, 2.4, 4, 2.4, { e: 1.4, o: 0.4 });
   shine(n.flame, '#ffc46b', 80, 0.6);
   return n;
@@ -8683,6 +8816,7 @@ mk.festbanner = () => {
     const q = G(n, u * 57, y, 0);
     P(q, Barrel, '#f3e6d2', 0, 1, 0, 0.8, 11, 0.8, { rot: [0, 0, Math.PI / 2 + u * 0.5], o: 0.3 });
     if (i % 2) {
+      P(q, Barrel, '#f3e6d2', 0, -1.8, 0.4, 0.5, 3, 0.5, { o: 0.2 });
       P(q, Moonlet, GOLD, 0, -9, 0.6, 6, 6, 4, { e: 0.35, o: 0.6 });
     } else {
       const col = ['#ff9fbf', '#8fd8ff', '#c6a8ff', '#9be8c4'][i / 2];
@@ -8706,8 +8840,8 @@ mk.festdrums = () => {
     const q = G(n, x, 0, z);
     P(q, Barrel, c, 0, h, 0, s, h, s);
     for (let i = 0; i < 6; i++) {
-      const a = (i * TAU) / 6 + 0.3;
-      P(q, Barrel, '#fff3dc', Math.sin(a) * s * 0.98, h, Math.cos(a) * s * 0.98, 0.9, h * 0.8, 0.9, {
+      const g = G(q, 0, h, 0, [0, (i * TAU) / 6 + 0.3, 0]);
+      P(g, Barrel, '#fff3dc', 0, 0, s * 0.96, 0.9, h * 0.62, 0.9, {
         rot: [0, 0, i % 2 ? 0.25 : -0.25],
         o: 0,
       });
@@ -8718,9 +8852,10 @@ mk.festdrums = () => {
     return p;
   });
   for (const s of [-1, 1]) {
-    const q = G(n, s * 6, 35, 6, [1.1, s * 0.5, 0]);
-    P(q, Barrel, '#b5805a', 0, 6, 0, 1.2, 9, 1.2, { o: 0.5 });
-    P(q, Ball, '#fff3dc', 0, 15, 0, 3, 3, 3, { o: 0.6 });
+    // the beaters rest across the big drum
+    const q = G(G(n, 0, 34.4, -4, [0, s * 0.3, 0]), s * 5, 0, 0, [Math.PI / 2 - 0.12, 0, 0]);
+    P(q, Barrel, '#b5805a', 0, -2, 0, 1.2, 10, 1.2, { o: 0.5 });
+    P(q, Ball, '#fff3dc', 0, 9, 0, 3, 3, 3, { o: 0.6 });
   }
   return n;
 };
@@ -8745,7 +8880,7 @@ mk.skystand = () => {
   });
   // paper and ribbon, for the next wish
   P(n, Box, '#ffe3a0', -14, 17, 5, 7, 1.6, 6, { rot: [0, 0.3, 0], r: 0.6, o: 0.6 });
-  P(n, Hoop, '#ff9fbf', 12, 18, 6, 4, 4, 3, { rot: [Math.PI / 2, 0, 0], o: 0.5 });
+  P(n, Hoop, '#ff9fbf', 12, 15.8, 6, 4, 4, 3, { rot: [Math.PI / 2, 0, 0], o: 0.5 });
   return n;
 };
 idle.skystand = (n, T) => n.hang.forEach((q, i) => (q.r[2] = Math.sin(T * 1.1 + i * 1.7) * 0.08));
@@ -8763,7 +8898,7 @@ mk.festtable = () => {
     [9, 13.6, '#fff3dc'],
     [5.6, 21, '#c6e8ff'],
   ].forEach(([s, y, q]) => P(c, Cyl, q, 0, y, 0, s, 4.4, s, { r: 1.6 }));
-  P(c, Star, GOLD, 0, 31, 0, 5, 5, 2, { e: 0.6 });
+  P(c, Star, GOLD, 0, 29, 0, 5, 5, 2, { e: 0.6 });
   for (let i = 0; i < 6; i++)
     P(c, Ball, '#ff8fb0', Math.sin(i * 1.05) * 10.6, 10, Math.cos(i * 1.05) * 10.6, 1.7, 1.7, 1.7, {
       o: 0.4,
@@ -8934,3 +9069,28 @@ for (const kind in SEASONAL)
     const make = mk[k];
     if (make) mk[k] = (...a) => tagSeason(make(...a), +kind);
   }
+
+/* ===== What stands below the ground in water. The surface is 15 down and the bed about 38 ===== */
+const LEGS = {
+  stone: '#b6b0c4',
+  glowstone: '#6f8fa0',
+  gempath: '#8f86b0',
+};
+
+// ends: which ends of a bridge need posts, 1 for the left, 2 for the right, 3 for both
+function legModel(k, v, ends) {
+  const n = new Node();
+  if (k === 'fence' || k === 'bridge') {
+    const w = k === 'fence' ? 4.4 : 3.6,
+      c = k === 'fence' ? '#cf9c70' : '#8d6250';
+    for (const x of k === 'fence' ? [-19, 19] : [-66, 66].filter((_, i) => ends & (i + 1)))
+      for (const z of k === 'fence' ? [0] : [-19, 19]) P(n, Cyl, c, x, -19, z, w, 21, w, { r: 0.6 });
+    if (v) tintModel(n, k, v);
+  } else {
+    // a pile of rock, wider towards the bottom
+    P(n, Cyl, LEGS[k], 0, -13, 0, 19.6, 14, 13, { r: 2 });
+    P(n, Ball, LEGS[k], -4, -29, 1, 25, 13, 17);
+    P(n, Ball, LEGS[k], 13, -34, 5, 15, 9, 11);
+  }
+  return n;
+}

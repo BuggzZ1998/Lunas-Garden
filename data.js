@@ -201,8 +201,15 @@ const KIND = {
   weepwillow: { n: 'Weeping willow', f: [0, 0, 26, 22], s: 14, h: 130, pr: 46, cost: 0, free: 1 },
   evergreen: { n: 'Cozy evergreen', f: [0, 0, 23, 19], s: 12, h: 118, pr: 32, cost: 0, free: 1 },
   blossomtree: { n: 'Blossom tree', f: [0, 0, 23, 19], s: 12, h: 104, pr: 38, cost: 0, free: 1 },
-  // where Marsh and Silk stand, until they have houses. They can move, and their owner goes along. See SPOTS
-  marshspot: { n: 'Marsh’s waterside stool', f: [0, 0, 44, 22], s: [[0, -1, 38, 14]], h: 62, pr: 44, fix: 1 },
+  // where Sionann and Silk stand, until they have houses. They can move, and their owner goes along. See SPOTS
+  marshspot: {
+    n: 'Sionann’s waterside stool',
+    f: [0, 0, 44, 22],
+    s: [[0, -1, 38, 14]],
+    h: 62,
+    pr: 44,
+    fix: 1,
+  },
   silkspot: { n: 'Silk’s loom', f: [0, 0, 46, 22], s: [[0, -1, 40, 14]], h: 72, pr: 46, fix: 1 },
   reedlamp: { n: 'Reed lantern', f: [0, 0, 19, 15], s: 9, h: 70, pr: 26, cost: 55, bp: 'marsh' },
   silkline: { n: 'Silk lantern line', f: [0, 0, 62, 9], h: 86, pr: 46, cost: 90, bp: 'silk' },
@@ -235,7 +242,7 @@ const KIND = {
     one: 1,
   },
   marshhouse: {
-    n: 'Marsh’s Pondside Shack',
+    n: 'Sionann’s Pondside Shack',
     f: [12, 8, 74, 52],
     s: [[0, 0, 46, 38]],
     h: 130,
@@ -264,7 +271,18 @@ const KIND = {
   mirelamp1: { n: 'Old lantern', f: [0, 0, 18, 16], s: 11, h: 74, pr: 26, fix: 1 },
   mirelamp2: { n: 'Old lantern', f: [0, 0, 18, 16], s: 11, h: 74, pr: 26, fix: 1 },
   marshlamp: { n: 'Marsh Lantern', f: [0, 0, 36, 32], s: 27, h: 150, pr: 46, fix: 1 },
-  bakery: { n: 'Bramble’s bakery', f: [6, 4, 62, 34], s: [[-8, 0, 44, 24]], h: 116, pr: 56, fix: 1 },
+  bakery: {
+    n: 'Bramble’s bakery',
+    f: [14, 5, 74, 38],
+    s: [
+      [-8, 0, 44, 24],
+      [73, 14, 24, 18],
+    ],
+    h: 122,
+    pr: 74,
+    dx: 38, // Luna stands a little to the right, in front of Bramble
+    fix: 1,
+  },
   // Act 3: see PEAK
   peaklamp0: { n: 'Old lantern', f: [0, 0, 18, 16], s: 11, h: 74, pr: 26, fix: 1 },
   peaklamp1: { n: 'Old lantern', f: [0, 0, 18, 16], s: 11, h: 74, pr: 26, fix: 1 },
@@ -333,8 +351,22 @@ const PEAK = {
 // Act 4: only its name is used here. It goes next to the Great Lantern
 const STAND = { skystand: [160, 600] };
 
-// the middle of the clearing where Luna wakes up, in the far west of the meadow
-const CLEAR = { x: -480, y: 350 };
+// the middle of the clearing where Luna wakes up. It is hidden in the forest, west of the meadow
+const CLEAR = { x: -1860, y: 480 };
+
+// the way from there to the meadow: [across, down, half its width]. The last one is just inside the tree line.
+// Nothing in the game ever tells the player where this is
+const SECRET = [
+  [-1860, 480, 90],
+  [-1690, 600, 74],
+  [-1540, 700, 62],
+  [-1380, 690, 58],
+  [-1250, 790, 62],
+  [-1150, 935, 66],
+  [-1010, 1005, 54],
+  [-870, 955, 40],
+  [-720, 935, 44],
+];
 
 const PLACES = { ...GLADE, ...MIRE, ...PEAK, ...STAND, firstflower: [CLEAR.x, CLEAR.y] };
 
@@ -404,6 +436,15 @@ const UPS = [
   { n: 'Attic Observatory', k: 'dome', cost: 350, shards: 6, d: '+6 Glow Dust, lantern dims half as fast' },
 ];
 
+// the reasons for which Luna can call the moon, and what is said while it comes
+const MOONCALLS = ['marsh', 'cavern', 'flame', 'beacon', 'owl', 'pond', 'silk'],
+  CALL_SAY = [
+    'Luna holds her lantern up as high as she can, and asks.',
+    'The Full Moon comes. It is almost as if it had been waiting to be asked.',
+    'The Full Moon comes, a little quicker this time.',
+    'The Full Moon is up. Harvest in all three areas before the night is over!',
+  ];
+
 const PHASES = ['New Moon', 'Crescent Moon', 'Half Moon', 'Full Moon'],
   PHASE_T = 180, // seconds in one night, which is one moon phase
   STOCK = 5;
@@ -447,7 +488,7 @@ const CAST = {
   owl: { n: 'Hoots', t: 'The Owl Merchant', p: 330 },
   cat: { n: 'Nimbus', t: 'The Cat Architect', p: 440 },
   fly: { n: 'Pip', t: 'The Glow Bug Guide', p: 760 },
-  marsh: { n: 'Marsh', t: 'The Pond Keeper', p: 250 },
+  marsh: { n: 'Sionann', t: 'The Pond Keeper', p: 250 },
   silk: { n: 'Silk', t: 'The Lantern Weaver', p: 590 },
 };
 
@@ -477,7 +518,7 @@ const CHAT = {
     ['sleepy', 'If your lantern gets low, rest by a glowing plant or go home.'],
   ],
   marsh: [
-    ['happy', 'Ribbit. Slow down a moment. Good water never hurries, and it always gets there.'],
+    ['happy', 'Easy, now. Slow down a moment. Good water never hurries, and it always gets there.'],
     ['proud', 'Glowcaps like wet feet and good company. So do I.'],
     [
       'wink',
@@ -487,11 +528,8 @@ const CHAT = {
       'wow',
       'Dew Nights are my favourite. Everything grows a little faster, and nobody asks me to carry the can.',
     ],
-    ['sleepy', 'I once sat so still that a lily tried to grow on me. I let it. It is my hat now.'],
-    [
-      'happy',
-      'A Dew-Frog home near your beds keeps them watered all night. My little cousins do love to help.',
-    ],
+    ['sleepy', 'I once floated so still that a lily tried to grow on my hat. I let it. It suits me.'],
+    ['happy', 'A Dew-Frog home near your beds keeps them watered all night. They make very good neighbours.'],
   ],
   silk: [
     ['happy', 'Every lantern is a small promise that somebody will come home.'],
@@ -692,21 +730,21 @@ const MEM = [
   [
     'marsh',
     'The first ripple',
-    'Chat with Marsh',
+    'Chat with Sionann',
     () => S.jr.chat[3] >= 1,
     'When the light went out, the pond kept a little of it at the bottom. I sat beside it every night, so it would not be lonely. Then you came over the bridge with a lantern.',
   ],
   [
     'marsh',
     'Slow water',
-    'Chat with Marsh 4 times',
+    'Chat with Sionann 4 times',
     () => S.jr.chat[3] >= 4,
     'I have been asked to hurry four times in my life. I am still thinking about the first one.',
   ],
   [
     'marsh',
     'What the reeds say',
-    'Finish Marsh’s story',
+    'Finish Sionann’s story',
     () => S.quest[3] > 2,
     'The reeds whisper all night. It is mostly gossip about the ducks. But last night they said your name, and they said it kindly.',
   ],
@@ -1054,7 +1092,7 @@ const STORY = [
       },
       {
         t: 'Harvest 3 Glowcaps',
-        h: 'Glowcaps grow in the Marsh. Hoots and Marsh both have seeds.',
+        h: 'Glowcaps grow in the Marsh. Hoots and Sionann both have seeds.',
         p: () => [S.jr.h[1], 3],
       },
       {
@@ -1065,8 +1103,8 @@ const STORY = [
       },
       {
         part: 'The quiet pond',
-        t: 'Find Marsh’s lost watering can',
-        h: 'Talk to Marsh first. He last saw it by the Mirror Pond, in the south.',
+        t: 'Find Sionann’s lost watering can',
+        h: 'Talk to Sionann first. It was last seen by the Mirror Pond, in the south.',
         p: () => [S.quest[3] ? 1 : 0, 1],
         at: 'can',
       },
@@ -1101,8 +1139,8 @@ const STORY = [
       },
       {
         part: 'Mixing light',
-        t: 'Ask Marsh how to mix light',
-        h: 'He has been growing things on the water for a very long time.',
+        t: 'Ask Sionann how to mix light',
+        h: 'Nobody in the valley has grown things on the water for longer.',
         p: () => [S.mire.lesson, 1],
         at: 'marsh',
       },
@@ -1132,8 +1170,8 @@ const STORY = [
         at: 'jetty',
       },
       {
-        t: 'Bring Marsh a hybrid plant',
-        h: 'Any hybrid from your basket will do. He wants to float it on the pond.',
+        t: 'Bring Sionann a hybrid plant',
+        h: 'Any hybrid from your basket will do. Sionann wants to float it on the pond.',
         p: () => [S.mire.gift, 1],
         at: 'marsh',
       },
@@ -1144,7 +1182,7 @@ const STORY = [
           MIRE_COST[0] +
           ' Glow Dust, and ' +
           MIRE_COST[1] +
-          ' pieces of Lantern Glass from the fishing pond.',
+          ' pieces of Lantern Glass from the fishing pond. When you have them, Luna can ask the moon to come.',
         p: () => [S.mire.lamp, 1],
         at: 'marshlamp',
       },
@@ -1254,7 +1292,7 @@ const STORY = [
           PEAK_COST[0] +
           ' Glow Dust, ' +
           PEAK_COST[1] +
-          ' Starcrystals from your basket, and the Comet Core.',
+          ' Starcrystals from your basket, and the Comet Core. When you have them, Luna can ask the moon to come.',
         p: () => [S.peak.lamp, 1],
         at: 'cavernlamp',
       },
@@ -1281,7 +1319,7 @@ const STORY = [
       },
       {
         t: 'Deliver the invitations',
-        h: 'To Hoots, Nimbus, Bramble, Marsh, Silk and Pebble. The compass stones make it a short walk.',
+        h: 'To Hoots, Nimbus, Bramble, Sionann, Silk and Pebble. The compass stones make it a short walk.',
         p: () => [S.star.inv.reduce((a, b) => a + b, 0), 6],
         at: 'invite',
       },
@@ -1345,7 +1383,7 @@ const STORY = [
       },
       {
         t: 'Light the Grand Beacon under a Full Moon',
-        h: 'Everyone is waiting for you at the Great Lantern.',
+        h: 'Everyone is waiting for you at the Great Lantern. Luna can ask the moon to come.',
         p: () => [S.fest, 1],
         at: 'beacon',
       },
@@ -1374,7 +1412,7 @@ const PRO_SAY = {
   bloom:
     'Look at that! And look at your lantern! It is bright again. That is how it works here. We grow our light. {act} to pick it.',
   second: 'You woke another one up! Pick that one too.',
-  keep: 'I will plant one here, so that we can always find our way back.',
+  keep: 'I will plant one right here. This place has been dark for such a long time.',
   path: 'The mist is opening! This way. The others are not far.',
   lantern: 'This is the Great Lantern. It used to keep all of this mist away. Then, one night, it went out.',
   end: 'The flowers closed, and the little lights gave up, one by one. But not yours. Shall we wake them all up?',
@@ -1411,7 +1449,7 @@ const TIPS = [
     id: 'mix',
     n: 'Hybrids',
     on: () => S.act === 2 && S.pond && S.storyStep > 6,
-    t: 'Two different plants, side by side on the water? Marsh knows all about that. Ask him!',
+    t: 'Two different plants, side by side on the water? Sionann knows all about that. Go and ask!',
   },
   {
     id: 'fish',
@@ -1606,7 +1644,7 @@ const CONST = [
   },
   {
     id: 'frog',
-    n: 'The Patient Frog',
+    n: 'The Patient Otter',
     x: 2200,
     y: 330,
     art: 'marsh',
@@ -1634,7 +1672,7 @@ const CONST = [
       [7, 8],
       [8, 0],
     ],
-    t: 'He has been about to jump since the sky was new. Any night now.',
+    t: 'This one has been about to dive since the sky was new. Any night now.',
   },
   {
     id: 'moth',
@@ -1768,7 +1806,7 @@ const FISH = {
     n: 'A left boot',
     w: 8,
     coins: 2,
-    t: 'Marsh says that the right one lives here too. They are not on speaking terms.',
+    t: 'Sionann says that the right one lives here too. They are not on speaking terms.',
   },
   whisker: {
     n: 'Old Whiskers',
@@ -1885,8 +1923,8 @@ const LETTERS = [
     t: 'Thank you for the lanterns. We held a dance. You were invited, but we are too small to reach the door.',
     seeds: [0, 3],
   },
-  { from: 'Marsh', t: 'The pond says hello. It took a while. It is a slow talker.', act: 3, seeds: [1, 3] },
-  { from: 'A frog of few words', t: 'Rain soon. Good.', act: 2, seeds: [1, 2] },
+  { from: 'Sionann', t: 'The pond says hello. It took a while. It is a slow talker.', act: 3, seeds: [1, 3] },
+  { from: 'A Dew-Frog of few words', t: 'Rain soon. Good.', act: 2, seeds: [1, 2] },
   {
     from: 'Silk',
     t: 'I wove this paper from leftover moonlight. If you hold it up, you can see tonight through it.',
@@ -1970,7 +2008,7 @@ const GUESTS = [
   },
   {
     k: 'marsh',
-    n: 'Marsh',
+    n: 'Sionann',
     i: 'A party, little lamp? Then there must be drums. Slow ones.',
     w: 'The drums need new skins. Glowcaps are nice and stretchy',
     crops: [[1, 8]],
@@ -2215,7 +2253,7 @@ const SPOTS = {
     h: 100,
     intro: [
       'happy',
-      'Oh. Hello, little lantern. I am Marsh. I look after the ponds, and the ponds look after me. We saw your light from over here. We had thought we were the only ones left. Sit a while.',
+      'Oh. Hello, little lantern. I am Sionann. I look after the ponds, and the ponds look after me. We saw your light from over here. We had thought we were the only ones left. Sit a while.',
     ],
     news: 'Somebody is humming beside the marsh pond. Follow the arrow to say hello!',
   },
@@ -2224,8 +2262,8 @@ const SPOTS = {
     zone: 2,
     x: 2512,
     y: 350,
-    stand: [18, 5],
-    door: [66, 26],
+    stand: [28, 8],
+    door: [72, 30],
     h: 108,
     intro: [
       'wow',
@@ -2236,7 +2274,7 @@ const SPOTS = {
 };
 
 /* The village houses. k: the house, a key of KIND. door: where Luna stands to knock.
-   stand: where Marsh or Silk wait beside theirs, instead of beside the stool or the loom.
+   stand: where Sionann or Silk wait beside theirs, instead of beside the stool or the loom.
    seat: [across, up, deep] where Hoots or Nimbus sit, and where Pip likes to hover */
 const HOUSES = {
   owl: { k: 'owlhouse', door: [0, 66], seat: [0, 101, 4] },
@@ -2353,7 +2391,7 @@ const QUESTS = {
     n: 'The Quiet Pond',
     steps: [
       {
-        h: 0, // he asks as soon as you meet
+        h: 0, // asked as soon as you meet
         ask: 'I had a watering can once. A good one, with a dent like a smile. I put it down by the Mirror Pond in the south, and then the mist came. Would you look?',
         t: 'Find the watering can near the Mirror Pond',
         find: ['can', 652, 1540, 1],
@@ -2362,7 +2400,7 @@ const QUESTS = {
       {
         h: 2,
         ask: 'There is the dent! Now, the pond has gone quiet, and that is not like it. I think it misses its flowers.',
-        t: 'Bring Marsh flowers for the pond',
+        t: 'Bring Sionann flowers for the pond',
         bring: {
           crops: [
             [0, 4],
@@ -2374,7 +2412,7 @@ const QUESTS = {
       {
         h: 3,
         ask: 'Look, it is rippling again. One more thing. Under a Full Moon the pond sings. I would like somebody to hear it with me.',
-        t: 'Visit Marsh under a Full Moon',
+        t: 'Visit Sionann under a Full Moon',
         moon: true,
       },
     ],
@@ -2491,7 +2529,7 @@ const SEASON_NIGHTS = 8,
     },
   ];
 
-const WATEROK = ['marshhouse', 'bridge', 'stone', 'glowstone', 'gempath', 'lilypond'];
+const WATEROK = ['marshhouse', 'bridge', 'fence', 'stone', 'glowstone', 'gempath', 'lilypond'];
 
 // Everything on the Build Mode bar. tab: which page (Marsh and Cavern pages open with their area).
 // cz: cozy points. lit: it gives light. need: act to reach, hearts [who, how many], task how many Nightly Tasks to finish
@@ -2586,7 +2624,10 @@ const COZY_TALK = {
     ['happy', 'When I was lost, I dreamed about a place like this. I think I was dreaming about the future.'],
   ],
   marsh: [
-    ['happy', 'The frogs have moved closer to your garden. That is the highest praise a frog can give.'],
+    [
+      'happy',
+      'The Dew-Frogs have moved closer to your garden. That is the highest praise that they can give.',
+    ],
     ['proud', 'You leave room for the quiet things. Not everybody does.'],
     ['wow', 'I saw your village reflected in the pond tonight. The pond looked very pleased with itself.'],
     ['happy', 'A Sanctuary. I have looked for one all my life. It turns out I only had to wait beside it.'],
