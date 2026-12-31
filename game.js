@@ -3892,29 +3892,35 @@ function portrait(cv2, who, mood, talk) {
     L([30, 90, 50, 98, 70, 90], 6.4);
     L([30, 90, 50, 98, 70, 90], 3.6, '#f0c983');
   } else {
-    const q = x.createRadialGradient(50, 82, 4, 50, 82, 46);
-    q.addColorStop(0, '#ffe48acc');
-    q.addColorStop(1, '#ffe48a00');
+    // his tail hangs behind him, and it shines while he talks
+    const lit1 = talk ? 0.72 + 0.28 * Math.sin(t * 11) : 0.35,
+      q = x.createRadialGradient(73, 82, 4, 73, 82, 52);
+    q.addColorStop(0, `rgba(255,222,110,${0.45 + 0.55 * lit1})`);
+    q.addColorStop(1, 'rgba(255,222,110,0)');
     x.fillStyle = q;
     x.fillRect(0, 0, 100, 100);
     const f = Math.sin(t * 22) * 0.12;
     x.globalAlpha = 0.75;
-    E(18, 48, 13, 25, '#d6efff', 2.4, -0.7 + f);
-    E(82, 48, 13, 25, '#d6efff', 2.4, 0.7 - f);
+    E(17, 46, 12, 25, '#cdeee6', 2.4, -0.7 + f);
+    E(83, 46, 12, 25, '#cdeee6', 2.4, 0.7 - f);
     x.globalAlpha = 1;
-    E(50, 96, 22, 21, '#ffe27a');
+    E(76, 85, 16, 14.5, '#ffd766', 2.8, 0.3);
+    x.globalAlpha = 0.35 + 0.65 * lit1;
+    E(77, 87, 10.5, 9.5, '#fff6c4', 0, 0.3);
+    x.globalAlpha = 1;
+    E(52, 98, 23, 22, '#a5745a');
     for (const s of [-1, 1]) {
-      L([50 + s * 8, 30, 50 + s * 10, 16, 50 + s * 19, 11], 3);
-      E(50 + s * 20, 10, 4.2, 4.2, '#ffd98a', 2.4);
+      L([50 + s * 7, 31, 50 + s * 7, 18, 50 + s * 14, 15.5], 3.2, '#4c5a38');
+      E(50 + s * 15.5, 14.5, 4.8, 4.8, talk ? '#ffe894' : '#ffd25e', 2.4);
     }
-    E(50, 54, 29, 27, '#fbe3b0');
-    shade(55, 70, 23, 9);
-    eye(38, 54, 7, -1);
-    eye(62, 54, 7, 1);
-    L([44, 65, 50, 70 + mv * 4, 56, 65], 2.6, LINE, mv > 0.25 ? '#a0504e' : undefined);
-    cheek(27, 65);
-    cheek(73, 65);
-    x.globalAlpha = 0.55;
+    E(50, 54, 30, 27, '#a9c47e');
+    E(50, 66, 21, 13, '#c6da9c', 0);
+    eye(37, 55, 7.2, -1);
+    eye(63, 55, 7.2, 1);
+    L([44, 66, 50, 71 + mv * 4, 56, 66], 2.6, LINE, mv > 0.25 ? '#a0504e' : undefined);
+    cheek(26, 66);
+    cheek(74, 66);
+    x.globalAlpha = 0.5;
     E(40, 37, 7, 3, '#fff', 0, -0.35);
     x.globalAlpha = 1;
   }
@@ -7207,6 +7213,31 @@ const relightAll = () => {
   storyT = 1e9; // the story waits until she is out
 };
 
+/* Pip shines while he talks. pipTill: until when he is speaking, pipGlow: how bright he is just now, from 0 to 1 */
+let pipTill = 0,
+  pipGlow = 0,
+  pipTip = '';
+
+const pipSays = (t) => (pipTill = T + 0.8 + t.length * 0.05);
+
+function pipTick(dt) {
+  if (tipT <= 0) pipTip = '';
+  else if (tip !== pipTip) {
+    pipTip = tip;
+    pipSays(tip);
+  }
+  const on = T < pipTill || (open && talkS?.who === 'fly' && talkS.n < talkS.line.length);
+  pipGlow += ((on ? 1 : 0) - pipGlow) * Math.min(1, dt * (on ? 9 : 3));
+  // a soft flutter, like somebody chattering
+  const k = pipGlow * (0.74 + 0.16 * Math.sin(T * 11) + 0.1 * Math.sin(T * 17.3));
+  fly3.bulb.forEach((q, i) => (q.g.e = fly3.rest[i] * (1 + 0.55 * k)));
+  fly3.halo.glow[0] = 46 + 40 * k;
+  fly3.halo.glow[2] = 0.6 + 0.5 * k;
+  const z = 1 + 0.07 * k;
+  fly3.tail.s = [z, z, z];
+  return k;
+}
+
 let proLow = 0.12; // how far the picture moves up, so that Pip's words never cover the clearing
 
 function proSay(t) {
@@ -7218,6 +7249,7 @@ function proSay(t) {
   proLow = vh < 480 ? 0.1 : clamp((proBox.offsetHeight + 24) / vh, 0.12, 0.42);
   pro.wait = 1.6 + t.split(' ').length * 0.27;
   sfx.talk(CAST.fly.p);
+  pipSays(t);
 }
 
 function proGo(s) {
@@ -7638,6 +7670,7 @@ function festTick(dt) {
     festText.innerHTML = '';
     if (who) festText.append(el('b', '', CAST[who].n));
     festText.append(line);
+    if (who === 'fly') pipSays(line);
     who ? sfx.talk(CAST[who].p) : f.kind === 'intro' ? sfx.chime() : sfx.big();
   }
   if (f.t > f.len) endFest();
@@ -9289,7 +9322,7 @@ function show(name) {
       d,
       ...lines([
         'Hoots the owl sells seeds and buys Glow Dust. A different rare seed arrives with each moon phase.',
-        'Nimbus the cat, on the cottage roof, builds upgrades. Pip the firefly gives hints.',
+        'Nimbus the cat, on the cottage roof, builds upgrades. Pip the glow bug gives hints.',
         'Stay near home or glowing plants to keep your lantern bright.',
       ]),
       pill('Back', back, 'gold'),
@@ -12460,6 +12493,7 @@ function scene(dt) {
   fly3.p = [fly.x, 88 + Math.sin(T * 2.3) * 9, fly.y + 26];
   fly3.r = [0, -0.25 + Math.sin(T * 0.8) * 0.3, Math.sin(T * 2.3) * 0.08];
   fly3.wings.forEach((w, i) => (w.r[0] = Math.sin(T * 28) * 0.45 * (i ? 1 : -1)));
+  const chatty = pipTick(dt);
   if (fest && mode === 'fest') festTick(dt);
   drawQuests();
   {
@@ -12476,7 +12510,7 @@ function scene(dt) {
     const q = TRAIL[(trI = (trI + 1) % TRAIL.length)];
     q.l = 1;
     q.x = fly3.p[0] + 13 + rnd(-4, 4);
-    q.y = fly3.p[1] + 6 + rnd(-7, 9);
+    q.y = fly3.p[1] - 8 + rnd(-7, 7);
     q.z = fly3.p[2] - 4 + rnd(-7, 7);
     q.vx = rnd(6, 22);
     q.vy = rnd(-14, 5);
@@ -12539,12 +12573,12 @@ function scene(dt) {
       1,
     ],
     [
-      fly3.p[0],
-      fly3.p[1] - 14,
+      fly3.p[0] + 8,
+      fly3.p[1] - 16,
       fly3.p[2] + 6,
-      175 + 45 * S.oil.pipoil,
-      [1, 0.86, 0.4],
-      (0.75 + 0.15 * S.oil.pipoil) * glow,
+      175 + 45 * S.oil.pipoil + 45 * chatty,
+      [1, 0.84, 0.38],
+      (0.75 + 0.15 * S.oil.pipoil + 0.28 * chatty) * glow,
       1,
     ],
     [hl.x, 54, hl.y, S.up[0] ? 290 : 205, [1, 0.58, 0.27], (S.up[0] ? 1.25 : 0.7) * (0.4 + 0.6 * glow)],

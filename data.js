@@ -446,7 +446,7 @@ const SKIES = [
 const CAST = {
   owl: { n: 'Hoots', t: 'The Owl Merchant', p: 330 },
   cat: { n: 'Nimbus', t: 'The Cat Architect', p: 440 },
-  fly: { n: 'Pip', t: 'The Firefly Guide', p: 760 },
+  fly: { n: 'Pip', t: 'The Glow Bug Guide', p: 760 },
   marsh: { n: 'Marsh', t: 'The Pond Keeper', p: 250 },
   silk: { n: 'Silk', t: 'The Lantern Weaver', p: 590 },
 };

@@ -1042,74 +1042,55 @@ mk.cat = () => {
   return n;
 };
 
+// Pip, the glow bug: a mossy head, an acorn-brown shell and a big warm tail that shines when he talks
 mk.fly = () => {
-  const n = new Node();
-  for (const [x, r, c, e] of [
-    [4, 10, '#ffcf5a', 0.5],
-    [10.5, 9.6, '#ffda6a', 0.7],
-    [16.5, 7.6, '#ffe98f', 1],
-  ])
-    P(n, Ball, c, x, -1 - (x - 4) * 0.12, 0, 6.6, r, r, { e, o: 0.9, sp: 0.7 });
-  for (const [x, r] of [
-    [7.4, 10.1],
-    [13.7, 8.9],
-  ])
-    P(n, RingT, '#b9783f', x, -1.4, 0, r, 14, r, { o: 0, rot: [0, 0, 1.57], m: FUR });
-  P(n, Drop, '#fff6c4', 23.4, -3.5, 0, 2.4, 3.6, 2.4, { e: 1.8, o: 0.5, rot: [0, 0, -1.7] });
-  for (let i = 0; i < 11; i++) {
-    const a = (i * TAU) / 11;
-    P(
-      n,
-      Feather,
-      i % 2 ? '#fff3d6' : '#f6dcae',
-      -1.4,
-      Math.cos(a) * 6.6 + 0.4,
-      Math.sin(a) * 6.6,
-      2.6,
-      4.4,
-      2,
-      { m: FUR, o: 0.4, rot: [a, 0, 0.45] },
-    );
-  }
-  P(n, Ball, '#fbe3b0', -8, 2.4, 0, 10, 10, 10, { e: 0.22, m: SKN });
-  const f = (n.face = G(n, -8, 2.4, 0, [0, -0.35, 0]));
-  n.eyes = mkface(f, 0.5, 8.9, 3.9, 1.95, { smile: 1, back: 1.2, sz: 0.5, iris: '#c07a3a' });
-  P(f, Dot, '#e8b37a', 0, -1.6, 9.9, 0.6, 0.5, 0.4, { o: 0 });
-  P(f, Feather, '#f2c981', 0, 8.6, 5.6, 2.6, 3.6, 1.6, { m: FUR, o: 0, rot: [-0.7, 0, 0] });
+  const n = new Node(),
+    t = (n.tail = G(n, 9, -7, 0, [0, 0, -0.62])),
+    MOSSY = '#a9c47e',
+    LIMB = '#5d6b45';
+  n.halo = shine(t, '#ffd25e', 46, 0.6, 0, -7, 4);
+  n.bulb = [
+    P(t, Ball, '#ffd766', 0, -6, 0, 9.4, 11.4, 9.4, { e: 0.95, o: 0.9, sp: 0.8 }),
+    P(t, Ball, '#fff3b4', 0, -8, 1.2, 6.6, 8, 8.8, { e: 1.3, o: 0 }),
+  ];
+  P(t, Dot, '#ffffff', -3.6, -3.6, 8.6, 1.4, 2.4, 0.8, { e: 0.8, o: 0, rot: [0, 0, -0.3] });
+  P(n, Ball, '#8a5f4a', 5.6, -2.4, 0, 9.4, 8.8, 9.4, { o: 0.9, rot: [0, 0, -0.6] });
+  P(n, Ball, '#a5745a', 3.8, 0.6, 0, 8.4, 7.4, 8.7, { o: 0.4, rot: [0, 0, -0.6] });
+  P(n, Ball, MOSSY, -9, 6, 0, 12.6, 11.6, 11.8, { m: SKN, e: 0.05 });
+  P(n, Ball, '#c6da9c', -9.6, 1.6, 2.4, 9.6, 6.6, 9.2, { m: SKN, o: 0 });
+  const f = (n.face = G(n, -9, 6, 0, [0, -0.3, 0]));
+  n.eyes = [-1, 1].map((s) => {
+    const e = G(f, s * 4.7, 0.4, 10.6, [0, s * 0.36, 0]);
+    P(e, Ball, INKY, 0, 0, 0, 2.35, 3.1, 1.5, { o: 0, sp: 0.6 });
+    P(e, Dot, '#ffffff', -0.75, 1.15, 1.3, 0.85, 0.95, 0.45, { o: 0, e: 0.9 });
+    P(e, Dot, '#ffffff', 0.7, -1.2, 1.3, 0.4, 0.45, 0.3, { o: 0, e: 0.7 });
+    return e;
+  });
+  P(f, Smile, INKY, 0, -3.1, 11.4, 2.5, 2.1, 1.6, { o: 0 });
   for (const s of [-1, 1]) {
-    const a = G(n, -10, 11, s * 3.6, [s * 0.3, 0, 0.25]);
-    P(a, Hook, DARKW, 0, 5.4, 0, -0 + 5, 6.4, 8, { o: 0.4, rot: [0, s * 1.1, 0] });
-    P(a, Dot, GOLD, s > 0 ? 2.6 : 2, 11, s * -4.2, 2.5, 2.5, 2.5, { e: 1, o: 0.5 });
-    for (const [x, k] of [
-      [-3, 1],
-      [2.6, 0.9],
+    P(f, Ball, '#ff9c8c', s * 8, -3.2, 7.9, 2, 1.25, 1.3, { o: 0, e: 0.15, sp: 0 });
+    const a = G(n, -10, 16, s * 4.2, [s * 0.35, 0, 0.2]);
+    P(a, Hook, LIMB, 0, 5.8, 0, 5.4, 7, 8, { o: 0.4, rot: [0, s * 1.1, 0] });
+    n.bulb.push(P(a, Dot, '#ffd25e', s > 0 ? 2.8 : 2.2, 12.2, s * -4.4, 2.9, 2.9, 2.9, { e: 1.1, o: 0.5 }));
+    for (const [x, y] of [
+      [-5, -5.6],
+      [0.4, -8.4],
     ])
-      P(n, Ball, '#e9c98e', x, -8.6 * k, s * 4.6, 1.7, 3.4, 1.7, { o: 0.5, rot: [s * 0.35, 0, 0.2] });
+      P(n, Ball, LIMB, x, y, s * 5.2, 1.7, 3.8, 1.7, { o: 0.6, rot: [s * 0.4, 0, 0.3] });
   }
   n.wings = [-1, 1].map((s) => {
     const w = G(n, 4, 7, s * 3);
-    for (const [x, y, sx, sy, rx, rz, c] of [
-      [4, 10, 6.8, 12.5, 0.55, -0.3, '#d6efff'],
-      [10, 3.6, 5.4, 8.4, 0.8, -0.8, '#cfe0ff'],
+    for (const [x, y, sx, sy, rx, rz] of [
+      [4, 9, 7, 13, 0.55, -0.4],
+      [10.6, 2.6, 5.2, 8.6, 0.85, -0.95],
     ]) {
-      P(w, Wing, c, x, y, s * 7, sx, sy, 2.6, {
-        a: 0.55,
-        o: 0,
-        e: 0.4,
-        m: LF,
-        rot: [s * rx, 0, rz],
-        sp: 0.9,
-      });
-      P(w, Wing, '#ffffff', x + 0.6, y - 1.4, s * 7.2, sx * 0.55, sy * 0.66, 2, {
-        a: 0.35,
-        o: 0,
-        e: 0.5,
-        rot: [s * rx, 0, rz],
-      });
+      const rot = [s * rx, 0, rz];
+      P(w, Wing, '#cdeee6', x, y, s * 6, sx, sy, 2.2, { a: 0.6, o: 0.6, e: 0.35, m: LF, rot, sp: 0.9 });
+      P(w, Wing, '#ffffff', x + 0.4, y - 1, s * 6.3, sx * 0.5, sy * 0.66, 1.8, { a: 0.4, o: 0, e: 0.5, rot });
     }
     return w;
   });
-  shine(n, '#ffe07a', 92, 0.4, 9, 0, 0);
+  n.rest = n.bulb.map((q) => q.g.e); // how bright each part is when he is quiet
   return n;
 };
 
@@ -3285,7 +3266,7 @@ const MODELS = [
   ['luna', 'Luna', 'You! A little lantern gardener with a leaf sprout.', 3],
   ['owl', 'Hoots', 'The Owl Merchant. Sells seeds and buys Glow Dust.', 3],
   ['cat', 'Nimbus', 'The Cat Architect. Upgrades the cottage from its roof.', 3],
-  ['fly', 'Pip', 'The Firefly Guide. Floats beside Luna and gives tips.', 4],
+  ['fly', 'Pip', 'The Glow Bug Guide. Floats beside Luna and gives tips.', 4],
   ['cottage', 'Cottage', 'Luna’s home, with an arched glowing window.', 3],
   ['hearth', 'Cozy Hearth', 'Upgrade 1. Brighter lantern and warm windows.', 3],
   ['shed', 'Storage Shed', 'Upgrade 2. +2 Glow Dust from every harvest.', 3],
@@ -5276,7 +5257,7 @@ function bounds(n) {
 
 // Which look the garden uses. Every model is the original one unless its name is in this list,
 // for example const DETAILED=['fountain','stall'];
-const DETAILED = [],
+const DETAILED = ['fly'],
   detailMk = { ...mk },
   plainMk = classicModels();
 
