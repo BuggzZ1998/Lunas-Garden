@@ -814,7 +814,7 @@ function checkJournal(dt) {
 }
 
 function journal(b) {
-  const T = ['Crop Log', 'Nightcrew Memories', 'Milestone Stamps'],
+  const T = ['Crop Log', 'Nightcrew Memories', 'Milestone Stamps', 'Pip’s Tips'],
     j = S.jr;
   b.append(el('h2', 'jh', 'Garden Journal'));
   const bar = el('div', 'tabs');
@@ -839,17 +839,21 @@ function journal(b) {
       const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? 2 : 0;
       if (d) {
         e.preventDefault();
-        go((i + d) % 3);
+        go((i + (d === 2 ? T.length - 1 : d)) % T.length);
       }
     };
     bar.append(q);
   });
   b.append(bar);
-  j.nw[jTab] = 0;
+  if (jTab < 3) j.nw[jTab] = 0;
   const page = el('div', 'page');
   page.setAttribute('role', 'tabpanel');
   page.setAttribute('aria-labelledby', 'tab' + jTab);
   b.append(page);
+  if (jTab === 3) {
+    tipsPage(page);
+    return;
+  }
   if (jTab === 0) {
     page.append(
       el('p', 'sub', 'Discovered ' + grown() + ' of ' + CROPS.length + '. Harvest a crop once to log it.'),
@@ -1902,6 +1906,8 @@ const fresh = () => {
     mire: freshMire(),
     peak: freshPeak(),
     star: freshStar(),
+    pro: 0, // 1 once Luna has found her way out of the clearing
+    told: [], // which of Pip's tips have been shown
   };
   g.objs.push(beaconSpot(g));
   g.objs.push(freeSpot(g, 'alchemy', -45, 330));
@@ -1922,6 +1928,7 @@ let S = fresh(),
     zoom: 1,
     edge: true,
     back: true,
+    tips: true,
   };
 
 /* Checks any saved garden, old or new, and returns a safe version 3 one.
@@ -2065,10 +2072,13 @@ function tidy(v) {
   tidyMire(v, g);
   tidyPeak(v, g);
   tidyStar(v, g);
+  g.pro = v.pro === 0 && g.act === 1 && !g.storyStep ? 0 : 1;
+  g.told = Array.isArray(v.told) ? TIPS.map((q) => q.id).filter((id) => v.told.includes(id)) : null;
   addGlade(g);
   addMire(g);
   addPeak(g);
   addStar(g);
+  addFirst(g);
   for (const p of g.plots) if (!p.w && !p.s) p.z = p.c = openZone(p.x, p.y, g);
   return g;
 }
@@ -2120,7 +2130,7 @@ function adminTick() {
 /* ===== end of the testing switch ===== */
 
 function save(quiet) {
-  if (!S.started) return;
+  if (!S.started || pro) return; // the clearing is not saved. It simply begins again
   try {
     localStorage.setItem(
       'luna1',
@@ -2248,6 +2258,8 @@ function exportCode() {
       S.mire,
       S.peak,
       S.star,
+      S.pro,
+      S.told,
     ];
   const t = btoa(JSON.stringify(d)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
   return 'LUNA-' + sum(t) + '-' + t;
@@ -2320,6 +2332,8 @@ function readCode(text) {
       ...(d[40] && { mire: d[40] }),
       ...(d[41] && { peak: d[41] }),
       ...(d[42] && { star: d[42] }),
+      ...(d[43] !== undefined && { pro: d[43] }),
+      ...(d[44] && { told: d[44] }),
       started: true,
       dust: d[1],
       coins: d[2],
@@ -2848,6 +2862,7 @@ function refresh() {
   nav = null;
   syncCritters();
   updateCozy();
+  syncClearing();
 }
 
 function syncLayout() {
@@ -5042,6 +5057,8 @@ let gladeT = 0;
 function gladeTick(dt) {
   if ((gladeT -= dt) > 0) return;
   gladeT = 0.7;
+  hushTick(); // his quiet moments come before any tips
+  teachTick();
   cometTick();
   if (S.act === 3 && S.quest[4] && !S.peak.gift) {
     S.peak.gift = 1;
@@ -5059,6 +5076,9 @@ function gladeTick(dt) {
       save(true);
     }
   }
+}
+
+function hushTick() {
   if (open || tipT > 0) return;
   if (S.act === 2 && S.found.includes('giantcaps')) hush(3);
   if (S.act === 3 && S.found.includes('spire')) hush(4);
@@ -6808,6 +6828,7 @@ const storyPages = {
   marshlamp: mireLampPage,
   cavernlamp: peakLampPage,
   skystand: standPage,
+  firstflower: firstPage,
   ending: endPage,
   turtle: (b) => pebblePage(b, () => panel('turtle')),
   waystone0: stonePage,
@@ -6967,7 +6988,7 @@ function festival(again) {
   startScene('festival', b, script, 53, 60, first);
 }
 
-/* A short scene with everyone in it. kind: 'festival' at the Great Lantern, 'meadow' at the Meadow Lantern, or 'intro'.
+/* A short scene with everyone in it. kind: 'festival' at the Great Lantern, 'meadow' at the Meadow Lantern, or 'intro' (just the words, before the clearing).
    b: where, script: the words, len: seconds, n: how many sky lanterns */
 function startScene(kind, b, script, len, n, first) {
   close();
@@ -7039,12 +7060,8 @@ function endFest() {
     panel('ending');
   }
   if (kind === 'intro') {
-    zoom = set.zoom;
-    cam.x = S.x;
-    cam.y = S.y - 40;
-    storyT = 1.2;
-    tip = 'Hi Luna! Your little lantern is still lit. That is a good start.';
-    tipT = 6;
+    $('hud').hidden = true;
+    proTail.hidden = true;
   }
   save();
 }
@@ -7056,63 +7073,557 @@ dark.id = 'dark';
 dark.hidden = true;
 $('shade').after(dark);
 
-// how things look at each moment: [seconds, how dark 0 to 1, how wide the light is, where the camera looks, how close]
-const INTRO_SHOTS = [
-  [0, 1, 0, 'beds', 1.25],
-  [10, 1, 0, 'beds', 1.25],
-  [13, 0.8, 52, 'beds', 1.2],
-  [17, 0.8, 58, 'beds', 1.1],
-  [18.2, 1, 20, 'great', 1.25],
-  [20.5, 0.78, 60, 'great', 1.1],
-  [25, 0.78, 60, 'great', 1],
-  [25.8, 0.96, 34, 'great', 1],
-  [29.5, 0.96, 34, 'great', 1],
-  [31, 0.86, 62, 'mist', 0.8],
-  [35.5, 0.94, 50, 'mist', 0.85],
-  [37, 1, 0, 'luna', 1.7],
-  [40, 0.9, 40, 'luna', 1.6],
-  [44, 0, 90, 'luna', 1.25],
-];
-
-function introSpot(k) {
-  const g1 = beaconAt();
-  return k === 'beds'
-    ? { x: 280, y: 560 }
-    : k === 'great'
-      ? { x: g1.x, y: g1.y - 30 }
-      : k === 'mist'
-        ? { x: fogX(1, 430) - 120, y: 430 }
-        : { x: S.x, y: S.y - 20 };
+// a dark sky with a few stars, and then the clearing opens up around her
+function introTick() {
+  const k = clamp((fest.t - 13) / 3.4, 0, 1),
+    e = k * k * (3 - 2 * k);
+  dark.style.setProperty('--d', '1');
+  dark.style.setProperty('--r', (e * 150).toFixed(1) + '%');
+  dark.style.setProperty('--s', clamp((14.5 - fest.t) / 2, 0, 1).toFixed(2));
+  cam.x = S.x;
+  cam.y = S.y - 20;
+  fest.zoom = 2;
 }
 
-function introTick() {
-  const t = fest.t,
-    j = Math.max(
-      1,
-      INTRO_SHOTS.findIndex((q) => q[0] > t),
+/* ===== The clearing in the mist: how a new garden begins =====
+   Luna wakes in a small circle of light. Each thing she learns pushes the mist back a little. S.pro is 1 once she has left it.
+   pro: s which part, t seconds in it, R how far the mist is (to: how far it is going), fx and fy: the middle of the circle,
+   pip: where he is heading, say: the lines still to come, beds and seed: what is only here for now */
+let pro = null;
+
+const PRO_R = 1.12, // the mist is a little wider than it is deep on the screen
+  byTouch = matchMedia('(pointer: coarse)').matches,
+  proWords = (t) =>
+    t
+      .replace(
+        '{move}',
+        byTouch ? 'Tap on the grass next to me.' : 'Use W, A, S and D, or click on the grass next to me.',
+      )
+      .replace(/(^|[.!?] )?\{act\}/, (_, a) =>
+        a ? a + (byTouch ? 'Tap it' : 'Press E or click') : byTouch ? 'tap it' : 'press E or click it',
+      ),
+  proBox = el('div', 'fest probox'),
+  proName = el('b', '', 'Pip'),
+  proText = el('p'),
+  proSkipB = pill('Skip to Garden', () => proEnd(true), 'small'),
+  proNote = el('small', '', 'Already know the ropes?'),
+  proTail = el('div', 'protail');
+
+proTail.append(proNote, proSkipB);
+proText.setAttribute('aria-live', 'polite');
+proBox.append(proName, proText, proTail);
+proBox.hidden = true;
+document.body.append(proBox);
+
+// small lights along the way out, and glowing grass around the clearing. They stay there for good
+const PATHL = [
+    [-372, 322],
+    [-352, 432],
+    [-262, 352],
+    [-236, 566],
+    [-170, 392],
+    [-150, 700],
+    [-96, 470],
+  ].map(([x, y]) => still('pathlight', x, y)),
+  TUFTS = [...Array(9)].map((_, i) => {
+    const a = i * 2.399 + 0.4,
+      q = 96 + ((i * 37) % 58);
+    return still(
+      'glowtuft',
+      CLEAR.x + Math.cos(a) * q * 1.15,
+      CLEAR.y + Math.sin(a) * q,
+      i,
+      0.8 + (i % 3) * 0.16,
+    );
+  }),
+  proSeed = mk.firstseed();
+
+for (const n of PATHL) n.still = false;
+proSeed.on = false;
+world.push(proSeed);
+
+// anything Luna has built comes first: a light or some grass in its way is put aside
+function syncClearing() {
+  const free = (n, q) =>
+    !things().some((o) => {
+      const f = foot(o);
+      return Math.hypot(f.x - n.p[0], f.y - n.p[2]) < Math.max(f.w, f.d) + q;
+    });
+  PATHL.forEach((n, i) => {
+    n.on = free(n, 8) && (!pro || pro.s > 7);
+    n.lit.on = !pro || pro.lit > i;
+    n.cold.on = !n.lit.on;
+    if (n.on && n.lit.on) lamps.push([n.p[0], 22, n.p[2] + 6, 130, LAMP, 0.6]);
+  });
+  for (const n of TUFTS) n.on = free(n, 10) && (!pro || pro.s > 4);
+}
+
+const proHide = (x, y) =>
+  pro && mode !== 'title' && Math.hypot((x - pro.fx) / PRO_R, y - pro.fy) > pro.R * 1.05;
+
+// the First Flower. A garden from before the clearing existed gets one too
+function addFirst(g) {
+  if (!g.pro || g.objs.some((o) => o.k === 'firstflower')) return;
+  g.objs.push(
+    freeSpot(
+      g,
+      'firstflower',
+      CLEAR.x,
+      CLEAR.y,
+      (o) => !zoneAt(o.x, o.y) && edgeD(o.x, o.y) < 0.93 && clearView(g, o),
     ),
-    a = INTRO_SHOTS[j - 1],
-    b = INTRO_SHOTS[j] || a,
-    k = clamp((t - a[0]) / (b[0] - a[0] || 1), 0, 1),
-    e = k * k * (3 - 2 * k),
-    mix = (i) => lerp(a[i], b[i], e);
-  dark.style.setProperty('--d', mix(1).toFixed(3));
-  dark.style.setProperty('--r', mix(2).toFixed(1) + '%');
-  dark.style.setProperty('--s', clamp((13 - t) / 3, 0, 1).toFixed(2));
-  // the picture only jumps to a new place while it is dark
-  const p = introSpot(a[3] === b[3] ? a[3] : k > 0.5 || a[1] > 0.95 ? b[3] : a[3]);
-  if (fest.at !== p.x + p.y) {
-    fest.at = p.x + p.y;
-    cam.x = p.x;
-    cam.y = p.y;
+  );
+}
+
+function proStart() {
+  pro = {
+    s: 0,
+    t: 0,
+    R: 66,
+    to: 66,
+    fx: CLEAR.x,
+    fy: CLEAR.y,
+    pip: null,
+    say: [],
+    beds: [],
+    lit: 0,
+    done: 0,
+    moved: 0,
+  };
+  S.x = CLEAR.x;
+  S.y = CLEAR.y;
+  S.lan = 26;
+  face = 0.3;
+  cam.x = S.x;
+  cam.y = S.y - 20;
+  zoom = 2;
+  fly.x = CLEAR.x + 420;
+  fly.y = CLEAR.y - 160;
+  relightAll();
+}
+
+const relightAll = () => {
+  refresh();
+  storyT = 1e9; // the story waits until she is out
+};
+
+let proLow = 0.12; // how far the picture moves up, so that Pip's words never cover the clearing
+
+function proSay(t) {
+  proText.textContent = proWords(t);
+  proBox.hidden = false;
+  proBox.classList.remove('new');
+  void proBox.offsetWidth;
+  proBox.classList.add('new');
+  proLow = vh < 480 ? 0.1 : clamp((proBox.offsetHeight + 24) / vh, 0.12, 0.42);
+  pro.wait = 1.6 + t.split(' ').length * 0.27;
+  sfx.talk(CAST.fly.p);
+}
+
+function proGo(s) {
+  pro.s = s;
+  pro.t = 0;
+  refresh();
+}
+
+function proBed(x, y) {
+  const p = { x, y, rot: 0, z: 0, c: 0, s: 0, t: 0 };
+  S.plots.push(p);
+  pro.beds.push(p);
+  settleNode(p);
+  return p;
+}
+
+// E, Space or a tap: pick or plant the bed beside her, or hear the next line
+function proAct(b) {
+  const near = (p) => Math.hypot(p.x - S.x, p.y - S.y) < 78;
+  if (pro.s === 1) {
+    if (pro.t > 0.6) pro.wait = 0;
+    return;
   }
-  fest.zoom = mix(4);
-  // the flowers let go of their light, and the Great Lantern shines until it goes out
-  if (t > 11 && t < 18 && Math.random() < 0.35)
-    sparkle(280 + rnd(-220, 220), 16, 560 + rnd(-60, 110), pick(['#a9c8ff', '#d9b8ff', '#ffe9ae']), 4, 0.8);
-  const g1 = beaconAt(),
-    on = clamp((t - 18) / 2, 0, 1) * (t < 24.6 ? 1 : t < 25.4 ? Math.max(0, Math.sin(t * 40)) * 0.7 : 0);
-  fest.shine = on;
+  const p =
+    b && near(b)
+      ? b
+      : pro.beds
+          .filter(near)
+          .sort((a, c) => Math.hypot(a.x - S.x, a.y - S.y) - Math.hypot(c.x - S.x, c.y - S.y))[0];
+  if (!p) return;
+  if (pro.s === 3 && !p.s) {
+    Object.assign(p, { s: 1, t: 0 });
+    proSeed.on = false;
+    sparkle(p.x, 14, p.y, '#c9b8ff', 16, 0.8);
+    sfx.plant(0);
+    hop = 1;
+    proSay(PRO_SAY.grow);
+    proGo(4);
+  } else if ((pro.s === 5 || pro.s === 6) && ripe(p)) {
+    p.s = 0;
+    p.t = 0;
+    S.dust += 2;
+    hop = 1;
+    pop(p.x, 70, p.y, '+2 Glow Dust', '#ffe7a8');
+    sparkle(p.x, 26, p.y, '#cfdcff', 60, 1.6);
+    sfx.big();
+    if (++pro.done < 2) {
+      proSay(PRO_SAY.second);
+      pro.s = 6;
+    } else {
+      proSay(PRO_SAY.keep);
+      proGo(7);
+    }
+  }
+}
+
+function proTap(e) {
+  if (pro.s === 1) {
+    proAct();
+    return;
+  }
+  const q = ground(e.clientX, e.clientY);
+  if (!q || (pro.s < 1 && pro.t < 1)) return;
+  const b = pro.beds.find((p) => Math.abs(p.x - q.x) < 58 && Math.abs(p.y - q.y) < 52);
+  goal = b ? { x: b.x, y: b.y + 40, b } : { x: q.x, y: q.y };
+  mark = { x: b ? b.x : q.x, y: b ? b.y : q.y, t: T };
+}
+
+// the whole game stands still while Luna is here. Only this runs
+function proTick(dt) {
+  T += dt;
+  const v = pro,
+    near = (x, y, q) => Math.hypot(x - S.x, y - S.y) < q;
+  v.t += dt;
+  v.wait = Math.max(0, (v.wait || 0) - dt);
+  hop = Math.max(0, hop - dt * 3.5);
+  if (msgT > 0 && (msgT -= dt) <= 0) $('msg').classList.remove('on');
+  // --- walking ---
+  const w = turned(!!keys.KeyD - !!keys.KeyA, !!keys.KeyS - !!keys.KeyW);
+  let dx = w.x,
+    dy = w.y,
+    left = 1e9;
+  if (dx || dy) goal = null;
+  else if (goal) {
+    if (!goal.way) goal.way = v.s > 7 ? route(S, goal) : [goal];
+    const q = goal.way[0] || goal;
+    left = Math.hypot(q.x - S.x, q.y - S.y);
+    if (left < 7) {
+      if (goal.way.length > 1) goal.way.shift();
+      else {
+        const b = goal.b;
+        goal = null;
+        if (b) proAct(b);
+      }
+    } else {
+      dx = (q.x - S.x) / left;
+      dy = (q.y - S.y) / left;
+    }
+  }
+  const l = Math.hypot(dx, dy);
+  if (l > 1e-6) {
+    const st = Math.min(left, 190 * dt) / l,
+      ox = S.x,
+      oy = S.y;
+    S.x += dx * st;
+    S.y += dy * st;
+    pushOut(S);
+    // the edge of the mist is soft: she is turned back gently
+    if (v.s < 8) {
+      const ex = (S.x - v.fx) / PRO_R,
+        ey = S.y - v.fy,
+        q = Math.hypot(ex, ey),
+        max = v.R - 22;
+      if (q > max) {
+        S.x = v.fx + (ex / q) * max * PRO_R;
+        S.y = v.fy + (ey / q) * max;
+        if (Math.random() < 0.3) sparkle(S.x, 30, S.y, '#a9b8d8', 2, 0.4);
+      }
+    }
+    if (goal && Math.hypot(S.x - ox, S.y - oy) < st * 0.2 && (goal.stuck = (goal.stuck || 0) + dt) > 0.4) {
+      const b = goal.b;
+      goal = null;
+      if (b) proAct(b);
+    }
+    v.moved += dt;
+    walk += dt * 9;
+    const n = Math.floor(walk / Math.PI);
+    if (n !== stepN) {
+      stepN = n;
+      sfx.step();
+    }
+    const a = Math.atan2(dx, dy) - face;
+    face += Math.atan2(Math.sin(a), Math.cos(a)) * Math.min(1, dt * 12);
+    const z = trail[trail.length - 1];
+    if (!z || Math.hypot(z.x - S.x, z.y - S.y) > 13) trail.push({ x: S.x, y: S.y, a: 1 });
+  } else if (goal === null) face += (0 - face) * Math.min(1, dt * 0.8);
+  luna.moving = l > 0;
+  // --- Pip ---
+  const p = v.pip || { x: S.x + 60, y: S.y - 30 },
+    k = 1 - Math.pow(v.s === 1 && v.t < 3 ? 0.2 : 0.1, dt);
+  if (v.s > 0) {
+    const loop = v.s === 1 && v.t > 1.3 && v.t < 2.9 ? 46 : 0, // a happy little loop
+      a = (v.t - 1.3) * 7.8;
+    fly.x += (p.x + Math.cos(T * 1.3) * 9 + Math.sin(a) * loop - fly.x) * (loop ? Math.min(1, dt * 9) : k);
+    fly.y += (p.y + Math.sin(T * 1.1) * 8 - Math.cos(a) * loop - fly.y) * (loop ? Math.min(1, dt * 9) : k);
+  }
+  // --- the mist ---
+  v.R += (v.to - v.R) * Math.min(1, dt * 1.5);
+  if (v.s > 7) {
+    v.fx += (S.x - v.fx) * Math.min(1, dt * 1.6);
+    v.fy += (S.y - 20 - v.fy) * Math.min(1, dt * 1.6);
+  }
+  // her light is low until the first flower blooms
+  S.lan += ((v.s > 4 ? 100 : 26) - S.lan) * Math.min(1, dt * 1.6);
+  // --- what happens ---
+  const [b1, b2] = v.beds;
+  if (v.s === 0 && v.t > (v.moved > 0.5 ? 3 : 4.5)) {
+    v.say = [...PRO_SAY.hello];
+    v.to = 100;
+    v.pip = { x: CLEAR.x + 52, y: CLEAR.y - 34 };
+    sfx.chime();
+    proGo(1);
+    v.wait = 1.5;
+  } else if (v.s === 1 && !v.wait) {
+    if (v.say.length) {
+      proSay(v.say.shift());
+      if (v.say.length === 2) proTail.hidden = false;
+    } else {
+      v.to = 150;
+      v.pip = { x: CLEAR.x + 104, y: CLEAR.y + 4 };
+      proSay(PRO_SAY.move);
+      proGo(2);
+    }
+  } else if (v.s === 2 && near(CLEAR.x + 104, CLEAR.y + 10, 50)) {
+    v.to = 200;
+    sfx.jingle();
+    proBed(CLEAR.x, CLEAR.y);
+    proSeed.p = [CLEAR.x + 62, 0, CLEAR.y + 26];
+    proSeed.on = true;
+    v.pip = { x: CLEAR.x + 78, y: CLEAR.y - 40 };
+    pushOut(S);
+    sparkle(CLEAR.x, 20, CLEAR.y, '#cfdcff', 40, 1.4);
+    proSay(PRO_SAY.seed);
+    proGo(3);
+  } else if (v.s === 3) {
+    proSeed.p[1] = Math.sin(T * 2.4) * 2.4 + 2;
+  } else if (v.s === 4) {
+    // the light of her lantern is what makes it grow
+    b1.t = Math.min(CROPS[0].time, b1.t + (dt * CROPS[0].time) / (near(b1.x, b1.y, 110) ? 6.5 : 20));
+    if (Math.random() < dt * 7 && near(b1.x, b1.y, 110))
+      sparkle(S.x + (b1.x - S.x) * Math.random(), 34, S.y + (b1.y - S.y) * Math.random(), '#ffd98a', 1, 0.3);
+    if (!b2 && b1.t > CROPS[0].time * 0.45) {
+      v.to = 240;
+      const q = proBed(CLEAR.x - 126, CLEAR.y + 18);
+      Object.assign(q, { s: 1, t: CROPS[0].time * 0.4 });
+      pushOut(S);
+    }
+    if (ripe(b1)) {
+      sparkle(b1.x, 30, b1.y, '#e6ecff', 110, 2.2);
+      sfx.hybrid();
+      v.to = 265;
+      proSay(PRO_SAY.bloom);
+      proGo(5);
+    }
+  } else if (v.s === 5 && v.t > 1.6 && b2 && !v.woke) {
+    v.woke = 1;
+    b2.t = CROPS[0].time;
+    sparkle(b2.x, 30, b2.y, '#e6ecff', 50, 1.6);
+    sfx.chime();
+  } else if (v.s === 7) {
+    v.pip = { x: CLEAR.x + 30, y: CLEAR.y - 40 };
+    if (v.t > 1.5 && !v.kept) {
+      v.kept = 1;
+      dropBeds();
+      S.pro = 1;
+      addFirst(S);
+      S.pro = 0;
+      const o = gladeAt('firstflower');
+      settleNode(o);
+      refresh();
+      pushOut(S);
+      sparkle(o.x, 30, o.y, '#e6ecff', 70, 1.6);
+      sfx.jingle();
+    }
+    if (v.t > 4.6) {
+      v.pip = { x: -232, y: 440 };
+      proSay(PRO_SAY.path);
+      proGo(8);
+      sfx.chime();
+    }
+  } else if (v.s === 8) {
+    // the way out: the little lights wake up one by one, just ahead of her
+    const n = PATHL.filter((q) => q.p[0] < S.x + 190).length;
+    if (n > v.lit) {
+      v.lit++;
+      const q = PATHL[v.lit - 1];
+      if (q.on) sparkle(q.p[0], 22, q.p[2], '#ffd98a', 16, 0.8);
+      bell(note(4 + v.lit), 0.09, 0);
+      refresh();
+    }
+    const g1 = beaconAt();
+    if (S.x > -330) v.pip = { x: g1.x + 34, y: g1.y + 60 };
+    if (near(g1.x, g1.y + 50, 92)) {
+      v.lit = PATHL.length;
+      v.to = 330;
+      proSay(PRO_SAY.lantern);
+      proGo(9);
+    }
+  } else if (v.s === 9 && v.t > 1 && !v.wait) {
+    proSay(PRO_SAY.end);
+    v.to = 1500;
+    sfx.hybrid();
+    proGo(10);
+  } else if (v.s === 10 && v.t > 1 && !v.wait) proEnd();
+}
+
+function dropBeds() {
+  for (const p of pro.beds) dropNode(p);
+  S.plots = S.plots.filter((p) => !pro.beds.includes(p));
+  pro.beds = [];
+}
+
+function proEnd(skipped) {
+  if (!pro) return;
+  dropBeds();
+  S.pro = 1;
+  addFirst(S);
+  settleNode(gladeAt('firstflower'));
+  if (skipped) {
+    S.x = 300;
+    S.y = 430;
+    cam.x = S.x;
+    cam.y = S.y - 40;
+    fly.x = S.x - 60;
+    fly.y = S.y;
+    trail = [];
+    zoom = set.zoom;
+  }
+  pro = null;
+  goal = null;
+  keys = {};
+  S.lan = 100;
+  proSeed.on = false;
+  proBox.hidden = true;
+  refresh();
+  pushOut(S);
+  $('hud').hidden = false;
+  hudKey = '';
+  const q = $('veil');
+  q.classList.remove('go');
+  void q.offsetWidth;
+  q.classList.add('go');
+  $('vname').textContent = ZONES[0].n;
+  storyT = 1.6;
+  tip = '';
+  tipT = 0;
+  save(true);
+}
+
+// the wall of mist around her, drawn as soft banks of light
+function drawPro() {
+  if (!pro || mode === 'title') return;
+  const v = pro,
+    g1 = Math.max(0.35, set.glow),
+    fade = clamp((900 - v.R) / 500, 0, 1);
+  for (let j = 0; j < 3; j++) {
+    const R = v.R * (1.06 + j * 0.24) + 26 + j * 26,
+      n = Math.round(12 + R / 24);
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * TAU + j * 0.4 + Math.sin(T * 0.1 + j) * 0.12;
+      spr(
+        v.fx + Math.cos(a) * R * PRO_R + Math.sin(T * 0.4 + i * 1.7) * 10,
+        24 + j * 14 + Math.sin(T * 0.5 + i * 2.1) * 8,
+        v.fy + Math.sin(a) * R,
+        120 + j * 60 + 16 * Math.sin(T * 0.4 + i * 1.3),
+        0.42,
+        0.5,
+        0.7,
+        (fade * clamp(v.R / 900, 0.06, 0.2) * (1 + 0.2 * Math.sin(T * 0.6 + i * 2.7))) / g1,
+      );
+    }
+  }
+}
+
+// a label by the bed, and an arrow over the place to go
+function proOverlay() {
+  const v = pro,
+    arrow = (x, h, y) => {
+      const q = scr(x, h, y);
+      spotArrow(q.x, q.y);
+    };
+  if (v.s === 2) arrow(CLEAR.x + 104, 60, CLEAR.y + 10);
+  if (v.s === 3) arrow(CLEAR.x, 60, CLEAR.y);
+  if (v.s === 5 || v.s === 6)
+    for (const p of v.beds)
+      if (ripe(p)) {
+        arrow(p.x, 92, p.y);
+        break;
+      }
+  if (v.s === 8) arrow(fly.x, 140, fly.y + 26);
+  const p = v.beds.find(
+    (q) => Math.hypot(q.x - S.x, q.y - S.y) < 78 && ((v.s === 3 && !q.s) || (v.s > 4 && ripe(q))),
+  );
+  if (p) {
+    const q = scr(p.x, 0, p.y + 46);
+    label((byTouch ? 'Tap: ' : 'E: ') + (p.s ? 'pick the Moonflower' : 'plant the seed'), q.x, q.y);
+  }
+}
+
+function firstPage(b) {
+  const bar = el('div', 'bar2');
+  b.append(
+    el('h2', 'jh', 'The First Flower'),
+    el(
+      'p',
+      'sub',
+      'This is where Luna woke up. Pip planted the first flower that she grew, and it has never stopped glowing.',
+    ),
+    el(
+      'p',
+      'bram',
+      [
+        'Pip: You know, I don’t remember how I got here either. I only remember that it was dark, and then it wasn’t.',
+        'Pip: I come here sometimes, when you are asleep. It is quiet.',
+        'Pip: Do you think that it gets lonely? No. It has us.',
+      ][phaseNo() % 3],
+    ),
+  );
+  bar.append(pill('Goodbye', close, 'small'));
+  b.append(bar);
+}
+
+/* ===== Pip's tips: one at a time, once each, and never while something is open ===== */
+function teachTick() {
+  if (!S.told) {
+    // a garden from before the tips existed already knows about everything it has
+    S.told = TIPS.filter((q) => q.on()).map((q) => q.id);
+    return;
+  }
+  if (open || tipT > 0 || mode !== 'play' || fishing) return;
+  const q = TIPS.find((q) => !S.told.includes(q.id) && q.on());
+  if (!q) return;
+  S.told.push(q.id);
+  if (set.tips === false) return;
+  tip = q.t;
+  tipT = 8;
+  sfx.talk(CAST.fly.p);
+  sparkle(fly3.p[0], fly3.p[1], fly3.p[2], '#ffe08a', 16, 0.8);
+}
+
+function tipsPage(b) {
+  const l = TIPS.filter((q) => S.told?.includes(q.id));
+  b.append(
+    el(
+      'p',
+      'sub',
+      l.length
+        ? 'Everything that Pip has told you so far. You can turn his tips off in Settings.'
+        : 'Pip has not told you anything yet. He will!',
+    ),
+  );
+  for (const q of l) {
+    const d = el('div', 'letter');
+    d.append(el('b', '', q.n), el('p', '', q.t));
+    b.append(d);
+  }
 }
 
 function festTick(dt) {
@@ -7127,13 +7638,7 @@ function festTick(dt) {
     festText.innerHTML = '';
     if (who) festText.append(el('b', '', CAST[who].n));
     festText.append(line);
-    who
-      ? sfx.talk(CAST[who].p)
-      : f.kind === 'intro'
-        ? f.t > 24 && f.t < 29
-          ? sfx.no()
-          : sfx.chime()
-        : sfx.big();
+    who ? sfx.talk(CAST[who].p) : f.kind === 'intro' ? sfx.chime() : sfx.big();
   }
   if (f.t > f.len) endFest();
 }
@@ -8654,7 +9159,7 @@ function show(name) {
   if (name === 'title') {
     if (hasSave)
       add(
-        pill('Continue', () => play(), 'gold'),
+        pill('Continue', () => (S.pro || pro ? play() : startFresh()), 'gold'),
         pill('New Garden', () => show('fresh')),
       );
     else add(pill('Play', () => startFresh(), 'gold'));
@@ -8838,6 +9343,7 @@ function show(name) {
       }
     }
     for (const [k, t] of [
+      ['tips', 'Pip gives me tips'],
       ['edge', 'Move the view when the mouse rests at the edge of the screen'],
       ['back', 'Bring the view back when Luna walks with WASD'],
     ]) {
@@ -8981,12 +9487,14 @@ function play() {
   S.started = true;
   save(true);
   $('menu').hidden = true;
-  $('hud').hidden = false;
+  $('hud').hidden = !!pro;
   document.activeElement?.blur();
 }
 
 // tidy up after the garden changes completely
 function settle() {
+  pro = null;
+  proBox.hidden = true;
   attach();
   syncLayout();
   zone = openZone(S.x, S.y);
@@ -9012,10 +9520,11 @@ function settle() {
 function startFresh() {
   S = fresh();
   settle();
-  tip = 'Hi Luna! Plant your Moonflower seeds in the soil below.';
-  tipT = 9;
+  tipT = 0;
   play();
-  startScene('intro', beaconAt(), INTRO, 44, 0);
+  proStart();
+  proBox.hidden = true;
+  startScene('intro', CLEAR, INTRO, 16.4, 0);
 }
 
 function pause() {
@@ -10627,9 +11136,15 @@ function setCam(dt) {
           : 2
         : fishing
           ? Math.max(set.zoom, vw > 760 ? 1.75 : 1.2)
-          : set.zoom) -
+          : pro && !title
+            ? pro.s < 1
+              ? 2
+              : pro.s < 8
+                ? clamp(2.25 - pro.to * 0.0034, 1.35, 1.95) * (vw > 760 ? 1 : 0.8)
+                : Math.min(1.35, set.zoom * 1.15)
+            : set.zoom) -
       zoom) *
-    Math.min(1, dt * 8);
+    Math.min(1, dt * (pro ? 1.4 : 8));
   if (fest?.kind === 'intro') {
     // introTick() moves the camera
   } else if (fest) {
@@ -10662,6 +11177,12 @@ function setCam(dt) {
       const k = Math.min(1, dt * 3);
       cam.x += (JETTY.x - 70 - cam.x) * k;
       cam.y += (JETTY.y - 10 - cam.y) * k;
+    } else if (pro) {
+      // between Luna and the middle of the clearing, a little higher so that the words fit below
+      const k = Math.min(1, dt * 2.6),
+        u = pro.s < 8 ? 0.5 : 1;
+      cam.x += (pro.fx + (S.x - pro.fx) * u + (vh < 480 ? hx * 0.26 : 0) - cam.x) * k;
+      cam.y += (pro.fy + (S.y - pro.fy) * u + hy * proLow - cam.y) * k;
     } else playCam(dt, lx, up, dn);
   }
   const t = [cam.x, 12, cam.y];
@@ -10936,6 +11457,14 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (mode !== 'play') return;
+  if (pro) {
+    wake();
+    if (c.startsWith('Arrow') || c === 'Space') e.preventDefault();
+    if (/^Key[WASD]$/.test(c) && !e.ctrlKey && !e.metaKey) keys[c] = true;
+    else if ((c === 'KeyE' || c === 'Space' || c === 'Enter') && !e.repeat) proAct();
+    else if (c === 'KeyM' && !e.repeat) toggleMute();
+    return;
+  }
   if (open) {
     if ((c === 'KeyT' && open === 'tasks') || (c === 'KeyJ' && open === 'journal')) close();
     return;
@@ -11051,6 +11580,10 @@ cv.addEventListener('pointerdown', (e) => {
     return;
   }
   if (open || mode !== 'play') return;
+  if (pro) {
+    if (!e.button) proTap(e);
+    return;
+  }
   if (fingers.size === 2) {
     const [a, b] = [...fingers.values()];
     pinch = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) / set.zoom;
@@ -11139,7 +11672,7 @@ cv.addEventListener('pointermove', (e) => {
     }
     return;
   }
-  if (mode !== 'play' || open) return;
+  if (mode !== 'play' || open || pro) return;
   if (fingers.size === 2 && pinch) {
     const [a, b] = [...fingers.values()],
       x = (a.clientX + b.clientX) / 2,
@@ -11228,7 +11761,7 @@ cv.addEventListener(
       gal.zoom = clamp(gal.zoom * Math.exp(-clamp(e.deltaY, -120, 120) * 0.0014), 0.5, 4);
       return;
     }
-    if (mode === 'play' && !open) setZoom(set.zoom * Math.exp(-clamp(e.deltaY, -120, 120) * 0.0013));
+    if (mode === 'play' && !open && !pro) setZoom(set.zoom * Math.exp(-clamp(e.deltaY, -120, 120) * 0.0013));
   },
   { passive: false },
 );
@@ -11260,6 +11793,10 @@ tool('all', plantAll);
 
 // --- game rules, every frame ---
 function update(dt) {
+  if (pro) {
+    proTick(dt);
+    return;
+  }
   T += dt;
   adminTick();
   checkJournal(dt);
@@ -11457,7 +11994,7 @@ function update(dt) {
   fly.y += ((home ? home.y - 26 : S.y - 22) + Math.sin(T * 1.1) * 14 - fly.y) * k;
   if (msgT > 0 && (msgT -= dt) <= 0) $('msg').classList.remove('on');
   tipT -= dt;
-  if (tipT < -16 && !open) {
+  if (tipT < -16 && !open && set.tips !== false) {
     const h = [
       S.plots.some(ripe) ? 'Something is ripe! Hold E as you pass.' : 'Crops keep growing while you explore.',
       S.lan < 40 ? 'Your lantern is dim. Rest by a glowing plant.' : 'Glowing plants refill your lantern.',
@@ -11602,7 +12139,8 @@ const dustMotes = Array.from({ length: 64 }, (_, i) => ({
 // soft halos and drifting dust, drawn on top of the usual lights
 function storyGlow(cm, glow) {
   const g = Math.max(0.35, set.glow),
-    seen = (x, y) => Math.hypot(x - cam.x, y - cam.y) < Math.max(cm.hx, cm.hy) * 2.2 && !fogged(x, y),
+    seen = (x, y) =>
+      Math.hypot(x - cam.x, y - cam.y) < Math.max(cm.hx, cm.hy) * 2.2 && !fogged(x, y) && !proHide(x, y),
     halo = (x, h, y, size, c, a) => {
       if (!seen(x, y)) return;
       const k = a * (0.93 + 0.07 * Math.sin(T * 1.7 + x));
@@ -12016,7 +12554,15 @@ function scene(dt) {
   drawBeacon(L, glow);
   const fogR = [Math.max(700, cm.hx * 1.05), Math.max(1400, cm.hx * 2.1)];
   drawSky(cm, dt, title);
-  collect(world, vpm, prA[0], prA[5], cam.x, cam.y, fogR[1]);
+  const mist = pro && !title && pro.R < 1200;
+  if (mist) {
+    // nothing behind the mist is drawn, and no light comes through it
+    fogR[0] = pro.R * 0.72;
+    fogR[1] = pro.R * 1.22;
+    for (let i = L.length; i--;) if (proHide(L[i][0], L[i][2])) L.splice(i, 1);
+    collect(world, vpm, prA[0], prA[5], pro.fx, pro.fy, pro.R * 1.1);
+  } else collect(world, vpm, prA[0], prA[5], cam.x, cam.y, fogR[1]);
+  drawPro();
   for (const m of MIST) {
     const d = Math.abs(m[0] - cam.x) + Math.abs(m[1] - cam.y);
     if (d < cm.hx * 4)
@@ -12125,18 +12671,21 @@ function scene(dt) {
   if (story) storyGlow(cm, 0.4 + 0.6 * glow);
   seasonTick();
   seasonAir(cm, title);
-  const f = tint.map((v, i) => v * [0.3, 0.33, 0.5][i]),
+  // in the clearing the night itself is darker, and it lifts as the mist goes back
+  const lift1 = mist ? clamp(0.3 + (pro.R - 60) / 420, 0.3, 1) : 1;
+  const f = tint.map((v, i) => v * [0.3, 0.33, 0.5][i] * (mist ? 0.25 + 0.75 * lift1 ** 2 : 1)),
     great = beaconAt();
   render(
     {
       eye,
       focus: cm.t,
+      fogAt: mist ? [pro.fx, 12, pro.fy] : null,
       view,
       vp: vpm,
       sea: seaW,
-      sky: tint.map((v, i) => v * 0.88 * full * seasonTint('sky', i)),
+      sky: tint.map((v, i) => v * 0.88 * lift1 * full * seasonTint('sky', i)),
       gnd: [0.17, 0.13, 0.24],
-      moon: [0.42, 0.47, 0.66].map((v, i) => v * full * seasonTint('moon', i)),
+      moon: [0.42, 0.47, 0.66].map((v, i) => v * lift1 * full * seasonTint('moon', i)),
       fog: f,
       fogR,
       edge: WEDGE,
@@ -12226,6 +12775,7 @@ function ring(x, y, r, c, w = 3) {
 }
 
 const SITE_TIP = {
+  firstflower: 'E: look at the First Flower',
   skystand: 'E: send up a sky lantern',
   comet: 'E: pick up the comet',
   turtle: 'E: talk to Pebble',
@@ -12334,7 +12884,8 @@ function overlay() {
   g.textBaseline = 'middle';
   if (mode === 'build') buildOverlay();
   else if (mode !== 'play' && mode !== 'pause') return;
-  const live = mode === 'play' && !open;
+  const live = mode === 'play' && !open && !pro;
+  if (pro && mode === 'play') proOverlay();
   hover = live && mouse ? hit(mouse.x, mouse.y) : null;
   if (hover?.p) {
     if (hover.p.w) {

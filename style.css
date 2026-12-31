@@ -2393,3 +2393,48 @@ h3 {
     transform: translateY(50%);
   }
 }
+
+/* Pip's words in the clearing */
+.probox {
+  padding: 12px 20px 14px;
+  gap: 6px;
+  background: #1b1744e0;
+  border: 2px solid #e0b071;
+  border-radius: 20px;
+  z-index: 4;
+}
+.probox p {
+  text-wrap: balance;
+  min-height: 2.7em;
+  margin: 0;
+  text-shadow: none;
+}
+.probox.new p {
+  animation: prosay 0.35s ease-out;
+}
+@keyframes prosay {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.protail {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  color: #cfc4ea;
+}
+/* a phone held sideways: the words go beside the clearing */
+@media (max-height: 479px) {
+  .probox {
+    left: auto;
+    right: 12px;
+    bottom: 50%;
+    width: min(270px, 38vw);
+    transform: translateY(50%);
+  }
+  .protail {
+    flex-direction: column;
+    gap: 4px;
+  }
+}

@@ -1082,7 +1082,7 @@ function render(f, w, h) {
     if (u.vp) gl.uniformMatrix4fv(u.vp, false, vp);
     if (u.lvp) gl.uniformMatrix4fv(u.lvp, false, lvp);
     V3('eye', f.eye);
-    V3('focus', f.focus);
+    V3('focus', f.fogAt || f.focus);
     V3('skyA', f.sky);
     V3('gndA', f.gnd);
     V3('moonC', f.moon);

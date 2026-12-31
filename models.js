@@ -8845,6 +8845,78 @@ idle.festfire = (n, T) => {
   n.fire.r[1] = Math.sin(T * 1.3) * 0.2;
 };
 
+/* ===== The clearing in the mist ===== */
+mk.firstflower = () => {
+  const n = new Node();
+  P(n, Ball, '#7a5a4c', 0, 1, 0, 20, 5, 17, { r: 2 });
+  P(n, Ball, '#8d6a58', 0, 3, 0, 14, 4.4, 12, { o: 0 });
+  for (let i = 0; i < 9; i++) {
+    const a = (i * TAU) / 9;
+    P(
+      n,
+      Ball,
+      ['#a9a3b8', '#8f88a6', '#c3bdd0'][i % 3],
+      Math.sin(a) * 21,
+      2.6,
+      Math.cos(a) * 17.5,
+      5.2,
+      4,
+      4.8,
+      { o: 0.8 },
+    );
+  }
+  const f = (n.f = mk.crop0());
+  f.p = [0, 5, 0];
+  f.s = [1.12, 1.12, 1.12];
+  n.add(f);
+  return n;
+};
+idle.firstflower = (n, T) => {
+  n.f.r[2] = Math.sin(T * 1.2) * 0.05;
+  const k = 1.12 + Math.sin(T * 1.7) * 0.03;
+  n.f.s = [k, k, k];
+};
+
+// a knee-high stone light, for the way out of the mist
+mk.pathlight = () => {
+  const n = new Node();
+  P(n, Cyl, '#8f88a6', 0, 2, 0, 8, 2.6, 7.4, { r: 2 });
+  P(n, Barrel, '#a9a3b8', 0, 10, 0, 3.6, 8, 3.6, { o: 0.8 });
+  P(n, Cap, '#7f789a', 0, 25, 0, 9.6, 5, 9, { r: 2 });
+  n.lit = G(n);
+  P(n.lit, Ball, '#ffe6a0', 0, 20, 0, 4.6, 4.8, 4.6, { e: 1.2, o: 0.5 });
+  shine(n.lit, '#ffc46b', 80, 0.7, 0, 20, 2);
+  n.cold = G(n);
+  P(n.cold, Ball, '#6b6488', 0, 20, 0, 4.4, 4.6, 4.4, { o: 0.5 });
+  return n;
+};
+
+// a few blades of glowing grass, with a bud of light
+mk.glowtuft = () => {
+  const n = new Node();
+  for (let i = 0; i < 6; i++) {
+    const a = (i * TAU) / 6 + 0.4,
+      l = 9 + (i % 3) * 3;
+    P(n, Barrel, i % 2 ? '#7fd8c0' : '#9be8c4', Math.sin(a) * 4, l * 0.8, Math.cos(a) * 4, 1.1, l, 1.1, {
+      rot: [Math.cos(a) * 0.35, 0, -Math.sin(a) * 0.35],
+      e: 0.35,
+      o: 0.4,
+    });
+  }
+  P(n, Ball, '#d6fff0', 0, 19, 0, 2.4, 2.8, 2.4, { e: 1, o: 0.4 });
+  shine(n, '#8fffd8', 60, 0.45, 0, 16, 0);
+  return n;
+};
+
+// the seed that waits beside the first bed
+mk.firstseed = () => {
+  const n = new Node();
+  P(n, Ball, '#cfdcff', 0, 8, 0, 4, 5, 4, { e: 0.8 });
+  P(n, LeafS, '#9be8c4', 3, 13, 0, 3, 4, 1.4, { rot: [0, 0, -0.6], o: 0.6 });
+  shine(n, '#b9ccff', 80, 0.7, 0, 8, 2);
+  return n;
+};
+
 // which models the seasons touch. This stays at the end of the file, so every model above already exists
 const SEASONAL = {
   1: ['tree', 'willow', 'bush', 'berrybush', 'mossbush', 'weepwillow', 'greatoak'],

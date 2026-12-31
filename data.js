@@ -295,6 +295,8 @@ const KIND = {
   skystand: { n: 'Sky lantern stand', f: [0, 0, 40, 20], s: [[0, 0, 34, 10]], h: 86, pr: 44, fix: 1 },
   festtable: { n: 'Festival table', f: [0, 0, 46, 24], s: [[0, 0, 42, 18]], h: 60, pr: 48, cost: 60 },
   festfire: { n: 'Cozy bonfire', f: [0, 0, 58, 48], s: 20, h: 60, pr: 56, cost: 60 },
+  // the clearing where Luna woke up
+  firstflower: { n: 'First Flower', f: [0, 0, 24, 20], s: 12, h: 60, pr: 34, fix: 1 },
 };
 
 // where they stand in a new garden, as [across, down]
@@ -331,9 +333,13 @@ const PEAK = {
 // Act 4: only its name is used here. It goes next to the Great Lantern
 const STAND = { skystand: [160, 600] };
 
-const PLACES = { ...GLADE, ...MIRE, ...PEAK, ...STAND };
+// the middle of the clearing where Luna wakes up, in the far west of the meadow
+const CLEAR = { x: -480, y: 350 };
+
+const PLACES = { ...GLADE, ...MIRE, ...PEAK, ...STAND, firstflower: [CLEAR.x, CLEAR.y] };
 
 const GLOWS = {
+  firstflower: [0, 30, 6, 230, [0.72, 0.8, 1]],
   festbook: [10, 44, 14, 120, [1, 0.74, 0.42]],
   skystand: [0, 44, 16, 180, [0.55, 0.38, 0.22]],
   festfire: [0, 26, 6, 280, [0.75, 0.45, 0.2]],
@@ -926,20 +932,20 @@ const STORY = [
   {
     n: 'The Dimmed Meadow',
     who: 'fly',
-    line: 'The Great Lantern has gone dark, Luna, and mist has swallowed the valley. Nobody else is coming to light it. But light can be grown! Let us wake the meadow first.',
+    line: 'The mist has swallowed the whole valley, Luna, and nobody else is coming to clear it. But light can be grown! You have done it once already. Let us wake the meadow first.',
     gift: 40,
     // part: a new part of the act begins with this step
     steps: [
       {
         part: 'Waking up',
-        t: 'Plant 3 Moonflowers',
-        h: 'Stand by a soil bed and press E, or click it.',
-        p: () => [Math.max(S.sc.plant, S.jr.h[0]), 3],
+        t: 'Wake the garden: plant 4 beds',
+        h: 'Hold Space and walk along the beds. On a phone, drag your finger across them.',
+        p: () => [Math.max(S.sc.plant, S.jr.h[0]), 4],
       },
       {
-        t: 'Harvest 3 Moonflowers',
-        h: 'They glow when they are ready.',
-        p: () => [S.jr.h[0], 3],
+        t: 'Harvest all 4 Moonflowers',
+        h: 'Hold Space and walk past them when they glow. One after the other makes a combo!',
+        p: () => [S.jr.h[0], 4],
       },
       {
         t: 'Relight the 3 old lanterns of the meadow',
@@ -1347,15 +1353,108 @@ const STORY = [
   },
 ];
 
-// the words over the opening scene: when (seconds), who, words. The pictures are in introTick() in game.js
+// the words over the opening scene: when (seconds), who, words. After them Luna wakes up in the clearing
 const INTRO = [
-  [1, '', 'They say that some valleys have a sun.'],
-  [5.5, '', 'This one never has. Here, it has always been night.'],
-  [11, '', 'So the people here learned to grow their light. In flowers. In lanterns. In each other.'],
-  [18, '', 'And in the middle of it all, the Great Lantern kept the dark a friendly place.'],
-  [25, '', 'Then, one night, it went out.'],
-  [30, '', 'The mist came in. The flowers closed. One by one, the little lights gave up.'],
-  [37, '', 'All but one.'],
+  [0.8, '', 'They say that some valleys have a sun.'],
+  [4.8, '', 'This one never has. Here, it has always been night.'],
+  [9.4, '', 'So the people here learned to grow their light.'],
+];
+
+/* The clearing in the mist, where every new garden begins. Its place is CLEAR.
+   PRO_SAY: what Pip says at each part of it. {move} and {act} become the right words for a keyboard or a touch screen */
+const PRO_SAY = {
+  hello: [
+    'Oh! Oh my. Somebody else is awake!',
+    'I am Pip. I thought that I was the only light left out here.',
+    'And you have a lantern. It is ever so small... but it is lit! Come on, let’s find the way out.',
+  ],
+  move: 'Can you come over here to me? {move}',
+  seed: 'Look, a Moonflower seed! It has been waiting for somebody. Go up to the soil, and {act} to plant it.',
+  grow: 'Now stay close to it. A little light helps it to grow.',
+  bloom:
+    'Look at that! And look at your lantern! It is bright again. That is how it works here. We grow our light. {act} to pick it.',
+  second: 'You woke another one up! Pick that one too.',
+  keep: 'I will plant one here, so that we can always find our way back.',
+  path: 'The mist is opening! This way. The others are not far.',
+  lantern: 'This is the Great Lantern. It used to keep all of this mist away. Then, one night, it went out.',
+  end: 'The flowers closed, and the little lights gave up, one by one. But not yours. Shall we wake them all up?',
+};
+
+/* Pip's tips. Each one is shown once, when its moment comes, and can be read again in the Journal.
+   n: its name there, on: when it is time, t: the words. Saves remember them by id, so an id is never renamed */
+const TIPS = [
+  {
+    id: 'tasks',
+    n: 'Nightly Tasks',
+    on: () => S.stall && S.storyStep > 4,
+    t: 'The board by the path has small jobs each night. They pay in Glow Dust and coins!',
+  },
+  {
+    id: 'build',
+    n: 'Build Mode',
+    on: () => S.act === 1 && S.storyStep === 7,
+    t: 'Press B, or the hammer, to move things about. Moving is free, and nothing can break!',
+  },
+  {
+    id: 'shovel',
+    n: 'The Shovel',
+    on: () => S.sc.build > 1,
+    t: 'There is a Shovel in Build Mode too. It paints paths and grass, and even water!',
+  },
+  {
+    id: 'moon',
+    n: 'Moon crops',
+    on: () => S.act === 1 && S.storyStep === 14,
+    t: 'Moon crops wait for you once they are ripe. Pick them under a Full Moon for double dust!',
+  },
+  {
+    id: 'mix',
+    n: 'Hybrids',
+    on: () => S.act === 2 && S.pond && S.storyStep > 6,
+    t: 'Two different plants, side by side on the water? Marsh knows all about that. Ask him!',
+  },
+  {
+    id: 'fish',
+    n: 'Fishing',
+    on: () => S.mire.jetty,
+    t: 'Wait for the float to dip, then press E or tap. If you miss, the fish will not mind!',
+  },
+  {
+    id: 'alchemy',
+    n: 'Lantern Alchemy',
+    on: () => S.act > 1 && S.basket[0] > 3 && S.basket[1] > 1,
+    t: 'Your basket is filling up. The alchemy table can turn plants into elixirs and gifts!',
+  },
+  {
+    id: 'critters',
+    n: 'Spirit Critters',
+    on: () => S.objs.some((o) => o.k in CRITTERS),
+    t: 'Your critter only looks after the beds nearby, so put its home close to your plants.',
+  },
+  {
+    id: 'glass',
+    n: 'The greenhouse',
+    on: () => S.glassSeen,
+    t: 'Any seed will grow in here, and all of the beds are close enough to make hybrids!',
+  },
+  {
+    id: 'chimes',
+    n: 'Echo Chimes',
+    on: () => S.peak.heard > 0,
+    t: 'Every chime has its own note. Hang a few in a row, and your walk plays a tune!',
+  },
+  {
+    id: 'stones',
+    n: 'Compass stones',
+    on: () => S.peak.own.filter((q) => q).length > 1,
+    t: 'Step on one compass stone, and step off another one, all the way across the valley!',
+  },
+  {
+    id: 'sky',
+    n: 'The night sky',
+    on: () => S.up[2],
+    t: 'The sky gives one blessing each night. Ask Nimbus to look up with you!',
+  },
 ];
 
 // what everyone says when the Meadow Lantern is lit
