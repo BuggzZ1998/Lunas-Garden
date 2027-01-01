@@ -419,6 +419,8 @@
             glowtuft: 'Glowing grass',
             firstseed: 'First seed',
             treat_tart: 'Moonberry Tart',
+            gatestone: 'Missing stone of the Moon Gate',
+            keepsake: 'Something in the grass',
           },
           numbered = (k) =>
             /(oldlamp|mirelamp|peaklamp)\d$/.test(k)
@@ -432,8 +434,10 @@
               (k.startsWith('treat_') && TREATS.find((t) => t.k === k.slice(6))?.n) ||
               recipe[k] ||
               extra[k] ||
+              (/^keep\d+$/.test(k) && 'Keepsake ' + (+k.slice(4) + 1)) ||
               k) + numbered(k),
           rules = [
+            ['Keepsakes (surprises!)', /^keep\d+$/],
             ['Characters', /^(luna|owl|cat|fly|marsh|silk|turtle|bakery)$/],
             ['Critters', /^(dewfrog|beetle|moth|frogHome|beetleHome|mothHome)$/],
             ['Village houses', /(owl|cat|fly|marsh|silk)house$/],
@@ -441,7 +445,7 @@
             ['Trees and bushes', /(tree|willow|pine|evergreen|bush)$/],
             [
               'Buildings and story places',
-              /^(cottage|hearth|shed|dome|woodpile|stall|board|beacon|waylight|alchemy|chest|greenhouse|postbox|well|jetty|skystand|marshspot|silkspot|waystone\d|pathlight|.*lamp\d|marshlamp|meadowlamp|cavernlamp)$/,
+              /^(cottage|hearth|shed|dome|woodpile|stall|board|beacon|waylight|alchemy|chest|greenhouse|postbox|well|jetty|skystand|marshspot|silkspot|waystone\d|moongate|gatestone|pathlight|.*lamp\d|marshlamp|meadowlamp|cavernlamp)$/,
             ],
             [
               'Landmarks and nature',
@@ -452,7 +456,7 @@
             ['Luna’s hats', /^hat_/],
             [
               'Items and small things',
-              /^(essence\d|dewdrop|glimmer|moonessence|dust|starlight|evergleam|pipoil|dreamtea|posy|fragment|ember|plans|can|spool|mirror|skylantern|comet)$/,
+              /^(essence\d|dewdrop|glimmer|moonessence|dust|starlight|evergleam|pipoil|dreamtea|posy|fragment|ember|plans|can|spool|mirror|skylantern|comet|keepsake)$/,
             ],
           ],
           groupOf = (k) =>
@@ -473,6 +477,7 @@
             'Fishing and food',
             'Luna’s hats',
             'Items and small things',
+            'Keepsakes (surprises!)',
             'Other',
           ],
           groups = new Map(order.map((g) => [g, []]));

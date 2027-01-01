@@ -2494,3 +2494,19 @@ h3 {
     opacity: 0;
   }
 }
+
+/* the picture on a keepsake card */
+.keep {
+  display: grid;
+  place-items: center;
+  margin: 6px auto 10px;
+  width: 168px;
+  height: 168px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(223, 232, 255, 0.3), rgba(223, 232, 255, 0.04) 70%);
+}
+.keep img,
+.keep canvas {
+  width: 130px;
+  height: 130px;
+}

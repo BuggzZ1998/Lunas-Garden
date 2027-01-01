@@ -8132,6 +8132,8 @@ MODELS.push(
   ['flowers', 'Flower patch', 'Meadow blueprint.', 0],
   ['stool', 'Mushroom stool', 'Meadow blueprint.', 0],
   ['gazebo', 'Garden gazebo', 'Meadow blueprint.', 0],
+  ['moongate', 'The Moon Gate', 'Very old, and very round.', 1],
+  ['moonarch', 'Little Moon Gate', 'For a garden of your own.', 1],
   ['glowstone', 'Glowing path', 'Marsh blueprint.', 1],
   ['caplamp', 'Glowcap lamp', 'Marsh blueprint.', 1],
   ['lilypond', 'Little lily pond', 'Marsh blueprint.', 1],
@@ -9032,6 +9034,341 @@ mk.firstseed = () => {
   shine(n, '#b9ccff', 80, 0.7, 0, 8, 2);
   return n;
 };
+
+/* ===== The Moon Gate, which comes after the festival. See S.mg in game.js ===== */
+const MGATE = { R: 62, y: 87, n: 16, near: [11, 13, 12], far: [14, 15, 1, 0], k: 1.12 }, // near: the fallen stones beside it, far: the ones Luna has to find
+  MGSTONE = ['#a9a3b8', '#bdb7ca', '#9c95b0'],
+  MGPETAL = ['#dcd3ff', '#ffc3d6', '#a9f0e4', '#ffe0a0'], // the flowers on the ivy, which the player can choose
+  MGLEAF = ['#6f9c78', '#7fae7c', '#5f8f72'];
+
+// one stone of the ring. Every fourth one is larger, and carries a moon
+function gateBlock(q, i) {
+  const big = i % 4 === 0;
+  P(q, Box, big ? '#cfc8da' : MGSTONE[i % 3], 0, 0, 0, big ? 14.6 : 12.3, big ? 14.5 : 11, big ? 13 : 10.4, {
+    r: 3.4,
+    m: ST,
+  });
+  if (!big)
+    for (const z of [-1, 1]) {
+      P(q, Box, '#7d7694', 0, 0, z * 10.2, 7.6, 1, 0.7, { r: 0.5, o: 0 });
+      P(q, Dot, '#cfc8da', 0, 5, z * 10.3, 1.6, 1.6, 0.8, { o: 0 });
+    }
+}
+
+// full at the top, then crescent, new and half. lit: glowing, or only carved
+function gateMoon(to, ph, lit) {
+  const q = G(to),
+    back = lit ? '#4b4a8c' : '#6d6785',
+    c = lit ? '#fff0c4' : '#a59fb6',
+    e = lit ? 1.1 : 0;
+  for (const z of [-1, 1]) {
+    const m = G(q, 0, 0, z * 13);
+    P(m, Ball, back, 0, 0, 0, 9, 9, 2, { o: 0.5, m: ST });
+    if (ph > 1) P(m, Ball, c, 0, 0, z, 7.2, 7.2, 1.8, { o: 0, e });
+    if (ph === 2) P(m, Box, back, -4.2, 0, z * 1.4, 4, 7.6, 1.6, { r: 1.4, o: 0 });
+    if (ph === 1) P(m, Moonlet, c, -0.6, 0, z * 1.6, 7.4, 7.4, 2.4, { o: 0, e });
+    if (ph === 0) P(m, RingT, c, 0, 0, z * 1.6, 7, 7, 7, { rot: [Math.PI / 2, 0, 0], o: 0, e });
+    if (lit && z > 0) shine(m, '#ffe9b8', 40, 0.22, 0, 0, 4);
+  }
+  return q;
+}
+
+const gateAngle = (i) => (i / MGATE.n) * TAU + Math.PI / 2;
+
+mk.gatestone = () => {
+  const n = new Node(),
+    q = (n.q = G(n, 0, 10, 0, [0.12, 0.5, 0.24]));
+  gateBlock(q, 1);
+  P(q, Ball, MGLEAF[1], 3, 10.6, 0, 9, 2.6, 7, { o: 0.5 });
+  P(q, Moonlet, '#fff0c4', 0, 0, 11, 5, 5, 1.6, { o: 0, e: 1 });
+  for (const [x, z, s] of [
+    [-13, 9, 5],
+    [14, 7, 4],
+  ])
+    P(n, Ball, MGLEAF[2], x, 1.6, z, s * 1.4, s * 0.55, s, { o: 0.5 });
+  shine(n, '#d8e2ff', 90, 0.5, 0, 14, 10);
+  return n;
+};
+
+mk.moongate = () => {
+  const n = new Node(),
+    b = G(n),
+    { R, y: Y } = MGATE;
+  b.s = [MGATE.k, MGATE.k, MGATE.k];
+  P(b, Cyl, '#8f88a6', 0, 3, 2, 92, 4, 50, { r: 3, m: ST });
+  P(b, Cyl, '#a39cb8', 0, 9, 1, 74, 4, 38, { r: 3, m: ST });
+  P(b, Cyl, '#b6b0c4', 0, 15, 0, 56, 4, 26, { r: 3, m: ST });
+  for (const s of [-1, 1]) {
+    P(b, Box, '#a39cb8', s * 50, 26, 0, 11, 17, 13, { r: 5, m: ST, rot: [0, 0, s * 0.32] });
+    P(b, Ball, MGLEAF[1], s * 54, 43, 2, 10, 3.4, 9, { o: 0.5 });
+  }
+  n.ring = [...Array(MGATE.n)].map((_, i) => {
+    const a = gateAngle(i),
+      q = G(b, Math.cos(a) * R, Y + Math.sin(a) * R, 0, [0, 0, a - Math.PI / 2]);
+    gateBlock(q, i);
+    if (i % 4 === 0) {
+      const m = G(q, 0, 0, 0, [0, 0, Math.PI / 2 - a]),
+        ph = [3, 1, 0, 2][i / 4];
+      q.moon = [gateMoon(m, ph, false), gateMoon(m, ph, true)];
+    }
+    return q;
+  });
+  const leaf = (to, x, y, z, s, i) =>
+    P(to, Ball, MGLEAF[i % 3], x, y, z, s * 1.2, s, s * 0.8, { o: 0.5, sway: 0.01 });
+  for (const [x, z, s] of [
+    [-80, 34, 12],
+    [84, 30, 10],
+    [-96, 4, 9],
+    [70, 44, 8],
+    [-30, 48, 7],
+  ])
+    P(b, Ball, MGLEAF[Math.abs(x) % 3], x, 3, z, s * 1.4, s * 0.55, s, { o: 0.6 });
+  // before: thick ivy, cracks, rubble, and three stones in the grass
+  n.old = G(b);
+  for (let i = 0; i < 24; i++) {
+    const a = Math.PI * (0.86 + (0.62 * i) / 23) + 0.1,
+      r = R + Math.sin(i * 2.3) * 7;
+    leaf(n.old, Math.cos(a) * r, Y + Math.sin(a) * r, 11.5 + Math.cos(i * 1.7) * 1.4, 5 + (i % 3), i);
+  }
+  for (const [x, y, r] of [
+    [-62, 72, 0.4],
+    [-36, 134, -0.6],
+    [-44, 41, 0.9],
+  ]) {
+    P(n.old, Box, '#5d5874', x, y, 11, 0.8, 6, 1.2, { o: 0, r: 0.3, rot: [0, 0, r] });
+    P(n.old, Box, '#5d5874', x + 2.4, y - 5, 11, 0.7, 3.6, 1.2, { o: 0, r: 0.3, rot: [0, 0, r + 0.9] });
+  }
+  for (const [x, z, s] of [
+    [20, 58, 6],
+    [-66, 56, 7],
+    [86, 62, 5],
+    [-20, 64, 4.4],
+  ])
+    P(n.old, Ball, '#9c95b0', x, s * 0.5, z, s * 1.2, s * 0.8, s, { m: ST });
+  n.near = [
+    [104, 9, 52, 1.1, -0.3],
+    [40, 9, 64, 2, 0.15],
+    [72, 22, 26, 0.3, 1.2],
+  ].map(([x, y, z, u, t], i) => {
+    const q = G(b, x, y, z, [0.1, u, t]);
+    gateBlock(q, MGATE.near[i]);
+    return q;
+  });
+  // after: thin ivy with flowers, moonlight in the ring, and a star
+  n.fresh = G(b);
+  n.petals = [];
+  for (let i = 0; i < 11; i++) {
+    const a = Math.PI * (0.6 + 0.052 * i) + 0.1,
+      r = R + Math.sin(i * 2.3) * 7;
+    if (Math.abs(a - Math.PI) < 0.2) continue;
+    leaf(n.fresh, Math.cos(a) * r, Y + Math.sin(a) * r, 11.5 + Math.cos(i * 1.7) * 1.4, 5 + (i % 3), i);
+    if (i % 2) continue;
+    const q = G(n.fresh, Math.cos(a) * r + 3, Y + Math.sin(a) * r + 2, 17);
+    for (let j = 0; j < 5; j++)
+      n.petals.push(
+        P(q, Dot, MGPETAL[0], Math.cos(j * 1.257) * 2.6, Math.sin(j * 1.257) * 2.6, 0, 2.1, 2.1, 1.1, {
+          o: 0.2,
+          e: 0.25,
+        }),
+      );
+    P(q, Dot, '#ffe59a', 0, 0, 1, 1.5, 1.5, 1, { o: 0, e: 0.8 });
+  }
+  P(n.fresh, Star, '#fff0c4', 0, Y + R + 21.5, 0, 8, 8, 2.8, { e: 1, r: 1.4, o: 0.6 });
+  n.light = G(b);
+  n.film = P(n.light, Ball, '#b9c8ff', 0, Y, 0, R - 9, R - 9, 1.6, { a: 0.3, o: 0, e: 0.55, sp: 0.95 });
+  n.spin = G(n.light, 0, Y, 3.4);
+  for (let i = 0; i < 9; i++) {
+    const a = i * 2.4,
+      r = 8 + i * 4.6,
+      s = i % 3 ? 1.1 : 2.6;
+    P(n.spin, i % 3 ? Dot : Star, '#ffffff', Math.cos(a) * r, Math.sin(a) * r, 0, s, s, 0.8, {
+      o: 0,
+      e: 1.4,
+      r: 0.4,
+    });
+  }
+  n.halo = shine(n.light, '#c4d4ff', 230, 0.1, 0, Y, 2);
+  return n;
+};
+
+// n.lum: how brightly it shines just now, from 0 to 1
+idle.moongate = (n, T) => {
+  const M = (typeof S === 'object' && S.mg) || { s: 6, st: [1, 1, 1, 1], ph: [1, 1, 1, 1], fl: 0 },
+    got = M.st.reduce((a, q) => a + q, 0),
+    k = n.lum ?? 1;
+  n.ring.forEach((q, i) => {
+    const a = MGATE.near.indexOf(i),
+      f = MGATE.far.indexOf(i);
+    q.on = a >= 0 ? M.s > 2 && !n.fly : f >= 0 ? f < got : true;
+    if (q.moon) {
+      const on = M.s > 4 || !!M.ph[[3, 1, 0, 2][i / 4]];
+      q.moon[0].on = !on;
+      q.moon[1].on = on;
+    }
+  });
+  n.old.on = M.s < 3;
+  for (const q of n.near) q.on = M.s < 3 || !!n.fly;
+  n.fresh.on = M.s > 5;
+  n.light.on = M.s > 5 && k > 0.01;
+  if (!n.light.on) return;
+  n.film.g.a = 0.3 * k;
+  n.film.g.e = 0.36 + Math.sin(T * 0.9) * 0.05;
+  n.film.s = [0.2 + 0.8 * k, 0.2 + 0.8 * k, 1];
+  n.spin.r = [0, 0, T * 0.05];
+  n.spin.s = [k, k, 1];
+  n.halo.glow[2] = (0.1 + Math.sin(T * 0.9) * 0.02) * k;
+  if (n.fl !== M.fl) {
+    n.fl = M.fl;
+    for (const q of n.petals) q.g.c = C(MGPETAL[M.fl] || MGPETAL[0]);
+  }
+};
+
+// the garden-sized one
+mk.moonarch = () => {
+  const n = new Node(),
+    b = mk.moongate();
+  b.lum = 1;
+  const was = typeof S === 'object' ? S.mg : null;
+  if (was) S.mg = { s: 6, st: [1, 1, 1, 1], ph: [1, 1, 1, 1], fl: was.fl };
+  idle.moongate(b, 0);
+  if (was) S.mg = was;
+  b.s = [0.4, 0.4, 0.4];
+  n.add(b);
+  return n;
+};
+
+// what the light points to: something small, wrapped in a leaf
+mk.keepsake = () => {
+  const n = new Node();
+  n.q = G(n, 0, 3, 0);
+  P(n.q, Ball, '#7fae7c', 0, 4.6, 0, 8.4, 6, 7.4, { o: 0.7 });
+  P(n.q, Leaf, '#9cc78f', -6, 7, 3, 3.4, 7, 1.4, { rot: [0.3, 0, 0.9], o: 0.5 });
+  P(n.q, Leaf, '#8fbb84', 6, 7, 3, 3.4, 7, 1.4, { rot: [0.3, 0, -0.9], o: 0.5 });
+  P(n.q, RingT, '#fff0c4', 0, 4.6, 0, 8.8, 8.8, 7.8, { o: 0, e: 0.8, rot: [Math.PI / 2, 0, 0] });
+  P(n.q, Star, '#fff8dc', 0, 13, 0, 4, 4, 1.4, { e: 1.3, o: 0.3, r: 0.8 });
+  shine(n, '#dfe8ff', 110, 0.55, 0, 10, 4);
+  return n;
+};
+idle.keepsake = (n, T) => {
+  n.q.p[1] = 4 + Math.sin(T * 2) * 1.6;
+  n.q.r = [0, Math.sin(T * 0.8) * 0.4, 0];
+};
+
+// the keepsakes themselves, in the order they are found. Their words are in KEEPS in data.js
+const keepModels = [
+  (n) => {
+    P(n, Cyl, '#8f88a6', 0, 2, 0, 7, 2, 7, { r: 1 });
+    P(n, Cyl, '#ffe6a0', 0, 9, 0, 5, 6, 5, { r: 2, e: 0.9 });
+    for (const x of [-5, 5]) P(n, Cyl, '#8f88a6', x, 9, 0, 0.8, 6, 0.8, { o: 0.4 });
+    P(n, Cone, '#a9a3b8', 0, 18, 0, 8, 4, 8, { r: 1 });
+    P(n, RingT, '#8f88a6', 0, 25, 0, 4, 4, 4, { rot: [Math.PI / 2, 0, 0], o: 0.5 });
+  },
+  (n) => {
+    const q = G(n, 0, 14, 0, [-0.2, 0, -0.06]);
+    P(q, Box, '#fff6df', 0, 0, 0, 14, 11, 0.8, { r: 0.8 });
+    P(q, RingT, '#8a83aa', 2, 1, 1, 7, 7, 7, { rot: [Math.PI / 2, 0, 0], o: 0 });
+    P(q, Moonlet, '#ffcf6a', -8, 6, 1, 3, 3, 0.6, { o: 0 });
+    for (const [x, c] of [
+      [-7, '#e58aa6'],
+      [-3, '#6fb8d8'],
+      [9, '#7fc98a'],
+    ]) {
+      P(q, Box, c, x, -6, 1, 0.8, 3, 0.4, { o: 0, r: 0.3 });
+      P(q, Dot, c, x, -2, 1, 1.5, 1.5, 0.5, { o: 0 });
+    }
+  },
+  (n) => {
+    const q = G(n, 0, 14, 0, [0, 0, 0.7]);
+    P(q, RingT, GOLD, 0, 9, 0, 6, 9, 6, { rot: [Math.PI / 2, 0, 0], sp: 0.9 });
+    P(q, Cyl, GOLD, 0, -4, 0, 1.4, 9, 1.4, { sp: 0.9 });
+    for (const y of [-11, -7]) P(q, Box, GOLD, 3, y, 0, 3, 1.2, 1, { r: 0.6, sp: 0.9 });
+  },
+  (n) => {
+    const q = G(n, 0, 11, 0, [0, 0, 1.1]);
+    P(q, Cyl, '#c98a50', 0, 0, 0, 2.8, 15, 2.8, { r: 1.2 });
+    for (const y of [-6, 0, 6]) P(q, Dot, '#6b4636', 0, y, 2.6, 1, 1, 0.6, { o: 0 });
+    P(q, Cyl, '#8d5f4c', 0, 13, 0, 3.4, 1.4, 3.4, { r: 0.8 });
+  },
+  (n) => {
+    P(n, Cyl, '#8fb4d8', 0, 1.6, 0, 12, 1.2, 12, { r: 1 });
+    P(n, Barrel, '#fff6ea', 0, 9, 0, 7.4, 6.4, 7.4);
+    P(n, Cyl, '#b5805a', 0, 14.6, 0, 5.6, 0.8, 5.6, { o: 0 });
+    P(n, RingT, '#fff6ea', 9, 9, 0, 4, 6, 4, { rot: [Math.PI / 2, 0, 0] });
+    P(n, Heart, '#e58aa6', 0, 9, 7.2, 2.6, 2.6, 0.8, { o: 0 });
+  },
+  (n) => {
+    P(n, Box, '#c3566a', 0, 15, 0, 7.4, 9, 3.4, { r: 3.2, m: CLO });
+    P(n, Ball, '#c3566a', 8, 12, 0, 3, 5, 3, { rot: [0, 0, -0.5], m: CLO });
+    P(n, Box, '#fff3dc', 0, 5, 0, 7.8, 2.8, 3.8, { r: 1.6, m: CLO });
+    P(n, Star, '#fff3dc', 0, 16, 3.4, 3.6, 3.6, 0.6, { o: 0 });
+  },
+  (n) => {
+    P(n, Cone, GOLD, 0, 12, 0, 10, 9, 10, { r: 4, sp: 0.9 });
+    P(n, Cyl, GOLD, 0, 5, 0, 10.6, 1.4, 10.6, { r: 1.2, sp: 0.9 });
+    P(n, Ball, '#8d5f4c', 0, 2.6, 0, 2.6, 2.6, 2.6);
+    P(n, RingT, '#8d5f4c', 0, 23, 0, 3, 3, 3, { rot: [Math.PI / 2, 0, 0] });
+  },
+  (n) => {
+    const q = G(n, 0, 12, 0, [-0.5, 0, 0]);
+    for (const s of [-1, 1]) {
+      P(q, Box, '#6f5aa8', s * 7, 0, -1, 7, 10, 1, { r: 0.8 });
+      P(q, Box, '#fff6df', s * 6.6, 0, 0.4, 6, 9, 1, { r: 0.8, o: 0.4 });
+    }
+    for (let i = 0; i < 5; i++)
+      P(q, Ball, '#b9c8ff', 6.6 + Math.cos(i * 1.257) * 2.8, Math.sin(i * 1.257) * 2.8 + 1, 1.8, 2, 2, 0.6, {
+        o: 0,
+        e: 0.3,
+      });
+    P(q, Dot, '#ffe59a', 6.6, 1, 2.2, 1.3, 1.3, 0.5, { o: 0 });
+  },
+  (n) => {
+    P(n, Ball, '#b5805a', 0, 5, 0, 13, 4.4, 6);
+    P(n, Cyl, '#8d5f4c', 0, 15, 0, 0.9, 9, 0.9, { o: 0.5 });
+    P(n, Cone, '#fff6df', 4.6, 16, 0, 5, 7.6, 0.8, { r: 0.6, o: 0.6 });
+    P(n, Heart, '#e58aa6', 4.6, 13.6, 1, 1.8, 1.8, 0.4, { o: 0 });
+  },
+  (n) => {
+    for (const s of [-1, 1]) {
+      P(n, RingT, GOLD, s * 7, 12, 0, 6, 6, 6, { rot: [Math.PI / 2, 0, 0], sp: 0.9 });
+      P(n, Ball, '#cfe6ff', s * 7, 12, 0, 5.4, 5.4, 0.8, { a: 0.5, o: 0, sp: 0.95 });
+      P(n, Cyl, GOLD, s * 13, 13, -6, 0.7, 6, 0.7, { rot: [Math.PI / 2, 0, 0], o: 0.4 });
+    }
+    P(n, Box, GOLD, 0, 13, 0, 1.6, 0.7, 0.7, { r: 0.4, o: 0.3 });
+    P(n, Ball, '#a87c5c', 15, 18, -3, 1.8, 7, 0.9, { rot: [0, 0, -0.3], o: 0.5 });
+  },
+  (n) => {
+    for (let i = 0; i < 7; i++) {
+      const a = (i * TAU) / 7,
+        q = G(n, Math.sin(a) * 10, 9, Math.cos(a) * 10, [0, a, 0]);
+      P(q, Box, ['#ffd98a', '#ffc3d6'][i % 2], 0, 0, 0, 5, 4.6, 0.7, { r: 0.6, o: 0.5 });
+      P(q, Cone, ['#ffd98a', '#ffc3d6'][i % 2], 0, 8, 0, 4.6, 4.4, 0.7, { r: 0.5, o: 0.5 });
+    }
+    P(n, Star, '#ffffff', 0, 11, 11, 3.4, 3.4, 0.8, { e: 0.6, o: 0.3 });
+  },
+  (n) => {
+    const q = G(n, 0, 12, 0, [-0.35, 0, 0.05]);
+    P(q, Box, '#f0dcae', 0, 0, 0, 15, 10, 0.8, { r: 0.8 });
+    for (const s of [-1, 1]) P(q, Cyl, '#c98a50', s * 15, 0, 0, 1.6, 11, 1.6);
+    for (const [x, y, c] of [
+      [-9, 3, '#d98f5f'],
+      [-4, -3, '#8a6fae'],
+      [2, 4, '#7fae7c'],
+      [6, -2, '#6fb8d8'],
+      [10, 4, '#e58aa6'],
+    ])
+      P(q, Box, c, x, y, 1, 1.5, 1.5, 0.5, { o: 0, r: 0.3 });
+    P(q, Moonlet, GOLD, 9, -6, 1, 2.4, 2.4, 0.5, { o: 0 });
+  },
+];
+
+keepModels.forEach((f, i) => {
+  mk['keep' + i] = () => {
+    const n = new Node();
+    f(n);
+    shine(n, '#dfe8ff', 60, 0.3, 0, 12, 0);
+    return n;
+  };
+});
 
 // which models the seasons touch. This stays at the end of the file, so every model above already exists
 const SEASONAL = {

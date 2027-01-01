@@ -1039,6 +1039,7 @@ function journal(b) {
         page.append(d);
       });
     }
+    keepShelf(page);
   }
   if (jTab === 2) {
     page.append(el('p', 'sub', j.st.length + ' of ' + STAMPS.length + ' stamps collected.'));
@@ -1133,7 +1134,8 @@ const freshStory = () => ({
 let awake = false; // true once a garden is loaded, and S and its painted water can be asked about
 
 // a free place for something new, as near to a chosen point as possible
-function freeSpot(g, k, cx, cy, ok = (o) => o.x < 480) {
+// edge: how close to the trees around the valley it may be
+function freeSpot(g, k, cx, cy, ok = (o) => o.x < 480, edge = 0.85) {
   const F = [...g.objs.map((o) => foot(o)), ...g.plots.map((o) => foot(o)), ...NATURE];
   for (let i = 0; i < 900; i++) {
     const a = i * 2.399,
@@ -1147,7 +1149,7 @@ function freeSpot(g, k, cx, cy, ok = (o) => o.x < 480) {
       ok(o) &&
       !(awake && g === S && wetUnder(f)) &&
       !wildAt(o.x, o.y, -40) &&
-      edgeD(o.x, o.y) < 0.85 &&
+      edgeD(o.x, o.y) < edge &&
       pathD(o.x, o.y) > f.d + 6 &&
       !F.some((b) => overlap(f, b))
     )
@@ -1396,6 +1398,7 @@ function arrive() {
   addMire(S);
   addPeak(S);
   addStar(S);
+  addGate(S);
   for (const o of S.objs.slice(n)) {
     settleNode(o);
     sparkle(o.x, 40, o.y, '#ffd98a', 40, 1.4);
@@ -1441,23 +1444,25 @@ function addGlade(g) {
 
 // the lamps, the postbox and the well only shine once they are mended
 const gladeLit = (k) =>
-  k === 'postbox'
-    ? !!S.glade.post
-    : k === 'well'
-      ? !!S.glade.well
-      : k === 'meadowlamp'
-        ? !!S.glade.lamp
-        : k === 'marshlamp'
-          ? !!S.mire.lamp
-          : k.startsWith('oldlamp')
-            ? !!S.glade.lit[+k.at(-1)]
-            : k.startsWith('mirelamp')
-              ? !!S.mire.lit[+k.at(-1)]
-              : k === 'cavernlamp'
-                ? !!S.peak.lamp
-                : k.startsWith('peaklamp')
-                  ? !!S.peak.lit[+k.at(-1)]
-                  : true;
+  k === 'moongate'
+    ? S.mg.s > 5
+    : k === 'postbox'
+      ? !!S.glade.post
+      : k === 'well'
+        ? !!S.glade.well
+        : k === 'meadowlamp'
+          ? !!S.glade.lamp
+          : k === 'marshlamp'
+            ? !!S.mire.lamp
+            : k.startsWith('oldlamp')
+              ? !!S.glade.lit[+k.at(-1)]
+              : k.startsWith('mirelamp')
+                ? !!S.mire.lit[+k.at(-1)]
+                : k === 'cavernlamp'
+                  ? !!S.peak.lamp
+                  : k.startsWith('peaklamp')
+                    ? !!S.peak.lit[+k.at(-1)]
+                    : true;
 
 // checks the story part of a saved garden. Gardens from before the story begin at Act 1, but keep what they have done
 function tidyStory(v, g) {
@@ -2166,6 +2171,7 @@ const fresh = () => {
     mire: freshMire(),
     peak: freshPeak(),
     star: freshStar(),
+    mg: freshGate(),
     pro: 0, // 1 once Luna has found her way out of the clearing
     told: [], // which of Pip's tips have been shown
   };
@@ -2332,6 +2338,7 @@ function tidy(v) {
   tidyMire(v, g);
   tidyPeak(v, g);
   tidyStar(v, g);
+  tidyGate(v, g);
   g.pro = v.pro === 0 && g.act === 1 && !g.storyStep ? 0 : 1;
   g.near = g.near.map((_, i) => (Number.isInteger(v.near?.[i]) ? clamp(v.near[i], 0, 4) : 0));
   for (const k of MOONCALLS)
@@ -2341,6 +2348,7 @@ function tidy(v) {
   addMire(g);
   addPeak(g);
   addStar(g);
+  addGate(g);
   addFirst(g);
   for (const p of g.plots) if (!p.w && !p.s) p.z = p.c = openZone(p.x, p.y, g);
   return g;
@@ -2525,6 +2533,7 @@ function exportCode() {
       S.told,
       S.near,
       S.called,
+      S.mg,
     ];
   const t = btoa(JSON.stringify(d)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
   return 'LUNA-' + sum(t) + '-' + t;
@@ -2601,6 +2610,7 @@ function readCode(text) {
       ...(d[44] && { told: d[44] }),
       ...(d[45] && { near: d[45] }),
       ...(d[46] && { called: d[46] }),
+      ...(d[47] && { mg: d[47] }),
       started: true,
       dust: d[1],
       coins: d[2],
@@ -3075,6 +3085,7 @@ function settleNode(o) {
   n.cache = null;
   if (n.crop) n.crop.p = [o.x, o.w ? 9 : 7, o.y];
   if (isHouse(k)) n.wide = 170;
+  if (k === 'moongate') n.wide = 260;
   if (k === HOUSES.cat.k) seatNimbus();
   if (k === 'greenhouse') {
     n.wide = 190;
@@ -4615,6 +4626,8 @@ function panel(kind) {
             : ''),
       );
       b.append(money);
+      mgDrawing(b);
+      mgSeeds(b, again);
       const buy = (i, n) => {
         S.coins -= CROPS[i].cost * n;
         S.seeds[i] += n;
@@ -4993,7 +5006,7 @@ const storyNow = () => STORY[S.act - 1].steps[S.storyStep],
   stepDone = (s) => (s.d ? s.d() : (([a, b]) => a >= b)(s.p())),
   storyText = () => {
     const s = storyNow();
-    if (!s) return 'The Great Lantern is lit';
+    if (!s) return (S.fest && mgText()) || 'The Great Lantern is lit';
     const [a, b] = s.p();
     return s.t + (b > 1 ? ' ' + Math.min(a, b) + '/' + b : '');
   };
@@ -5082,6 +5095,8 @@ function gladeSpot(at) {
 // where the arrow for the current step points: [name, x, y]
 function storySpot() {
   const s = storyNow();
+  if (firstMoon()) return gladeSpot('well');
+  if (!s && S.fest) return mgSpot();
   if (!s || !s.at) return null;
   if (s.at === 'owl') return ['Hoots’ stall', OWL.x, OWL.y];
   // short of Moonshards for the Observatory or the Beacon's frame? Then those come first
@@ -5121,10 +5136,21 @@ function storySites() {
   if (!S.pond && zoneOpen(1) && S.act > 1) l.push(['pondsite', { x: PONDX, y: 408 }]);
   if (zoneOpen(1)) l.push(['jetty', JETTY.door]);
   if (S.peak.fall) l.push(['comet', { x: S.peak.fall.x, y: S.peak.fall.y + 26 }]);
+  {
+    const o = gladeAt('moongate');
+    if (o) l.push(['moongate', at(o, clamp(local({ x: o.x, y: o.y, a: ang(o) }, S.x, S.y)[0], -70, 70), 84)]);
+  }
+  if (S.mg.s === 3)
+    GATESTONES.forEach((_, i) => {
+      const q = mgStone(i);
+      if (!S.mg.st[i]) l.push(['gatestone', { x: q.x, y: q.y + 14 }, i]);
+    });
+  if (S.mg.at && S.mg.s > 5) l.push(['keepsake', { x: S.mg.at[0], y: S.mg.at[1] + 10 }]);
   for (const k in PLACES) {
     const o = gladeAt(k),
       i = +k.at(-1);
-    if (o && !(/lamp\d$/.test(k) && gladeLit(k))) l.push([k, at(o, KIND[k].dx || 0, KIND[k].f[3] + 16), i]);
+    if (o && !(/lamp\d$/.test(k) && gladeLit(k)) && k !== 'moongate')
+      l.push([k, at(o, KIND[k].dx || 0, KIND[k].f[3] + 16), i]);
   }
   return l;
 }
@@ -5345,7 +5371,10 @@ function storyCard(b) {
     f.style.width = Math.min(1, n / m) * 100 + '%';
     bar.append(f);
     d.append(el('b', '', storyText()), bar, el('p', '', s.h));
-  } else d.append(el('p', '', 'The Great Lantern is lit. Visit it any time to hold the festival again.'));
+  } else {
+    if (S.fest && mgText()) d.append(el('b', '', mgText()));
+    d.append(el('p', '', 'The Great Lantern is lit. Visit it any time to hold the festival again.'));
+  }
   const l = el('ol', 'steps');
   a.steps.forEach((q, i) => {
     // only the part Luna is in, so the list stays short and the rest stays a surprise
@@ -6048,6 +6077,495 @@ function endPage(b) {
   b.append(bar);
 }
 
+/* ===== The Moon Gate: after the festival =====
+   s: 0 nothing yet, 1 Hoots has shown the drawing, 2 found, 3 the ivy is cleared, 4 all stones are back, 5 the carvings are awake, 6 lit
+   st: the 4 stones, ph: the 4 carvings (new, crescent, half, full), fl: the colour of the flowers,
+   kp: how many keepsakes are found, at: where tonight's is, night: the night of the last one, gaze: the last Full Moon that Pip looked */
+function freshGate() {
+  return {
+    s: 0,
+    st: [0, 0, 0, 0],
+    ph: [0, 0, 0, 0],
+    fl: 0,
+    kp: 0,
+    at: null,
+    night: -1,
+    gaze: -1,
+  };
+}
+
+function tidyGate(v, g) {
+  const q = v.mg,
+    out = freshGate(),
+    bit = (x) => (x ? 1 : 0),
+    int = (x, a, b) => (Number.isInteger(x) ? clamp(x, a, b) : a);
+  g.mg = out;
+  if (!q || typeof q !== 'object' || !g.fest) return;
+  out.s = int(q.s, 0, 6);
+  for (const k of ['st', 'ph']) out[k] = out[k].map((_, i) => bit(q[k]?.[i]));
+  if (out.s > 3) out.st = [1, 1, 1, 1];
+  if (out.s > 4) out.ph = [1, 1, 1, 1];
+  out.fl = int(q.fl, 0, MGPETAL.length - 1);
+  out.kp = int(q.kp, 0, KEEPS.length);
+  const now = Math.floor(g.moon / PHASE_T);
+  out.night = int(q.night, -1, now);
+  out.gaze = int(q.gaze, -1, now);
+  if (Array.isArray(q.at) && Number.isFinite(q.at[0]) && Number.isFinite(q.at[1]) && edgeD(...q.at) < 0.97)
+    out.at = [q.at[0], q.at[1]];
+}
+
+// it stands in an empty glade at the far end of the valley
+function addGate(g) {
+  if (!g.fest || g.objs.some((o) => o.k === 'moongate')) return;
+  g.objs.push(
+    freeSpot(g, 'moongate', ...AFTER.moongate, (o) => zoneAt(o.x, o.y) === 2 && !wildAt(o.x, o.y), 0.93),
+  );
+}
+
+const mgNews = () => !!S.fest && S.mg.s === 0,
+  mgGot = () => S.mg.st.reduce((a, q) => a + q, 0),
+  // what the story card says once the main story is over
+  mgText = () =>
+    [
+      'Hoots has found something',
+      'Find the place in the drawing',
+      'Clear the ivy from the Moon Gate',
+      'Find the 4 missing stones ' + mgGot() + '/4',
+      'Wake the 4 carvings ' + S.mg.ph.reduce((a, q) => a + q, 0) + '/4',
+      'Light the Moon Gate',
+    ][S.mg.s],
+  // the arrow leads Luna there. Once it is found, the rest is up to her
+  mgSpot = () => {
+    if (S.mg.s === 0) return ['Hoots’ stall', OWL.x, OWL.y];
+    const o = S.mg.s === 1 && gladeAt('moongate');
+    return o ? ['A strange place', o.x, o.y] : null;
+  },
+  mgStone = (i) => rollClear(...GATESTONES[i].at);
+
+// the drawing, on Hoots' page
+function mgDrawing(b) {
+  if (!mgNews()) return;
+  b.append(
+    row(
+      'festbook',
+      'Grandmother’s drawing',
+      'It was hiding between two pages of her book, all this time',
+      pill(
+        'Look at it',
+        () => {
+          S.mg.s = 1;
+          hudKey = '';
+          sfx.hybrid();
+          save();
+          reply('owl', 'wow', GATE_SAY.drawing);
+        },
+        'small gold',
+      ),
+    ),
+  );
+}
+
+// Hoots keeps an old box of moon seeds, so nobody has to wait for the right night
+function mgSeeds(b, again) {
+  if (S.mg.s !== 4) return;
+  S.mg.ph.forEach((on, i) => {
+    const c = 3 + i;
+    if (on || S.basket[c] || S.seeds[c] || (c === rareNow() && S.stock > 0)) return;
+    const p = pill(
+      CROPS[c].cost + ' coins',
+      () => {
+        S.coins -= CROPS[c].cost;
+        S.seeds[c]++;
+        sfx.chime();
+        save();
+        again();
+      },
+      'small gold',
+    );
+    p.disabled = S.coins < CROPS[c].cost;
+    b.append(
+      row('crop' + c, 'One old ' + CROPS[c].n + ' seed', 'From Grandmother’s seed box, for the Moon Gate', p),
+    );
+  });
+}
+
+let mgTrack = -1, // the stone that the arrow points to
+  mgFly = 0, // seconds left while the three fallen stones float back
+  mgKeepNew = -1; // the keepsake on the card
+
+function mgPage(b) {
+  const M = S.mg,
+    bar = el('div', 'bar2');
+  b.append(el('h2', 'jh', 'The Moon Gate'));
+  if (M.s < 2) {
+    M.s = 2;
+    hudKey = '';
+    sfx.hybrid();
+    save();
+  }
+  b.append(
+    el('p', 'sub', M.s > 5 && !M.at ? GATE_SAY[M.kp < KEEPS.length ? 'quiet' : 'all'] : GATE_SAY[M.s]),
+  );
+  if (M.s === 2) bar.append(pill('Clear the ivy', mgClear, 'small gold'));
+  else if (M.s === 3)
+    GATESTONES.forEach((q, i) => {
+      const r = row(
+        'gatestone',
+        M.st[i] ? q.n : 'A missing stone',
+        q.t,
+        M.st[i]
+          ? ''
+          : pill(
+              'Show me the way',
+              () => {
+                mgTrack = i;
+                close();
+              },
+              'small',
+            ),
+      );
+      if (M.st[i]) r.classList.add('have');
+      b.append(r);
+    });
+  else if (M.s === 4) {
+    M.ph.forEach((on, i) => {
+      const c = 3 + i,
+        p = pill('Offer it', () => mgWake(i), 'small gold');
+      p.disabled = S.basket[c] < 1;
+      const r = row(
+        'crop' + c,
+        PHASES[i],
+        on ? 'It is glowing' : 'It would like one ' + CROPS[c].n + '. You have ' + S.basket[c],
+        on ? '' : p,
+      );
+      if (on) r.classList.add('have');
+      b.append(r);
+    });
+    b.append(el('p', 'sub', 'Hoots keeps an old box of moon seeds, if you are missing one.'));
+  } else if (M.s === 5) {
+    const full = phase() === 3 || !!admin,
+      p = pill('Light the gate', mgLight, 'small gold');
+    p.disabled = !full || S.dust < GATE_COST;
+    b.append(
+      need('dust', 'Glow Dust', S.dust, GATE_COST),
+      el('p', 'sub', full ? 'The Full Moon is right above it.' : 'Tonight is a ' + PHASES[phase()] + '.'),
+    );
+    if (!full && S.dust >= GATE_COST) bar.append(callPill('gate'));
+    bar.append(p);
+  } else {
+    if (M.at) b.append(el('p', 'bram', mgWhere()));
+    const d = el('div', 'bbar');
+    d.append(el('small', '', 'Flowers:'));
+    GATE_FLOWERS.forEach((n, i) => {
+      const q = pill(
+        n,
+        () => {
+          M.fl = i;
+          sfx.tap();
+          save();
+          panel('moongate');
+        },
+        'small' + (M.fl === i ? ' gold' : ''),
+      );
+      q.setAttribute('aria-pressed', M.fl === i);
+      d.append(q);
+    });
+    b.append(
+      d,
+      el('p', 'sub', 'Keepsakes found: ' + M.kp + ' of ' + KEEPS.length + '. They are in your Journal.'),
+    );
+  }
+  bar.append(pill('Goodbye', close, 'small'));
+  b.append(bar);
+}
+
+// which way the light falls, in words
+function mgWhere() {
+  const o = gladeAt('moongate'),
+    [x, y] = S.mg.at,
+    d = Math.hypot(x - o.x, y - o.y);
+  return (
+    'Tonight the light falls towards the ' +
+    ['meadow', 'marsh', 'cavern'][zoneAt(x, y)] +
+    (d < 900 ? '. It is not far.' : d < 2000 ? '. It is a good walk.' : '. It is a long way.')
+  );
+}
+
+function mgClear() {
+  const o = gladeAt('moongate');
+  S.mg.s = 3;
+  close();
+  for (let i = 0; i < 24; i++) {
+    const a = Math.PI * (0.86 + (0.62 * i) / 23) + 0.1;
+    sparkle(o.x + Math.cos(a) * 70, 97 + Math.sin(a) * 70, o.y + 14, i % 2 ? '#8fcf9a' : '#6fae7c', 5, 1.1);
+  }
+  mgFly = 2.6;
+  sfx.big();
+  hop = 1;
+  say('The ivy lets go, and three of the stones float back into place!');
+  msgT = 5;
+  refresh();
+  save();
+}
+
+function mgTake(i) {
+  const q = mgStone(i);
+  if (S.mg.st[i] || S.mg.s !== 3) return;
+  S.mg.st[i] = 1;
+  if (mgTrack === i) mgTrack = -1;
+  mgStones();
+  sparkle(q.x, 30, q.y, '#dfe8ff', 70, 2);
+  mgRise = { x: q.x, y: q.y, t: 0 };
+  sfx.hybrid();
+  hop = 1;
+  const left = 4 - mgGot();
+  if (!left) S.mg.s = 4;
+  say(
+    left
+      ? 'It wakes up, and floats home over the trees. ' + left + ' to go.'
+      : 'The last stone floats home. The ring is whole again!',
+  );
+  msgT = 5;
+  hudKey = '';
+  save();
+}
+
+function mgWake(i) {
+  const c = 3 + i,
+    o = gladeAt('moongate');
+  if (S.mg.ph[i] || S.basket[c] < 1) return;
+  S.basket[c]--;
+  S.mg.ph[i] = 1;
+  const a = gateAngle([8, 4, 12, 0][i]);
+  sparkle(o.x + Math.cos(a) * 70, 97 + Math.sin(a) * 70, o.y + 18, '#fff0c4', 50, 1.5);
+  bell(note(5 + i * 2), 0.12, 0);
+  if (S.mg.ph.every((q) => q)) {
+    S.mg.s = 5;
+    sfx.big();
+  }
+  hudKey = '';
+  save();
+  panel('moongate');
+}
+
+function mgLight() {
+  if (S.mg.s !== 5 || S.dust < GATE_COST || (phase() !== 3 && !admin)) return;
+  S.dust -= GATE_COST;
+  S.mg.s = 6;
+  const o = gladeAt('moongate');
+  relight();
+  refresh();
+  save(true);
+  startScene('gate', { x: o.x, y: o.y + 26 }, GATE_LIT, 37, 16);
+}
+
+// --- what lies about in the world: the stones, and tonight's keepsake ---
+const mgStoneN = GATESTONES.map(() => mk.gatestone()),
+  mgRiseN = mk.gatestone(),
+  mgKeepN = mk.keepsake();
+let mgRise = null,
+  mgBeam = 0, // how strong the moonbeam is, from 0 to 1
+  mgT = 0,
+  mgGazeT = 0;
+
+for (const n of [...mgStoneN, mgRiseN, mgKeepN]) {
+  n.on = false;
+  world.push(n);
+}
+
+function mgStones() {
+  mgStoneN.forEach((n, i) => {
+    n.on = S.mg.s === 3 && !S.mg.st[i];
+    if (!n.on) return;
+    const q = mgStone(i);
+    n.p = [q.x, 0, q.y];
+  });
+  mgKeepN.on = S.mg.s > 5 && !!S.mg.at;
+  if (mgKeepN.on) mgKeepN.p = [S.mg.at[0], 0, S.mg.at[1]];
+}
+
+// a new keepsake each night, until all of them are found. One that is not found yet stays where it is
+function mgHide() {
+  const M = S.mg;
+  if (M.s < 6 || M.at || M.kp >= KEEPS.length || phaseNo() <= M.night) return;
+  const z = KEEPS[M.kp].z,
+    g = gladeAt('moongate'),
+    o = freeSpot(
+      S,
+      'stool',
+      [150, 1340, 2650][z] + rnd(-420, 420),
+      pick([rnd(-420, -60), rnd(900, 1300)]),
+      (q) => zoneAt(q.x, q.y) === z && !wildAt(q.x, q.y) && clearView(S, q) && Math.abs(q.x - g.x) > 420, // to one side of the gate, so that the light is never hidden behind it
+    );
+  M.at = [o.x, o.y];
+  mgStones();
+  save();
+}
+
+function mgPick() {
+  const M = S.mg;
+  if (!M.at) return;
+  const [x, y] = M.at;
+  mgKeepNew = M.kp++;
+  M.at = null;
+  M.night = phaseNo();
+  mgStones();
+  sparkle(x, 20, y, '#fff3cf', 70, 1.8);
+  sfx.hybrid();
+  hop = 1;
+  hudKey = '';
+  save();
+  panel('keepsake');
+}
+
+function keepPage(b) {
+  const q = KEEPS[mgKeepNew];
+  if (!q) return close();
+  const bar = el('div', 'bar2'),
+    pic = el('div', 'keep');
+  pic.append(icon('keep' + mgKeepNew));
+  b.append(
+    el('p', 'actn', 'Keepsake ' + (mgKeepNew + 1) + ' of ' + KEEPS.length),
+    el('h2', 'actt', q.n),
+    pic,
+    el('p', 'sub', q.t),
+  );
+  if (mgKeepNew === KEEPS.length - 1) b.append(el('p', 'bram', GATE_SAY.last));
+  bar.append(pill('Keep it safe', close, 'small gold'));
+  b.append(bar);
+}
+
+// the part of the Journal where they are kept
+function keepShelf(page) {
+  if (S.mg.s < 6) return;
+  page.append(
+    el('h3', 'lkh', 'Keepsakes from the old village'),
+    el('p', 'sub', S.mg.kp + ' of ' + KEEPS.length + ' found.'),
+  );
+  const G2 = el('div', 'jgrid');
+  KEEPS.forEach((q, i) => {
+    const on = i < S.mg.kp,
+      d = el('div', 'jc' + (on ? '' : ' secret'));
+    d.append(icon(on ? 'keep' + i : 'keepsake'), el('b', '', on ? q.n : '???'));
+    if (on) d.append(el('span', '', q.t));
+    G2.append(d);
+  });
+  page.append(G2);
+}
+
+// every frame of play
+function gateTick(dt) {
+  if (!S.fest) return;
+  if (mgFly > 0) mgFly -= dt;
+  if ((mgT -= dt) < 0) {
+    mgT = 0.7;
+    if (!gladeAt('moongate')) {
+      arrive();
+      say('The mist in the far corner of the valley has lifted.');
+      msgT = 5;
+    }
+    mgHide();
+    mgStones();
+    // it twinkles, and Pip notices when it is close
+    if (mgKeepN.on) {
+      const d = Math.hypot(S.mg.at[0] - S.x, S.mg.at[1] - S.y);
+      if (d < 620) sparkle(S.mg.at[0], 18, S.mg.at[1], '#fff3cf', 2, 0.7);
+      if (d < 300 && mgKeepN.near !== S.mg.kp && !open && tipT <= 0) {
+        mgKeepN.near = S.mg.kp;
+        if (set.tips !== false) {
+          tip = GATE_SAY.near[S.mg.kp % GATE_SAY.near.length];
+          tipT = 4;
+          sfx.talk(CAST.fly.p);
+        }
+      }
+    }
+  }
+  // Under a Full Moon, Pip goes quiet and looks through the gate. Nobody ever explains it
+  const o = S.mg.s > 5 && gladeAt('moongate');
+  if (mgGazeT > 0) mgGazeT -= dt;
+  else if (
+    o &&
+    phase() === 3 &&
+    S.mg.gaze !== phaseNo() &&
+    !open &&
+    Math.hypot(o.x - S.x, o.y + 70 - S.y) < 210
+  ) {
+    S.mg.gaze = phaseNo();
+    mgGazeT = 8;
+    tipT = 0;
+  }
+}
+
+const mgGaze = () => {
+  const o = mgGazeT > 0 && gladeAt('moongate');
+  return o && { x: o.x + 6, y: o.y + 84 };
+};
+
+// called while the scene is drawn: the floating stones, and the moonbeam, which only shows close to the gate
+function gateDraw(dt) {
+  const o = gladeAt('moongate'),
+    n = o && nodes.get(o);
+  if (!n || mode === 'title') return;
+  n.fly = mgFly > 0;
+  n.lum = fest?.kind === 'gate' ? clamp((fest.t - 3) / 5, 0, 1) : 1;
+  const u = clamp(1 - mgFly / 2.6, 0, 1),
+    e = u * u * (3 - 2 * u);
+  n.near.forEach((q, i) => {
+    q.home ??= [...q.p, ...q.r];
+    const a = gateAngle(MGATE.near[i]),
+      to = [Math.cos(a) * MGATE.R, MGATE.y + Math.sin(a) * MGATE.R, 0, 0, 0, a - Math.PI / 2 - TAU],
+      v = n.fly ? q.home.map((h, j) => h + (to[j] - h) * e) : q.home;
+    q.p = [v[0], v[1] + (n.fly ? Math.sin(e * Math.PI) * 34 : 0), v[2]];
+    q.r = [v[3], v[4], v[5]];
+  });
+  if (mgRise) {
+    const t = (mgRise.t += dt);
+    mgRiseN.on = t < 4;
+    mgRiseN.p = [mgRise.x + t * t * 9, t * 26 + t * t * 20, mgRise.y - t * t * 5];
+    mgRiseN.r = [0, t * 0.8, Math.sin(t * 2) * 0.2];
+    if (t < 4 && Math.random() < dt * 20)
+      sparkle(mgRiseN.p[0], mgRiseN.p[1], mgRiseN.p[2], '#dfe8ff', 2, 0.7);
+    if (t >= 4) mgRise = null;
+  }
+  const M = S.mg,
+    on = M.s > 5 && M.at && mode === 'play' && Math.hypot(o.x - S.x, o.y + 40 - S.y) < 270;
+  mgBeam += ((on ? 1 : 0) - mgBeam) * Math.min(1, dt * 2.4);
+  if (mgBeam < 0.02 || !M.at) return;
+  // the light spills out at the front, flows round the side of the steps, and then falls towards the keepsake
+  const side = M.at[0] < o.x ? -1 : 1,
+    bx = o.x + side * 124,
+    by = o.y + 46,
+    d = Math.hypot(M.at[0] - bx, M.at[1] - by) || 1,
+    ex = bx + ((M.at[0] - bx) / d) * 210,
+    ey = by + ((M.at[1] - by) / d) * 210,
+    way = (k) => {
+      const a = (1 - k) * (1 - k),
+        b = 2 * k * (1 - k),
+        c = k * k;
+      return [a * (o.x + side * 24) + b * bx + c * ex, a * (o.y + 72) + b * by + c * ey];
+    };
+  for (let i = 0; i < 22; i++) {
+    const k = i / 21,
+      [x, y] = way(k);
+    spr(
+      x,
+      5,
+      y,
+      72 - k * 30,
+      0.8,
+      0.88,
+      1,
+      mgBeam * 0.42 * (1 - k * 0.8) * (0.9 + 0.1 * Math.sin(T * 1.7 - i * 0.6)),
+    );
+  }
+  // little lights drift along it, so it is clear which way it goes
+  for (let i = 0; i < 5; i++) {
+    const k = (T * 0.14 + i / 5) % 1,
+      [x, y] = way(k);
+    spr(x, 10, y, 14, 1, 0.96, 0.8, mgBeam * Math.sin(k * Math.PI));
+  }
+}
+
 /* ===== Echo Chimes: one note each. Further east is higher, so a row of them plays a tune as Luna walks by ===== */
 const rung = new Map();
 let breezeT = 6;
@@ -6065,7 +6583,8 @@ function chimeTick(dt) {
   for (const o of S.objs) {
     if (o.k !== 'echochime') continue;
     const d = Math.hypot(o.x - S.x, o.y - S.y);
-    if (d < 58) {
+    // the first one ever rings from further away, so the story can never get stuck on it
+    if (d < (S.peak.heard ? 58 : 110)) {
       if (!rung.get(o)) {
         rung.set(o, 1);
         ringChime(o);
@@ -7097,6 +7616,10 @@ function wish(pay) {
   panel('well');
 }
 
+// the first moon lesson: once a moon crop is growing, Luna can ask for the Full Moon at the well
+const moonCrop = () => S.plots.some((p) => p.s && p.c > 2 && p.c < FIRST_HYB),
+  firstMoon = () => S.act === 1 && S.storyStep === 14 && !!S.glade.well && moonCrop() && canCall('first');
+
 function wellPage(b) {
   const G1 = S.glade,
     bar = el('div', 'bar2');
@@ -7127,6 +7650,16 @@ function wellPage(b) {
     // the plant she has the most of
     const k = S.basket.indexOf(Math.max(...S.basket.slice(0, 3)));
     if (S.basket[k] > 0) bar.append(pill('A ' + CROPS[k].n, () => wish(k), 'small'));
+  }
+  if (firstMoon()) {
+    b.append(
+      row(
+        'moonessence',
+        'Ask for the Full Moon',
+        'Your moon crop is growing. Hold your lantern over the water, and ask',
+        callPill('first'),
+      ),
+    );
   }
   bar.append(pill('Goodbye', close, 'small'));
   b.append(bar);
@@ -7180,6 +7713,8 @@ const storyPages = {
   skystand: standPage,
   firstflower: firstPage,
   ending: endPage,
+  moongate: mgPage,
+  keepsake: keepPage,
   turtle: (b) => pebblePage(b, () => panel('turtle')),
   waystone0: stonePage,
   waystone1: stonePage,
@@ -7410,6 +7945,12 @@ function endFest() {
   for (const w of NEWER) if (spotOf(w)) settleNode(spotOf(w));
   if (gladeAt('turtle')) settleNode(gladeAt('turtle'));
   if (kind === 'gift') S.lan = 100;
+  if (kind === 'gate') {
+    say(
+      'Each night, the gate will point to something small. Stand close, and see which way the light falls.',
+    );
+    msgT = 8;
+  }
   cat.r[1] = ang(HOME);
   owl.r = [0, 0, 0];
   pushOut(S);
@@ -8601,10 +9142,11 @@ function lockText(k) {
   if ((b.tab === 1 || b.zone === 1) && !zoneOpen(1)) return 'Clear the mist to the Marsh to unlock';
   if ((b.tab === 2 || b.zone === 2) && !zoneOpen(2)) return 'Clear the mist to the Cavern to unlock';
   if (bpLocked(k)) return 'Finish ' + QUESTS[KIND[k].bp].n + ' to unlock';
-  const { act = 0, hearts: h, task = 0 } = b.need || {},
+  const { act = 0, hearts: h, task = 0, keep = 0 } = b.need || {},
     want = [];
   if (S.act < act) want.push('reach Act ' + act);
   if (h && hearts(FRIENDS.indexOf(h[0])) < h[1]) want.push('reach ' + h[1] + ' hearts with ' + CAST[h[0]].n);
+  if (S.mg.kp < keep) want.push(S.mg.s > 5 ? 'find all ' + keep + ' keepsakes' : 'find out what it is');
   if (S.done < task) want.push('finish ' + task + (task > 1 ? ' Nightly Tasks' : ' Nightly Task'));
   if (!want.length) return '';
   const t = want.join(' and ') + ' to unlock';
@@ -9003,6 +9545,24 @@ const questSpot = (i) => {
   bang = (i) => (questReady(i) ? '  !' : ''),
   bpLocked = (k) => !admin && !!KIND[k].bp && S.quest[FRIENDS.indexOf(KIND[k].bp)] < 3;
 
+// A friend's own story can ask for the same things as a festival favour.
+// This finds the guest whose favour is ready now, but would not be after handing these things over
+function savedFor({ crops = [], dust = 0, shards = 0 }) {
+  if (S.act !== 4) return null;
+  const left = (c) => S.basket[c] - crops.reduce((a, [k, n]) => a + (k === c ? n : 0), 0);
+  return GUESTS.find(
+    (q, i) =>
+      S.star.inv[i] &&
+      !S.star.fav[i] &&
+      canHelp(i) &&
+      !(
+        (q.crops || []).every(([c, n]) => left(c) >= n) &&
+        S.dust - dust >= (q.dust || 0) &&
+        S.shards - shards >= (q.shards || 0)
+      ),
+  );
+}
+
 // Adds friendship. Every new heart comes with a small present, and the words for it are returned
 function befriend(i, n) {
   const was = hearts(i),
@@ -9222,8 +9782,19 @@ function questCard(b, who, again) {
       for (const [c, k] of crops) r.append(needChip('crop' + c, CROPS[c].n, S.basket[c], k));
       if (shards) r.append(needChip('moonshard', 'Moonshards', S.shards, shards));
       if (dust) r.append(needChip('dust', 'Glow Dust', S.dust, dust));
+      const kept = canBring(s.bring) && savedFor(s.bring);
+      if (kept)
+        r.append(
+          el(
+            'small',
+            '',
+            kept.k === who
+              ? 'You need these for the festival favour. Help with that first.'
+              : 'You need these for ' + kept.n + '. It is a festival favour.',
+          ),
+        );
       const p = pill(
-        'Hand over',
+        kept ? 'Hand over anyway' : 'Hand over',
         () => {
           if (!canBring(s.bring)) return;
           for (const [c, k] of crops) S.basket[c] -= k;
@@ -9231,7 +9802,7 @@ function questCard(b, who, again) {
           S.shards -= shards;
           finish();
         },
-        'small gold',
+        kept ? 'small' : 'small gold',
       );
       p.disabled = !canBring(s.bring);
       r.append(p);
@@ -10323,7 +10894,10 @@ function hud() {
     }
   fxB.hidden = !fxB.children.length;
   storyB.innerHTML = '';
-  storyB.append(el('small', '', 'Act ' + S.act + ': ' + STORY[S.act - 1].n), el('span', '', storyText()));
+  storyB.append(
+    el('small', '', S.fest ? 'After the festival' : 'Act ' + S.act + ': ' + STORY[S.act - 1].n),
+    el('span', '', storyText()),
+  );
   const l = $('tasks');
   l.innerHTML = '';
   for (const q of S.q)
@@ -11773,6 +12347,8 @@ function hit(mx, my) {
     const t = tableAt();
     if (t) big(t.x, 14, 62, t.y, 38, { k: 'alchemy' });
     if (S.peak.fall) big(S.peak.fall.x, 4, 34, S.peak.fall.y, 34, { k: 'comet' });
+    if (mgKeepN.on) big(S.mg.at[0], 2, 26, S.mg.at[1], 26, { k: 'keepsake' });
+    mgStoneN.forEach((n, i) => n.on && big(n.p[0], 2, 30, n.p[2], 28, { k: 'gatestone', z: i }));
     if (zoneOpen(1)) big(JETTY.x, 4, 24, JETTY.y - 24, 60, { k: 'jetty' });
     for (const k in PLACES) {
       const o = gladeAt(k);
@@ -11887,6 +12463,8 @@ function use(o) {
   else if (o.k === 'quest') questFound(o.i ?? o.z);
   else if (/lamp\d$/.test(o.k)) relightLamp(o.k);
   else if (o.k === 'comet') takeComet();
+  else if (o.k === 'gatestone') mgTake(o.z);
+  else if (o.k === 'keepsake') mgPick();
   else {
     if (o.k === 'postbox') letterNow = -1;
     if (o.k === 'well') wished = '';
@@ -12421,7 +12999,8 @@ function callTick(dt) {
   if (c.t > 6) {
     calling = null;
     callBox.hidden = true;
-    if (c.k !== 'flame' && c.back) panel(c.back);
+    if (c.k === 'first') say(CALL_SAY[4]);
+    else if (c.k !== 'flame' && c.back) panel(c.back);
     else say(CALL_SAY[3]);
   }
 }
@@ -12600,6 +13179,7 @@ function update(dt) {
   gladeTick(dt);
   fishTick(dt);
   chimeTick(dt);
+  gateTick(dt);
   if (S.mire.swift > 0 && (S.mire.swift -= dt) <= 0) {
     S.mire.swift = 0;
     say('The Moonberry Tart has worn off.');
@@ -12609,10 +13189,11 @@ function update(dt) {
   // Pip keeps to Luna's side, but slips home for a moment when she stops near the nook
   const nook = homeOf('fly'),
     home =
-      nook &&
-      !luna.moving &&
-      Math.hypot(S.x - nook.x, S.y - nook.y) < 210 &&
-      at(nook, HOUSES.fly.seat[0], HOUSES.fly.seat[2]);
+      mgGaze() ||
+      (nook &&
+        !luna.moving &&
+        Math.hypot(S.x - nook.x, S.y - nook.y) < 210 &&
+        at(nook, HOUSES.fly.seat[0], HOUSES.fly.seat[2]));
   fly.x += ((home ? home.x : S.x - 62) + Math.cos(T * 1.3) * 16 - fly.x) * k;
   fly.y += ((home ? home.y - 26 : S.y - 22) + Math.sin(T * 1.1) * 14 - fly.y) * k;
   if (msgT > 0 && (msgT -= dt) <= 0) $('msg').classList.remove('on');
@@ -13181,6 +13762,7 @@ function scene(dt) {
   );
   callTick(dt || 0.016);
   woodTick(dt || 0.016);
+  gateDraw(dt || 0.016);
   for (const l of lamps)
     if (WOODS.on || l[0] > -1100) L.push([l[0], l[1], l[2], l[3], l[4], l[5] * (0.3 + 0.7 * glow)]);
   drawBeacon(L, glow);
@@ -13423,6 +14005,9 @@ const SITE_TIP = {
   skystand: 'E: send up a sky lantern',
   comet: 'E: pick up the comet',
   turtle: 'E: talk to Pebble',
+  moongate: 'E: look at the gate',
+  gatestone: 'E: wake the stone',
+  keepsake: 'E: pick it up',
   cavernlamp: 'E: look at the lantern',
   peaklamp0: 'E: share your light',
   peaklamp1: 'E: share your light',
@@ -13555,7 +14140,12 @@ function overlay() {
     }
   if (live) {
     const names = {
-      owl: [S.stall ? 'Hoots’ stall' + bang(0) : 'Hoots’ stall (closed)', OWL.x, 176, OWL.y],
+      owl: [
+        S.stall ? 'Hoots’ stall' + (bang(0) || (mgNews() ? '  !' : '')) : 'Hoots’ stall (closed)',
+        OWL.x,
+        176,
+        OWL.y,
+      ],
       cat: ['Nimbus' + bang(1), cat.p[0], cat.p[1] + 86, cat.p[2]],
       tasks: ['Nightly Tasks', BOARD.x, 118, BOARD.y],
       beacon: ['Great Lantern', beaconAt().x, S.beacon[0] ? 196 : 88, beaconAt().y],
@@ -13674,6 +14264,12 @@ function overlay() {
       }
     }
     {
+      const w = S.mg.s === 3 && mgTrack >= 0 && mgStone(mgTrack);
+      if (w) {
+        lost('A missing stone', w.x, w.y);
+        const a = scr(w.x, 46, w.y);
+        if (a.s > 0) spotArrow(a.x, a.y);
+      }
       const q = questSpot(track);
       if (q) {
         lost(CAST[FRIENDS[track]].n + '’s story'.replace('’s', track ? '’s' : '’'), q.x, q.y);

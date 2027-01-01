@@ -315,6 +315,9 @@ const KIND = {
   festfire: { n: 'Cozy bonfire', f: [0, 0, 58, 48], s: 20, h: 60, pr: 56, cost: 60 },
   // the clearing where Luna woke up
   firstflower: { n: 'First Flower', f: [0, 0, 24, 20], s: 12, h: 60, pr: 34, fix: 1 },
+  // after the festival: see AFTER and GATESTONES
+  moongate: { n: 'The Moon Gate', f: [0, 8, 116, 70], s: [[0, 2, 100, 50]], h: 178, pr: 96, fix: 1 },
+  moonarch: { n: 'Little Moon Gate', f: [0, 1, 42, 24], s: [[0, 1, 36, 15]], h: 76, pr: 44, cost: 120 },
 };
 
 // where they stand in a new garden, as [across, down]
@@ -368,10 +371,15 @@ const SECRET = [
   [-720, 935, 44],
 ];
 
-const PLACES = { ...GLADE, ...MIRE, ...PEAK, ...STAND, firstflower: [CLEAR.x, CLEAR.y] };
+// this arrives after the festival
+const AFTER = { moongate: [3170, 1480] };
+
+const PLACES = { ...GLADE, ...MIRE, ...PEAK, ...STAND, ...AFTER, firstflower: [CLEAR.x, CLEAR.y] };
 
 const GLOWS = {
   firstflower: [0, 30, 6, 230, [0.72, 0.8, 1]],
+  moongate: [0, 40, 96, 190, [0.5, 0.56, 0.72]],
+  moonarch: [0, 34, 12, 150, [0.76, 0.84, 1]],
   festbook: [10, 44, 14, 120, [1, 0.74, 0.42]],
   skystand: [0, 44, 16, 180, [0.55, 0.38, 0.22]],
   festfire: [0, 26, 6, 280, [0.75, 0.45, 0.2]],
@@ -437,12 +445,13 @@ const UPS = [
 ];
 
 // the reasons for which Luna can call the moon, and what is said while it comes
-const MOONCALLS = ['marsh', 'cavern', 'flame', 'beacon', 'owl', 'pond', 'silk'],
+const MOONCALLS = ['marsh', 'cavern', 'flame', 'beacon', 'owl', 'pond', 'silk', 'first', 'gate'],
   CALL_SAY = [
     'Luna holds her lantern up as high as she can, and asks.',
     'The Full Moon comes. It is almost as if it had been waiting to be asked.',
     'The Full Moon comes, a little quicker this time.',
     'The Full Moon is up. Harvest in all three areas before the night is over!',
+    'The Full Moon is up! Pick your moon crop as soon as it is ripe.',
   ];
 
 const PHASES = ['New Moon', 'Crescent Moon', 'Half Moon', 'Full Moon'],
@@ -1060,7 +1069,7 @@ const STORY = [
       },
       {
         t: 'Harvest a moon crop under a Full Moon',
-        h: 'Hoots sells a different moon seed each night. Grow one, and pick it while the moon is full.',
+        h: 'Hoots sells a different moon seed each night. Plant one, and then you can ask for the Full Moon at the Wishing Well.',
         p: () => [S.jr.full, 1],
       },
       {
@@ -1104,7 +1113,7 @@ const STORY = [
       {
         part: 'The quiet pond',
         t: 'Find Sionann’s lost watering can',
-        h: 'Talk to Sionann first. It was last seen by the Mirror Pond, in the south.',
+        h: 'Talk to Sionann first. She last saw it by the Mirror Pond, in the south.',
         p: () => [S.quest[3] ? 1 : 0, 1],
         at: 'can',
       },
@@ -1140,7 +1149,7 @@ const STORY = [
       {
         part: 'Mixing light',
         t: 'Ask Sionann how to mix light',
-        h: 'Nobody in the valley has grown things on the water for longer.',
+        h: 'She has been growing things on the water for a very long time.',
         p: () => [S.mire.lesson, 1],
         at: 'marsh',
       },
@@ -1171,7 +1180,7 @@ const STORY = [
       },
       {
         t: 'Bring Sionann a hybrid plant',
-        h: 'Any hybrid from your basket will do. Sionann wants to float it on the pond.',
+        h: 'Any hybrid from your basket will do. She wants to float it on the pond.',
         p: () => [S.mire.gift, 1],
         at: 'marsh',
       },
@@ -1418,6 +1427,118 @@ const PRO_SAY = {
   end: 'The flowers closed, and the little lights gave up, one by one. But not yours. Shall we wake them all up?',
 };
 
+/* ===== The Moon Gate, after the festival. GATE_COST: Glow Dust to light it =====
+   GATESTONES: where the missing stones lie, near a landmark. n: once it is found, t: the clue */
+const GATE_COST = 1500,
+  GATESTONES = [
+    {
+      at: [-430, 90],
+      n: 'The sleepy stone',
+      t: 'One rolled away to the oldest tree in the meadow, and fell asleep there.',
+    },
+    { at: [700, -440], n: 'The shy stone', t: 'One is hiding where the mushrooms are taller than houses.' },
+    {
+      at: [1010, 1330],
+      n: 'The patient stone',
+      t: 'One likes to listen to the fishing floats, down in the south.',
+    },
+    {
+      at: [1990, -520],
+      n: 'The proud stone',
+      t: 'One is standing beside a ring of much taller stones, hoping that nobody notices.',
+    },
+  ],
+  GATE_FLOWERS = ['Moonflower', 'Rose', 'Glowcap', 'Honey'],
+  GATE_SAY = {
+    drawing:
+      'I have read this book a hundred times, and never seen this page! A great round gate, in a glade among the pines. Grandmother wrote one word under it. ‘Listen.’ It must be in the far corner, where the mist has just lifted. Will you go and look?',
+    1: '',
+    2: 'Just like the drawing, only broken. Half of the ring has fallen, and the ivy has been here for a very long time. What is left looks a little like a crescent moon.',
+    3: 'Four stones are still missing. They must have rolled away, long ago.',
+    4: 'The ring is whole. There are four carvings in it, one for each moon, and every one of them is asleep.',
+    5: 'All four carvings are awake. The stones are humming, very quietly. It needs a lot of light, and a Full Moon.',
+    6: 'Moonlight rests inside the ring, and a little of it spills out over the grass.',
+    quiet:
+      'Moonlight rests inside the ring. It is not pointing at anything just now. It will find something new tomorrow night.',
+    all: 'Moonlight rests inside the ring. It has found everything that was lost. Now it just likes the company.',
+    last: 'You have found them all. There is a drawing on the back of the map: a little gate, for a garden. It is in Build Mode now.',
+    near: [
+      'Ooh. Luna, we are close. I can feel it!',
+      'Warm. Warmer. Look down by the grass!',
+      'Something is glowing over there. Shall we look?',
+    ],
+  },
+  // what everyone says when it is lit
+  GATE_LIT = [
+    [1.5, 'owl', 'It is exactly like the drawing. She even got the shadows right.'],
+    [8, 'cat', 'I have no notes. Please write that down. It will not happen again.'],
+    [14, 'marsh', 'Look at the light on the grass. It knows where it is going.'],
+    [20, 'silk', 'It is pointing at something! Oh, I do think that it wants to show us!'],
+    [26.5, null, 'Pip does not say anything. He is looking through the gate.'],
+    [32, 'fly', 'Hm? Oh! Sorry. I was... What were we doing?'],
+  ];
+
+/* Keepsakes from the old village, in the order they are found. z: the area each one is hidden in, n: its name, t: its story.
+   Each has its own little model, keep0 to keep11, in models.js */
+const KEEPS = [
+  {
+    z: 2,
+    n: 'A tiny tin lantern',
+    t: 'Every child in the old village was given one. There was only one rule. Light it for somebody else.',
+  },
+  {
+    z: 1,
+    n: 'A child’s drawing',
+    t: 'Three people, holding hands beside a big round gate. On the back it says, ‘Us, waving at the moon. It was a good night for it.’',
+  },
+  {
+    z: 0,
+    n: 'A brass key',
+    t: 'The label says ‘Front door’. There was never a lock on it. Somebody just liked keys.',
+  },
+  { z: 1, n: 'A wooden flute', t: 'It only plays one note. It is a very good one.' },
+  {
+    z: 0,
+    n: 'A teacup for two',
+    t: 'Two names are painted underneath. They shared it, and took turns to be late.',
+  },
+  {
+    z: 2,
+    n: 'A left mitten',
+    t: 'There is a note in the cuff. ‘No need to make the other one. You hold that hand.’',
+  },
+  {
+    z: 0,
+    n: 'The supper bell',
+    t: 'It rang every night, and the whole village came to the same table. Nobody ever ate alone.',
+  },
+  {
+    z: 1,
+    n: 'A pressed Moonflower',
+    t: '‘The last one before the lights went out,’ says the page. ‘I kept it, so that we would remember the colour.’',
+  },
+  {
+    z: 1,
+    n: 'A little boat',
+    t: 'The sail is a love letter. It got as far as the first bend in the river. She found it anyway.',
+  },
+  {
+    z: 2,
+    n: 'Round spectacles',
+    t: 'There is a feather caught in the hinge. Hoots looked at them for a long time, and then he had something in his eye.',
+  },
+  {
+    z: 0,
+    n: 'A paper crown',
+    t: 'From the very first Starlight Festival. It did not quite fit anybody, so everybody had a turn.',
+  },
+  {
+    z: 2,
+    n: 'A map of the village',
+    t: 'Every house is on it, and every light. In the corner, in small writing: ‘If you have found this, then somebody lit the lanterns again. Thank you.’',
+  },
+];
+
 /* Pip's tips. Each one is shown once, when its moment comes, and can be read again in the Journal.
    n: its name there, on: when it is time, t: the words. Saves remember them by id, so an id is never renamed */
 const TIPS = [
@@ -1449,7 +1570,7 @@ const TIPS = [
     id: 'mix',
     n: 'Hybrids',
     on: () => S.act === 2 && S.pond && S.storyStep > 6,
-    t: 'Two different plants, side by side on the water? Sionann knows all about that. Go and ask!',
+    t: 'Two different plants, side by side on the water? Sionann knows all about that. Ask her!',
   },
   {
     id: 'fish',
@@ -1492,6 +1613,18 @@ const TIPS = [
     n: 'The night sky',
     on: () => S.up[2],
     t: 'The sky gives one blessing each night. Ask Nimbus to look up with you!',
+  },
+  {
+    id: 'callmoon',
+    n: 'Calling the moon',
+    on: () => firstMoon(),
+    t: 'Your moon crop is growing! If you would like the Full Moon sooner, ask for it at the Wishing Well.',
+  },
+  {
+    id: 'keepsakes',
+    n: 'The Moon Gate',
+    on: () => S.mg.s > 5 && !!S.mg.at && S.mg.kp < 2,
+    t: 'The gate points to one small thing each night. Stand close to see which way, and then just walk!',
   },
 ];
 
@@ -2572,6 +2705,7 @@ const BUILD = {
   silkhouse: { tab: 6, cz: 24, lit: 1, need: { hearts: ['silk', 1] } },
   echochime: { tab: 2, cz: 8, lit: 1, need: { act: 3 } },
   signpost: { tab: 0, cz: 4, need: { act: 3 } },
+  moonarch: { tab: 2, cz: 18, lit: 1, need: { act: 4, keep: 12 } },
   maprug: { tab: 2, cz: 7, need: { act: 3 } },
   festbook: { tab: 2, cz: 8, need: { act: 4 } },
   festbanner: { tab: 0, cz: 8, need: { act: 4 } },
