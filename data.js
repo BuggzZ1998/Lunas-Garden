@@ -318,6 +318,60 @@ const KIND = {
   // after the festival: see AFTER and GATESTONES
   moongate: { n: 'The Moon Gate', f: [0, 8, 116, 70], s: [[0, 2, 100, 50]], h: 178, pr: 96, fix: 1 },
   moonarch: { n: 'Little Moon Gate', f: [0, 1, 42, 24], s: [[0, 1, 36, 15]], h: 76, pr: 44, cost: 120 },
+  moonstring: {
+    n: 'Woven string lights',
+    f: [0, 0, 80, 12],
+    s: [
+      [-70, 0, 9, 8],
+      [70, 0, 9, 8],
+    ],
+    h: 94,
+    pr: 78,
+    cost: 90,
+  },
+  watchstand: { n: 'Pebble’s old watch', f: [0, 0, 18, 14], s: 9, h: 52, pr: 26, cost: 30 },
+  // from Dawdle's mystery parcels, and nowhere else
+  dw_teapot: { n: 'Sleepy teapot', f: [0, 0, 34, 21], s: [[0, 0, 24, 18]], h: 46, pr: 40, cost: 200 },
+  dw_moonswing: {
+    n: 'Moon swing',
+    f: [0, 0, 46, 16],
+    s: [
+      [-38, 0, 8, 8],
+      [38, 0, 8, 8],
+    ],
+    h: 94,
+    pr: 58,
+    cost: 200,
+  },
+  dw_globe: { n: 'Star globe', f: [0, 0, 21, 20], s: 18, h: 50, pr: 32, cost: 200 },
+  dw_jelly: { n: 'Jellyfish lantern', f: [0, 0, 22, 20], s: 13, h: 74, pr: 40, cost: 200 },
+  dw_whale: { n: 'Little sky whale', f: [0, 0, 30, 20], s: [[0, 0, 20, 11]], h: 68, pr: 42, cost: 200 },
+  dw_books: { n: 'Tower of stories', f: [0, 0, 22, 17], s: 17, h: 78, pr: 42, cost: 200 },
+  dw_carousel: { n: 'Tiny carousel', f: [0, 0, 34, 31], s: 30, h: 86, pr: 50, cost: 200 },
+  dw_glasstree: { n: 'Glass tree', f: [0, 0, 24, 18], s: 9, h: 88, pr: 52, cost: 200 },
+  dw_mousehouse: { n: 'Mouse house', f: [0, 0, 29, 25], s: 20, h: 62, pr: 38, cost: 200 },
+  dw_dragon: { n: 'Napping dragon', f: [0, 0, 34, 27], s: [[0, 2, 27, 21]], h: 34, pr: 40, cost: 200 },
+  dw_shell: { n: 'Seashell lamp', f: [0, 0, 26, 19], s: [[2, 0, 20, 13]], h: 48, pr: 34, cost: 200 },
+  dw_cloud: { n: 'Cloud to sit on', f: [0, 0, 36, 22], s: [[0, -3, 30, 14]], h: 40, pr: 40, cost: 200 },
+  dw_puff: { n: 'Giant wish flower', f: [0, 0, 18, 15], s: 6, h: 82, pr: 44, cost: 200 },
+  dw_piano: { n: 'Mushroom piano', f: [0, 4, 31, 30], s: [[0, 0, 29, 14]], h: 66, pr: 42, cost: 200 },
+  roadlamp: { n: 'Road lamp', f: [6, 0, 16, 7], s: [[0, 0, 5, 5]], h: 80, pr: 24, cost: 90 },
+  clayoven: {
+    n: 'Garden bread oven',
+    f: [0, 2, 30, 27],
+    s: [[0, 0, 24, 20]],
+    h: 62,
+    pr: 42,
+    cost: 90,
+    bp: 'bram',
+  },
+  // from the prize stall in the market. See PRIZES
+  pz_wispjar: { n: 'Jar of wisps', f: [0, 0, 14, 14], s: 10, h: 44, pr: 26, cost: 60 },
+  pz_cairn: { n: 'Skipping-stone tower', f: [0, 0, 16, 14], s: 11, h: 42, pr: 26, cost: 60 },
+  pz_pinwheel: { n: 'Pinwheel', f: [0, 0, 12, 10], s: 5, h: 72, pr: 28, cost: 60 },
+  pz_toyboat: { n: 'Toy boat pond', f: [0, 0, 26, 21], s: [[0, 0, 22, 17]], h: 44, pr: 32, cost: 60 },
+  pz_pipplush: { n: 'Giant plush Pip', f: [0, 0, 22, 19], s: [[0, 0, 15, 12]], h: 54, pr: 32, cost: 60 },
+  pz_kite: { n: 'Moon kite', f: [0, 0, 12, 10], s: 7, h: 126, pr: 48, cost: 60 },
 };
 
 // where they stand in a new garden, as [across, down]
@@ -379,7 +433,25 @@ const PLACES = { ...GLADE, ...MIRE, ...PEAK, ...STAND, ...AFTER, firstflower: [C
 const GLOWS = {
   firstflower: [0, 30, 6, 230, [0.72, 0.8, 1]],
   moongate: [0, 40, 96, 190, [0.5, 0.56, 0.72]],
+  dw_moonswing: [0, 38, 8, 190, [1, 0.88, 0.6]],
+  dw_globe: [0, 30, 16, 170, [0.8, 0.88, 1]],
+  dw_jelly: [0, 50, 10, 170, [0.78, 0.68, 1]],
+  dw_whale: [0, 46, 12, 190, [0.66, 0.8, 1]],
+  dw_books: [10, 66, 6, 190, [1, 0.76, 0.44]],
+  dw_carousel: [0, 50, 20, 160, [1, 0.82, 0.58]],
+  dw_glasstree: [0, 56, 16, 150, [0.76, 0.85, 1]],
+  dw_mousehouse: [0, 20, 22, 170, [1, 0.8, 0.52]],
+  dw_shell: [8, 26, 18, 160, [1, 0.8, 0.68]],
+  dw_cloud: [0, 18, 16, 150, [0.86, 0.82, 1]],
+  dw_puff: [0, 60, 6, 150, [0.93, 0.88, 1]],
+  dw_piano: [0, 48, 12, 150, [0.88, 0.74, 1]],
+  roadlamp: [19, 54, 8, 170, [1, 0.76, 0.46]],
+  clayoven: [0, 18, 24, 190, [1, 0.62, 0.34]],
+  pz_wispjar: [0, 22, 8, 160, [0.86, 1, 0.74]],
+  pz_cairn: [0, 36, 4, 110, [0.62, 0.9, 1]],
+  pz_kite: [16, 90, 8, 150, [1, 0.88, 0.6]],
   moonarch: [0, 34, 12, 150, [0.76, 0.84, 1]],
+  moonstring: [0, 54, 16, 230, [1, 0.8, 0.66]],
   festbook: [10, 44, 14, 120, [1, 0.74, 0.42]],
   skystand: [0, 44, 16, 180, [0.55, 0.38, 0.22]],
   festfire: [0, 26, 6, 280, [0.75, 0.45, 0.2]],
@@ -499,6 +571,7 @@ const CAST = {
   fly: { n: 'Pip', t: 'The Glow Bug Guide', p: 760 },
   marsh: { n: 'Sionann', t: 'The Pond Keeper', p: 250 },
   silk: { n: 'Silk', t: 'The Lantern Weaver', p: 590 },
+  bram: { n: 'Bramble', t: 'The Midnight Baker', p: 205 },
 };
 
 const CHAT = {
@@ -547,6 +620,18 @@ const CHAT = {
     ['wow', 'Starlight Oil makes your lantern reach further, for good. Ask the alchemy table nicely.'],
     ['sleepy', 'I weave best when the cavern hums. Shh. There. Did you hear it?'],
     ['happy', 'If you roam far from home, rest by anything that glows. Light likes to share.'],
+  ],
+  bram: [
+    ['happy', 'Flour on the paws, that’s how you know it’s good.'],
+    ['proud', 'I bake at midnight. It is always midnight. I am very rarely late.'],
+    ['wink', 'That cat has been sitting on my warm bricks again. I pretend that I haven’t noticed.'],
+    ['happy', 'Eat up, dear. You can’t hold a lantern on an empty tummy.'],
+    ['proud', 'My gran said that every village starts with a light, and then a smell of bread.'],
+    ['sleepy', 'The trick with dough is to leave it alone. I find that is the trick with most people.'],
+    [
+      'wow',
+      'A Fisher’s Pie makes every crop grow twice as fast. I don’t know why. I don’t like to ask the fish.',
+    ],
   ],
 };
 
@@ -612,6 +697,7 @@ function taskPool() {
       { t: 'talk', a: 2, n: 1, r: 10 },
       { t: 'talk', a: 3, n: 1, r: 14 },
       { t: 'talk', a: 4, n: 1, r: 14 },
+      { t: 'talk', a: 5, n: 1, r: 14 },
       { t: 'visit', a: 1, n: 1, r: 12 },
       { t: 'visit', a: 2, n: 1, r: 12 },
     ];
@@ -777,6 +863,34 @@ const MEM = [
     'Finish Silk’s story',
     () => S.quest[4] > 2,
     'The last thread in the shawl is not moonlight. It is a strand from your lantern’s wick. You did not notice me take it. Thank you for not noticing.',
+  ],
+  [
+    'bram',
+    'The first loaf',
+    'Chat with Bramble',
+    () => S.jr.chat[5] >= 1,
+    'I was six. It was flat, and black underneath, and you could have mended a roof with it. Gran ate two slices, and asked if there was any more.',
+  ],
+  [
+    'bram',
+    'A light in the window',
+    'Chat with Bramble 4 times',
+    () => S.jr.chat[5] >= 4,
+    'When everything went dark, I kept the oven going. Not for bread. There was nobody to eat it. I only thought that if somebody was out there, they might like to know that I was in here.',
+  ],
+  [
+    'bram',
+    'Burnt on purpose',
+    'Eat 5 of Bramble’s treats',
+    () => S.mire.treats >= 5,
+    'Nimbus likes the burnt ones. He has never said so. I have never said that I know. Every batch, one of them gets left in a little too long.',
+  ],
+  [
+    'bram',
+    'Three small apprentices',
+    'Open the Bakehouse',
+    () => S.mill.s > 3,
+    'They turned up with one teaspoon between them, and asked if there was any work. I said no. Then I saw how they had polished the spoon.',
   ],
 ];
 
@@ -1427,6 +1541,588 @@ const PRO_SAY = {
   end: 'The flowers closed, and the little lights gave up, one by one. But not yours. Shall we wake them all up?',
 };
 
+/* ===== Wandering Travelers =====
+   They arrive, ask for one small thing, leave a present, and move on. S.travelers remembers each one by its key.
+   n: name, t: what they are, hi: the first words of each visit, ask: the favour, done: when it is finished, bye: what they say as they leave.
+   Where and when they come is decided by tvWhen in game.js */
+const TRAVELERS = {
+  mapmaker: {
+    n: 'Saffron',
+    t: 'The Wandering Mapmaker',
+    here: 'A fox with a very large map has stopped by. Follow the arrow to say hello!',
+    hi: [
+      'Oh, splendid, somebody local! I am Saffron. I draw maps, or the first half of them. Something always catches my eye, and off I go. Would you help me with the second half?',
+      'Me again! New season, new map. The hills have hardly moved at all. Shall we?',
+    ],
+    ask: 'Visit these places before the night is over, so that the light matches. Or stand near any one of them and open Photo Mode. I can draw the rest from a good picture.',
+    done: 'Look at that! Edges and everything. I have never had edges before.',
+    bye: 'Right. Over the next hill, then. There is always a next hill!',
+    late: 'The moon has moved on, so Saffron starts a clean page. No hurry at all.',
+  },
+  minstrel: {
+    n: 'Fennel',
+    t: 'The Traveling Minstrel',
+    here: 'Somebody is playing a fiddle by the fire. Follow the arrow to listen!',
+    hi: [
+      'Good evening! Fennel, at your service, and this is my fiddle. We are both a little flat. I need something true to tune to. Do you know the sound of an Echo Chime?',
+      'I heard about your festival from three valleys away, so I turned straight round! I have a dance with no beat. Would you play the lily drums for me?',
+    ],
+    ask: 'Listen first, and then play it back to me.',
+    done: 'That is it! That is the one! I have been looking for that note since spring.',
+    bye: 'I will leave the tune with you. It likes company. Good night, and good nights!',
+  },
+  cloudwatcher: {
+    n: 'Wisp',
+    t: 'The Cloud-Watcher',
+    here: 'Somebody is sitting very still, looking up at the falling stars. Follow the arrow to see who it is!',
+    hi: [
+      'Shh. Sit, sit. You are just in time. I am Wisp. I follow the falling stars, and I have never once been early.',
+      'You again! Good. Two people see twice as much sky. That is only mathematics.',
+    ],
+    ask: 'I would love to hold one. Just one Star Fragment, for a moment. Or stay here, and we will count three together.',
+    done: 'There. Did you see? They are not falling at all. They are only coming to visit.',
+    bye: 'The wind has changed, so I must go where it goes. Look up now and then. I will be under the same one.',
+  },
+};
+
+const CHART_SWATCH = 5, // the map rug colours that Saffron leaves behind, by their place in SWATCHES
+  NIGHT_WALK = 240; // seconds to visit every place on the chart
+
+// how many steps each story has. Reaching the last one means that it is finished
+const ARC_END = { bake: 3, string: 3, oldmap: 4, choir: 2 };
+
+/* ===== Side stories that bring two or three neighbours together =====
+   S.arcs remembers how far each one is. n: its name, who: who begins it, hi: how it begins, and every other line in order */
+const ARCS = {
+  bake: {
+    n: 'The Great Bake-Off',
+    who: 'bakery',
+    hi: 'Can you keep a secret, dear? I want to bake a Full-Moon Tart. A proper one, as round as the real thing, to surprise everybody. My gran made one once. People still whisper about it. I need two things, and I can’t leave the oven.',
+    need: 'Glowcap spice from Hoots, and something secret that only grows in the Mirror Pond. Sionann will know.',
+    owl: 'Spice? For a tart? It must be rare Glowcap spice, or I will not be associated with it. Bring me six Glowcaps. I shall grind them myself. With supervision. Also mine.',
+    owlDone:
+      'There. Finer than stardust, and a good deal harder to get out of feathers. Tell him not to sneeze.',
+    marsh:
+      'For a tart? Ah. He means silver pondmint. It grows at the bottom of the Mirror Pond, and it only comes up if you are patient. Cast a line, little lamp. It will find you.',
+    ready: 'You have both! Oh, my whiskers. Wash your paws, dear. We are baking.',
+    oven: 'Take each tray out when the light is in the golden part. Three good trays, and we have a tart.',
+    pale: [
+      'Still a bit pale, that one. I’ll eat it, don’t you worry.',
+      'Not quite. Warm in the middle, though. Like me.',
+    ],
+    good: ['Oh, that’s golden, that is!', 'Would you look at that!', 'Perfect! That’s the one!'],
+    scene: [
+      [1.5, 'bram', 'Everybody? It’s only a tart. Well. It’s the tart.'],
+      [7.5, 'owl', 'I supplied the spice. I would like that to be known. I supplied the spice.'],
+      [13.5, 'marsh', 'It is glowing. I have never eaten anything that looked back at me.'],
+      [19.5, 'cat', 'I will judge it. Fairly. Somebody cut me a large slice, so that I can be fair.'],
+      [25.5, 'silk', 'It tastes like the first night after a long rain! How did you do that?'],
+      [31.5, 'fly', 'Can we have a secret every week?'],
+      [36.5, 'bram', 'My gran would have liked you lot.'],
+    ],
+  },
+  string: {
+    n: 'The Lantern-String Project',
+    who: 'silk',
+    hi: 'I have had an idea, and it is rather a long one! A glowing string, all the way from here to the Moonlit Meadow, so that nobody has to walk in the dark. I have begun to weave it. But both halves must match, like wings, and I have been looking at it for too long.',
+    loom: 'Tap the empty threads until the right side is a mirror of the left.',
+    woven:
+      'Oh, it is symmetrical! It nearly flew off by itself. Now it needs something to hang from. Would you ask Nimbus? He is good at posts. He is very worried about posts.',
+    cat: 'You want to hang that between two posts? In this wind? It would be in the next valley by breakfast. Bring me 3 bundles of good wood and 3 river stones. They are lying about between the Marsh and the Cavern. I will do the worrying.',
+    done: 'Anchored. Tested. I sat on it. It will hold in any weather, and it looks acceptable. Tell Silk that I said acceptable.',
+    thanks: 'Hundreds of little lights, and not one of them alone. The first one is for you, Luna.',
+  },
+  oldmap: {
+    n: 'The Old Map',
+    who: 'turtle',
+    hi: 'I was mending my oldest map... and I found a line that I do not remember drawing. A quiet trail... that used to loop around the western edge. The trees closed over it, long ago. It does not go anywhere now. I would ask my watch when I drew it. But I lost my watch... by the oldest tree in the meadow.',
+    found: 'A pocket-watch. It is warm, and it has stopped. Or perhaps it is only waiting.',
+    fly: 'Oh. That is a nice watch. It is ever so quiet, isn’t it? ... No. I don’t know any trail. I don’t. Can we look at something else now?',
+    back: 'He said that? ... Hm. He did not ask what was on the map. Most people ask. ... Then I shall leave that corner empty. Some pages are kinder... when they are not finished. Keep the watch, Luna. It likes you.',
+  },
+  choir: {
+    n: 'The Nocturnal Choir',
+    who: 'marsh',
+    hi: 'Listen to that. Three Dew-Frogs, and three different songs. They used to sing together, but each of them remembers it a little differently. I have hung four chimes around the pond here. Let them sing it to you, and then tap the chimes in the same order. They will hear it. They only need reminding.',
+    wrong: [
+      'The frogs look at each other. That was not quite it. Listen once more.',
+      'Ribbit? They would like to try that again.',
+    ],
+    half: 'They heard it! Now the whole song.',
+    done: 'The Dew-Frogs are singing together! You can hear them all over the valley now.',
+    thanks: 'There. The same song, all at once. The water has been waiting for that. So have I.',
+  },
+};
+
+// where the wood and the river stones lie, and where Pebble lost his watch: [model, across, down]
+const PICKS = [
+    ['windlog', 690, 800],
+    ['windlog', 1240, 1010],
+    ['windlog', 1930, 250],
+    ['riverstone', 800, 130],
+    ['riverstone', 1540, 820],
+    ['riverstone', 2080, 930],
+  ],
+  WATCHAT = [-430, -170],
+  CHOIRAT = [
+    [-235, 20],
+    [-120, 165],
+    [120, 165],
+    [235, 20],
+  ], // the four chimes, seen from the marsh pond
+  SPICE = 6; // Glowcaps for the spice
+
+// everybody who can speak in a scene
+const VOICES = { ...CAST, bram: { n: 'Bramble', p: 205 }, snail: { n: 'Dawdle', p: 128 } };
+
+/* ===== The Riverside Market, and the Snail Caravan =====
+   It stands on the strip of wild land by the river, where nothing can be built. S.market.s is how far it has come:
+   0 old stones, 1 pulling up the weeds, 2 mending the stall, 3 Silk's tiles are open, 4 the bell has rung and Dawdle is here, 5 the Night Market */
+const MARKET = {
+  x: 722,
+  y: 640,
+  weeds: [
+    [-52, 68],
+    [46, 84],
+    [-14, -44],
+    [66, 4],
+    [-84, 12],
+  ],
+  stall: { dust: 60, crops: [[0, 8]] }, // to mend the stall: Glow Dust, and Moonflowers to dye the cloth
+  ring: 250, // Glow Dust to mend the fountain, in Act 4. It takes the bell too
+  night: {
+    dust: 2000,
+    crops: [
+      [0, 10],
+      [1, 10],
+      [2, 10],
+    ],
+  }, // for the Night Market, after the festival
+  // a parcel costs base, and step more for each rare find so far. full: once all of them are found
+  price: { base: 150, step: 60, full: 600 },
+  stock: [3, 5], // how many parcels he brings each night, before and after the Night Market opens
+  cloth: [
+    { n: 'Rose', c: ['#f3a6bd', '#fff0dc'] },
+    { n: 'River', c: ['#7fbcc4', '#f4fbff'] },
+    { n: 'Honey', c: ['#f0bf6e', '#fff6df'] },
+    { n: 'Plum', c: ['#a78ac6', '#f6ecff'] },
+  ],
+  early:
+    'Old stones, under a lot of leaves. Somebody cut a little star into this one. I wonder what it was for.',
+  hi: 'Cobbles, a dry fountain, and a stall with no roof. This was a market! People must have come from everywhere. It only needs somebody to start.',
+  weed: 'Roots, leaves, and one very surprised beetle. Pull up every tangle, and see what is underneath.',
+  clear:
+    'The old sign says it all, without a single word. A snail, a star, and a heart. Silk would love this stall. It needs cloth, and somebody to dye it.',
+  mended:
+    'Oh! It has corners! I can hang things from corners! I am going to put out my tiles, and nobody may stop me.',
+  later:
+    'The fountain is still dry, and the bell is gone from its frame. That can wait. The market grows along with the story.',
+  bell: 'There is a frame for a bell, but no bell. Hoots says that it rolled down the hill one winter, and into the Mirror Pond. It may still be down there, for anybody with a fishing rod.',
+  found: 'The bell fits its frame exactly. Mend the fountain, give it one good ring, and see who hears it.',
+  open: 'The fountain is full, and the bell has been polished twice. There is always something new under that shell.',
+  nightly:
+    'Hoots has an idea. A market is good. A Night Market, with every light lit, would be better. Everybody will want supper, of course.',
+  full: 'Lights from one end to the other, and somebody is always laughing. It is hard to remember the weeds.',
+  // Silk at her stall
+  tiles: [
+    'Two and two! That is all it is. Two and two, until everything has a friend.',
+    'I painted them myself. The moth is the best one. I am not biased.',
+    'No hurry. The tiles are not going anywhere. I glued the table down.',
+  ],
+  // Dawdle
+  first: 'Good evening. I heard a bell. It was a while ago, I expect. I set off at once.',
+  snail: [
+    'Every parcel is a surprise. I wrapped them so long ago that they surprise me, too.',
+    'I have been nearly everywhere. Slowly, so I remember all of it.',
+    'People ask what is inside. Something good. I don’t carry anything else. It would be a waste of a shell.',
+    'Take your time. I always do.',
+  ],
+  sold: 'That is all for tonight. I will have unpacked some more by the time the moon changes.',
+  all: 'You have one of everything I ever found. Nobody has managed that before. Shall we start on a second village?',
+  // the friends who have moved on, and came back for the market
+  chat: {
+    mapmaker: [
+      'I put this square on the map. I drew it twice, because I liked it.',
+      'I came for one pencil. I have bought nine.',
+    ],
+    minstrel: [
+      'A market needs a tune. This one wrote itself.',
+      'Dawdle claps on the slow beats. It is very restful.',
+    ],
+    cloudwatcher: [
+      'There is a cloud above us that looks exactly like a snail. He is pretending not to notice.',
+      'I like it here. Everybody looks up.',
+    ],
+  },
+  arrive: [
+    [1, null, 'The bell rings, all the way down the river...'],
+    [6, 'owl', 'Did anybody hear that? Something heavy. Something in no hurry whatsoever.'],
+    [12, 'fly', 'It’s a house! A house is coming! With a hat on!'],
+    [18, 'snail', 'Good evening. I heard a bell. It was a while ago, I expect. I set off at once.'],
+    [24, 'cat', 'He has parked across two spaces. I will allow it.'],
+    [29, 'silk', 'PARCELS! Oh, he has parcels. Look at the little bows!'],
+    [34, 'snail', 'One each, if you like. I never know what is in them either.'],
+  ],
+  lights: [
+    [1, null, 'One string of lights, and then another, and another...'],
+    [6, 'bram', 'Supper’s out! There’s plenty. There’s always plenty.'],
+    [12, 'owl', 'Customers. At night. In a queue! I may need to sit down.'],
+    [18, 'marsh', 'You can see it from the pond, you know. All of it, upside down. The fish are delighted.'],
+    [24, 'snail', 'I have seen a great many markets. I believe I will stay at this one.'],
+    [30, 'fly', 'It used to be so dark here. Do you remember? I don’t, hardly.'],
+  ],
+  find: {
+    dw_teapot: 'It is never empty. Nobody has ever filled it, either.',
+    dw_moonswing: 'The moon said it could spare a slice.',
+    dw_globe: 'Look closely. That is somebody’s whole evening.',
+    dw_jelly: 'It floated out of the sea one night, and liked the view.',
+    dw_whale: 'Only a small one. The big ones don’t fit in parcels.',
+    dw_books: 'Every one of them ends well. I have checked.',
+    dw_carousel: 'Snails are the best thing to ride. You see so much more.',
+    dw_glasstree: 'It sings a little, when the wind is kind.',
+    dw_mousehouse: 'The tenants are no trouble at all. They asked for a garden.',
+    dw_dragon: 'Please don’t wake him. He is having the one about the biscuits.',
+    dw_shell: 'Hold your ear to it. That is the sea, saying goodnight.',
+    dw_cloud: 'It rains stars, but only very small ones.',
+    dw_puff: 'One wish for every seed. Take your time.',
+    dw_piano: 'It knows four songs, and it is learning a fifth.',
+  },
+  // the pictures on Silk's tiles
+  pics: [
+    'crop0',
+    'moth',
+    'moonshard',
+    'dewfrog',
+    'fish_moonfin',
+    'crop2',
+    'hat_witch',
+    'beetle',
+    'crop5',
+    'parcel',
+  ],
+};
+
+/* ===== Silk's Lantern Road =====
+   Old lamp posts along the main path, from the cottage to the far end of the cavern. S.road.s is how far it has come:
+   0 not looked at, 1 straightening the posts in the meadow, 2 the meadow is lit, 3 catching moth silk in the marsh,
+   4 weaving it, 5 the marsh is lit, 6 carrying the flame through the cavern, 7 every lamp is lit.
+   x: where each lamp would like to stand. It steps aside if something is in the way. parts: how many lamps each biome has */
+const ROAD = {
+  parts: [6, 9, 9],
+  // the marsh part ends just before the mist that hides the cavern in Act 3
+  x: [
+    205, 390, 510, 620, 740, 850, 1165, 1275, 1385, 1495, 1605, 1715, 1825, 1935, 2045, 2230, 2418, 2606,
+    2794, 2982, 3170, 3358, 3546, 3734,
+  ],
+  // the tune Silk's grandmother used to hum. One note for each lamp, in the order Luna walks past them
+  tune: [5, 7, 8, 9, 8, 7, 6, 7, 5, 4, 5, 6, 7, 8, 9, 10, 9, 8, 7, 6, 7, 6, 4, 5],
+  shades: [
+    { n: 'Paper Moon', t: 'Round, and a little bit proud of it.' },
+    { n: 'Sleeping Moth', t: 'Wrapped up warm, with the wings left out.' },
+    { n: 'Shy Flower', t: 'It looks at its feet, and lights the path.' },
+    { n: 'Small Star', t: 'For anybody who is too short to reach a real one.' },
+  ],
+  cost: [
+    { dust: 80, crops: [[0, 6]] }, // shades for the meadow
+    { dust: 160, crops: [[1, 6]] }, // and for the marsh
+    { dust: 320, crops: [[2, 6]] }, // oil for the cavern
+  ],
+  gift: 600, // Glow Dust, when every lamp is lit
+  hum: 80, // Moon Coins, the first time Luna walks the whole road in one go
+  early:
+    'A lamp post, leaning on nothing at all. There are more of them, all along the path. None of them are lit.',
+  hi: 'A lamp post, leaning on nothing at all. There are more, all along the path, as far as you can see. Somebody has carved a little moth into the wood. They only need a good push, and something to hang on them.',
+  push: 'Give every post a good push, until it stands up straight. Then it gets its new shade.',
+  wait: [
+    'The meadow is lit, from the cottage to the river. On the other side, the road is still dark. Whoever carved the moths would know what to do about that.',
+    'The marsh is lit, and it smells faintly of lavender. The road goes on over the ridge, into the cavern. That part belongs to the last chapter.',
+  ],
+  silk1:
+    'Oh. Oh! That is my grandmother’s moth! She lit these. Every evening, one by one, so that nobody had to walk home in the dark. She wove the lights herself, out of silk. I know how! I watched her! We only need some silk. It blows about over this path, and it does not like to be caught.',
+  catch:
+    'Nine loose threads, please! They drift across the path. Walk right into them. They will pretend that they don’t want to come.',
+  weave: 'That is all of it! Now we weave. Grandmother never lifted the thread, not once. Shall we try?',
+  woven: [
+    'That is a kite! It wants to go up. Three lamps done!',
+    'A cottage! Look, it even has a roof. Three more!',
+    'It is her. That is exactly her moth. Oh, I am going to need a moment.',
+  ],
+  flame1:
+    'This is how she did the last part. She took one flame, and carried it from lamp to lamp. Only one. She said that lights like to be introduced. But there is a draught in the cavern, and it is very rude.',
+  flame:
+    'Take a flame from the last lamp that is lit. Carry it to the next one. Wait for the wind to pass, and then go! If it goes out, nothing is lost. The last lamp you lit will give you another.',
+  full: 'Every lamp is lit, from your own front door to the end of the cavern. Your lantern fills up as you walk, and if you keep going, the road hums.',
+  done: [
+    'Nobody has to walk home in the dark. She would be so pleased. She would pretend not to be.',
+    'I walked it twice last night. I did not need to go anywhere.',
+    'If you walk it without stopping, it hums. All of it. I checked.',
+  ],
+  hummed: 'That was the whole tune! That was how she hummed it! Here. She would want you to have these.',
+  shapes: [
+    {
+      n: 'The kite',
+      p: [
+        [50, 6],
+        [84, 46],
+        [50, 94],
+        [16, 46],
+      ],
+      l: [
+        [0, 1],
+        [1, 2],
+        [2, 3],
+        [3, 0],
+        [0, 2],
+      ],
+    },
+    {
+      n: 'The cottage',
+      p: [
+        [20, 92],
+        [80, 92],
+        [80, 42],
+        [20, 42],
+        [50, 8],
+      ],
+      l: [
+        [0, 1],
+        [1, 2],
+        [2, 3],
+        [3, 0],
+        [0, 2],
+        [1, 3],
+        [3, 4],
+        [4, 2],
+      ],
+    },
+    {
+      n: 'Her moth',
+      p: [
+        [50, 32],
+        [50, 58],
+        [50, 88],
+        [10, 24],
+        [20, 84],
+        [90, 24],
+        [80, 84],
+        [34, 6],
+        [66, 6],
+      ],
+      l: [
+        [0, 1],
+        [1, 2],
+        [0, 3],
+        [3, 1],
+        [1, 4],
+        [4, 2],
+        [0, 5],
+        [5, 1],
+        [1, 6],
+        [6, 2],
+        [0, 7],
+        [7, 8],
+        [8, 0],
+      ],
+    },
+  ],
+  scene: [
+    [1, null, 'The last lamp takes the flame...'],
+    [5, 'silk', 'Wait. Listen. Grandmother used to hum when she did this part. All the way home.'],
+    [14, 'silk', 'That one always flickered. She said that it was only shy.'],
+    [24, 'silk', 'Over the river now. Nearly there...'],
+    [33, null, '...and home again.'],
+    [37, 'owl', 'I flew over it. One line of light, from end to end. I had something in my eye.'],
+    [43, 'cat', 'I have measured it. It is perfectly straight, apart from the bends.'],
+    [
+      48,
+      'marsh',
+      'The fish have been looking up at it all evening. They think it is a very tidy sort of sky.',
+    ],
+    [54, 'silk', 'That was her tune. I had forgotten the middle. I had forgotten that I knew it.'],
+    [60, 'fly', 'Now nobody has to walk home in the dark. Not even me, and I glow!'],
+  ],
+};
+/* ===== Bramble's Bakehouse =====
+   An old watermill on the far bank of the river, just below the main bridge. S.mill.s is how far it has come:
+   0 not looked at, 1 leading the water back to the wheel, 2 asking the neighbours for the baking tins, 3 ready for opening night, 4 open */
+const MILL = {
+  y: 770, // how far down the river. It stands 148 steps from the middle of the water
+  cost: { dust: 90, crops: [] }, // new stones for the channel
+  roof: { dust: 240, crops: [[1, 8]] }, // a new roof, once the tins are back
+  open: {
+    dust: 420,
+    crops: [
+      [0, 8],
+      [1, 8],
+      [2, 4],
+    ],
+  }, // everything for opening night, in Act 4
+  gift: 500,
+  longer: 1.5, // once it is open, Bramble's treats last this much longer
+  roofs: ['Raspberry', 'River Slate', 'Plum', 'Meadow Moss'],
+  grid: [5, 4], // the channel puzzle: across, down
+  early: 'A watermill, fast asleep. The wheel is stuck, and something small has been nibbling the door.',
+  hi: 'My gran’s mill! I thought that it had fallen in the river years ago. Oh, there was flour in the air from morning to night. Well. Night to night. If that wheel ever turned again, dear, I could bake for everybody.',
+  water:
+    'The river has found another way round. Turn the stones in the channel, until the water runs all the way to the wheel.',
+  turned:
+    'Listen to that! That’s the sound of breakfast! Now, Gran’s five best baking tins. She lent them to the neighbours. In forty years nobody has given one back. Would you ask?',
+  tins: 'Five tins, and five neighbours. Ask nicely. They may have got used to them.',
+  ready:
+    'All five! And only one of them has been slept in. Now she wants a roof, and a lick of paint. You choose the colour, dear. I’d only pick brown.',
+  later:
+    'It’s ready, and so are we. But an opening night wants a proper reason. Let’s wait for the festival. It won’t be long now.',
+  opens:
+    'The whole valley’s coming. I’ve ironed my hat. All we need is a bit of everything that glows, and somebody quick on their feet to carry the plates.',
+  open4: [
+    'Sit anywhere, dear. They all wobble a bit. That’s charm.',
+    'The mice have asked for a day off. I said, what’s a day? They had to think about that.',
+    'Everything lasts longer when it’s baked slowly. I read that on a loaf.',
+  ],
+  // who has a tin, and what it has been used for
+  ask: {
+    owl: 'A baking tin? Hoo. I have been keeping my change in it. I did wonder why it had a recipe for shortbread on the bottom.',
+    cat: 'That is my bed. ... It was a round bed. ... Very well. But I want the first bun. And I want it warm.',
+    silk: 'Oh! It makes the loveliest sound when it rains moonlight! I hung it up. I will just untie it. And this bit. And that bit.',
+    marsh:
+      'A frog lives in it. She says that she was thinking of moving anyway. Here. I have given it a rinse.',
+    turtle: 'I borrowed it... to carry soup. I am still on my way home... with the soup.',
+  },
+  arrive: [
+    [1, null, 'The door opens, and the whole riverbank smells of warm bread...'],
+    [6, 'bram', 'Well, don’t stand there letting the warm out! In! In! There’s plenty!'],
+    [12, 'owl', 'I have paid for one bun. I would like it noted that I was given three.'],
+    [18, 'cat', 'The chimney is warm. I have moved in. This is not a discussion.'],
+    [24, 'silk', 'There are MICE! In HATS! Nobody told me about the hats!'],
+    [
+      30,
+      'marsh',
+      'You can hear the wheel from the pond, you know. It keeps time. The frogs have started to rely on it.',
+    ],
+    [36, 'fly', 'Bramble, why are you crying? Is it the onions?'],
+    [41, 'bram', 'There aren’t any onions, little one. It’s only that there are so many of you.'],
+  ],
+};
+
+/* ===== Sionann's Boathouse =====
+   S.boat.s: 0 not looked at, 1 catching the planks that float past, 2 patching the hull, 3 afloat, 4 the logs in the north are cleared */
+const BOAT = {
+  y: 120, // where the boathouse stands
+  planks: 5,
+  cost: { dust: 60, crops: [[1, 5]] }, // pitch and rope
+  paint: ['Pond Blue', 'Rosehip', 'Twilight', 'Honey'],
+  gift: 400, // Glow Dust, once the whole river is open
+  // the landings, from north to south. side: which bank, s: how far the boathouse has to be, mill: only once the Bakehouse is open
+  stops: [
+    { k: 'north', n: 'North Landing', y: -470, side: 1, s: 4 },
+    { k: 'boat', n: 'The Boathouse', y: 120, side: 1, s: 3 },
+    { k: 'market', n: 'Market Landing', y: 540, side: -1, s: 3 },
+    { k: 'mill', n: 'Bakehouse Landing', y: 900, side: 1, s: 3, mill: 1 },
+    { k: 'south', n: 'South Landing', y: 1180, side: 1, s: 3 },
+  ],
+  jam: -215, // where the logs lie
+  early:
+    'A little shed, with a boat for a roof. Another boat is lying on the bank, upside down. There is a hole in it the shape of a surprise.',
+  hi: 'You found her. That is the Drowsy Duck. She was never fast, but she always got there. The planks went floating off when she tipped over, and they have been going round and round the river ever since. If you caught a few, we could mend her.',
+  plank: 'Five planks, drifting along with the water. Walk beside the river, and pull them out as they pass.',
+  got: 'That is the last of them. Good, wet, honest planks. Now we only have to find out which one goes where. Come and sit with me by the boat.',
+  patch:
+    'There are five gaps. Every gap has one plank that fits it. They may need turning around a bit. So do I, some mornings.',
+  done: 'Look at her! Not a drip. Well. One drip. She has to have something to talk about. What colour shall we paint her?',
+  afloat: 'The Drowsy Duck is ready when you are. Hop in, and mind the wet bit. Where to?',
+  jammed:
+    'There is a pile of logs in the river, up in the north. It is not in any hurry to leave. I think we had better ask it, one log at a time.',
+  logs: 'They are all leaning on each other. Take one that has nothing on top of it, or the whole heap will only settle down again.',
+  free: 'There they go. Nobody ever says thank you to a log. Thank you, logs. Now we can row all the way, from the top of the river to the bottom.',
+  duck: ['Heads down!', 'Mind your leaf!', 'Duck! No, not you, Duck.', 'And... breathe in.'],
+  // what she talks about on the way. Each one is a short conversation, and she starts again once all of them have been told
+  talk: [
+    [
+      'My mother taught me to row. She said, don’t fight the river. It has been here longer, and it has more friends.',
+      'I only fell in twice. The second time was on purpose.',
+    ],
+    [
+      'Do you see how the lights stretch out on the water? I used to think that they were trying to reach us.',
+      'I still think so, really.',
+    ],
+    [
+      'Everything that is lost comes down the river in the end. Hats. Boots. Me, once.',
+      'It was a very good hat.',
+    ],
+    [
+      'It was so quiet here, before you lit the lanterns. I talked to the boat. The boat is a good listener.',
+      'You are better. You nod.',
+    ],
+    [
+      'The frogs wave, you know. You have to wave back, or they sulk.',
+      'That one is sulking about something else.',
+    ],
+    [
+      'Put your hand in the water. Go on. It is never as cold as you think.',
+      '... It is a bit cold. But you are glad that you did it.',
+    ],
+    ['Somebody asked me once where the river goes. I said, past.', 'They wrote it down. I don’t know why.'],
+    ['I like this bit. Nothing happens in it at all.', '... There. Wasn’t that nice?'],
+  ],
+  drift: [
+    'No hurry, then. We will go all the way down, and let the river do the work.',
+    'Listen. That is the whole valley, having supper.',
+    'I used to do this by myself. It is the same river. It is much better now.',
+  ],
+  first: [
+    [1, null, 'The Drowsy Duck slides into the water, and floats...'],
+    [6, 'marsh', 'There now. She remembers.'],
+    [11, 'fly', 'Does it go fast? Can it go fast? Can I steer?'],
+    [16, 'marsh', 'No, no, and we will see.'],
+    [21, 'owl', 'A boat called the Duck, rowed by an otter. I am an owl, and even I am confused.'],
+    [27, 'marsh', 'Any time that you would like to go somewhere, or nowhere, come and find me by the water.'],
+  ],
+};
+
+/* ===== Little games out in the valley, and Button's prize stall in the market =====
+   Every game pays in Star Tickets, for the first few goes each night. PRIZES: what Button has, and how many tickets he wants */
+const GAMES = {
+  paid: 3, // how many goes each night pay tickets
+  jar: { t: 30, need: [6, 11, 17], x: -260, y: 1590 }, // seconds, and how many wisps for 1, 2 and 3 tickets. It stands by the Lantern Grove
+  skip: { need: [3, 5, 8] },
+  tag: { t: 25, n: 3, tix: 3 },
+  stall: [150, 30], // where the stall stands, from the middle of the market
+  hog: [
+    'Zzz... Hm? Oh! Prizes! Yes. I am awake. I have been awake the whole time.',
+    'I count them every night. It sends me straight to sleep.',
+    'My name is Button. I have a button. That is how we remember.',
+    'No pushing. It is only you, I know, but there may be a queue later.',
+  ],
+  none: 'You need Star Tickets for these. Skip a stone at the Mirror Pond. Catch wisps in the Lantern Grove. Or ask Pip for a game of tag. I would show you, but I have only just sat down.',
+};
+const PRIZES = [
+  { k: 'pz_pinwheel', c: 6 },
+  { k: 'pz_cairn', c: 8 },
+  { k: 'pz_wispjar', c: 10 },
+  { k: 'pz_toyboat', c: 14 },
+  { k: 'pz_pipplush', c: 18 },
+  { k: 'pz_kite', c: 24 },
+];
+
+/* ===== Rain and snow =====
+   Mostly for the look of it. Rain helps the plants along only a little: a Dew-Frog does much more */
+const WEATHER = {
+  grow: 1.06,
+  chance: [0.16, 0.14, 0.2, 0.3], // each new moon phase, in spring, summer, autumn and winter
+  rest: 3, // at least this many phases without any, after it stops
+  say: {
+    rain: [
+      'It has started to rain. The plants look pleased.',
+      'The rain has stopped. Everything is shining.',
+    ],
+    snow: ['It is snowing! Look up!', 'The snow has stopped. How quiet it is.'],
+  },
+};
+// things that hang between two posts may reach over water, as long as both posts stand on the ground: how far out each post is
+const HANGS = { garland: 70, arch: 48, silkline: 56, festbanner: 66, moonstring: 70, crystalarch: 46 };
+// what the switch for random turning in Build Mode is for, besides everything in Greenery
+const SPINS = ['stone', 'glowstone', 'gempath', 'stool', 'shroomring', 'flowers', 'bush'];
+
 /* ===== The Moon Gate, after the festival. GATE_COST: Glow Dust to light it =====
    GATESTONES: where the missing stones lie, near a landmark. n: once it is found, t: the clue */
 const GATE_COST = 1500,
@@ -1543,6 +2239,36 @@ const KEEPS = [
    n: its name there, on: when it is time, t: the words. Saves remember them by id, so an id is never renamed */
 const TIPS = [
   {
+    id: 'boat',
+    n: 'The upside-down boat',
+    on: () => !!S.met[0] && !S.boat.s && S.road.s > 1,
+    t: 'There is an upside-down boat on the other side of the river, just above the bridge! Sionann might know whose it is.',
+  },
+  {
+    id: 'mill',
+    n: 'The sleeping mill',
+    on: () => S.act > 2 && !S.mill.s && S.boat.s > 0,
+    t: 'Did you see the old mill by the river? Bramble goes very quiet when he looks at it. Bramble is never quiet!',
+  },
+  {
+    id: 'games',
+    n: 'Star Tickets',
+    on: () => S.market.s > 2 && !S.play.seen,
+    t: 'There is a hedgehog asleep in the market, with a whole shelf of prizes! He wants Star Tickets. I know a game. Ask me!',
+  },
+  {
+    id: 'road',
+    n: 'Old lamp posts',
+    on: () => S.act > 1 && S.glade.lit[0] && !S.road.s,
+    t: 'Have you seen the old lamp posts along the path? They are all asleep! Have a look at the one by the cottage.',
+  },
+  {
+    id: 'market',
+    n: 'Old stones',
+    on: () => marketOpen() && !S.market.s,
+    t: 'There are old stones by the river, just below the bridge. I always wondered what they were for!',
+  },
+  {
     id: 'tasks',
     n: 'Nightly Tasks',
     on: () => S.stall && S.storyStep > 4,
@@ -1625,6 +2351,12 @@ const TIPS = [
     n: 'The Moon Gate',
     on: () => S.mg.s > 5 && !!S.mg.at && S.mg.kp < 2,
     t: 'The gate points to one small thing each night. Stand close to see which way, and then just walk!',
+  },
+  {
+    id: 'sides',
+    n: 'Valley stories',
+    on: () => sideList().length > 0,
+    t: 'Somebody has a little story for you! They are all on the Task Board, with a button that shows the way.',
   },
 ];
 
@@ -1974,6 +2706,18 @@ const TREATS = [
     dust: 10,
     s: 90,
     d: 'Every crop grows twice as fast for 90 seconds',
+  },
+  {
+    k: 'moontart',
+    n: 'Full-Moon Tart',
+    crops: [
+      [1, 3],
+      [0, 3],
+    ],
+    dust: 30,
+    s: 120,
+    d: 'Luna walks faster, her lantern stays bright and every crop grows twice as fast, for 2 minutes',
+    arc: 'bake',
   },
 ];
 
@@ -2353,6 +3097,10 @@ const THANKS = {
     'Dream Tea! It smells of lilies and lamplight. I will sip it slowly, one star at a time.',
     'How lovely. I shall find it a place on the loom.',
   ],
+  bram: [
+    'Dream Tea! Sit down, sit down. Nobody ever makes the tea for me.',
+    'Oh, now. For me? You’ll set me off, dear. Mind the flour.',
+  ],
 };
 
 // --- Spirit Critters ---
@@ -2368,7 +3116,7 @@ const MAXHOMES = 6; // how many homes of each kind the valley can hold
 // --- friendship and personal stories ---
 // Everyone Luna can be friends with. To add someone later, put them at the END of this list, then give them an entry in
 // CAST, CHAT, THANKS, COZY_TALK and QUESTS, a portrait, a model called mk.<name>, and a place in SPOTS
-const FRIENDS = ['owl', 'cat', 'fly', 'marsh', 'silk'];
+const FRIENDS = ['owl', 'cat', 'fly', 'marsh', 'silk', 'bram'];
 
 /* Where the newer friends live. Each one stands beside an object that you can move in Build Mode, and goes with it.
    k: that object, a key of KIND. To give them a house later, give the house its own KIND and model and name it here
@@ -2578,13 +3326,47 @@ const QUESTS = {
     done: 'It is finished! Not a shawl at all. A line of silk lanterns, for a village that forgot how to glow. The first one is yours, Luna. It was always going to be.',
     gift: 'silkline',
   },
+  bram: {
+    n: 'Forty Years of Gladys',
+    steps: [
+      {
+        h: 1,
+        ask: 'Can I trouble you, dear? I had a sourdough starter. Forty years old. Gladys. One night she bubbled right over, popped her lid, and off she rolled, up towards the north bridge. I’m too round to chase a jar.',
+        t: 'Find Gladys near the north bridge',
+        find: ['starter', 350, -500, 1.1],
+        got: 'A jar, with something round and bubbling inside. It burps. You are fairly sure it means hello.',
+      },
+      {
+        h: 2,
+        ask: 'Gladys! You haven’t aged a day! Oh, but she’s hungry, poor love. She’ll want a proper supper before anybody bakes with her.',
+        t: 'Bring Bramble a supper for Gladys',
+        bring: {
+          crops: [
+            [0, 5],
+            [1, 5],
+          ],
+          dust: 40,
+        },
+      },
+      {
+        h: 3,
+        ask: 'Look at her go! Now for Gran’s very last recipe. She never wrote it, she drew it. I put the drawing somewhere safe, up by the Moonstone Circle, and then I forgot where safe was.',
+        t: 'Find the drawing near the Moonstone Circle',
+        find: ['breadcard', 1740, -430, 1],
+        got: 'A small drawing, soft at the corners. It smells of cinnamon.',
+      },
+    ],
+    done: 'It isn’t a recipe at all, is it? It’s a long table, and everybody’s at it. She even drew a chair for Gladys. Here, dear. Build one of these. Every garden wants a warm corner.',
+    gift: 'clayoven',
+  },
 };
 
 // --- the building catalogue and the Cozy Score ---
-const TABS = ['Meadow', 'Marsh', 'Cavern', 'Critters', 'Shovel', 'Greenery', 'Village'],
+const TABS = ['Meadow', 'Marsh', 'Cavern', 'Critters', 'Shovel', 'Greenery', 'Village', 'Finds'],
   SHOVEL = 4,
   GREENERY = 5,
-  VILLAGE = 6;
+  VILLAGE = 6,
+  FINDTAB = 7; // only there once something has come out of a parcel
 
 /* Colours for decorations and houses. wood: [dark, middle, light], cloth: roofs, cushions and caps, s: the button.
    A placed thing keeps its choice as v, the position in this list. Missing means 0, which is how it always looked */
@@ -2604,6 +3386,14 @@ const SWATCHES = [
     cloth: '#86a0dd',
   },
   { n: 'Plum Berry', s: ['#8a5a80', '#c2557e'], wood: ['#593a55', '#8a5a80', '#c194b6'], cloth: '#c2557e' },
+  // only: this one is for a single thing. It has to be earned, see swatchOk in game.js
+  {
+    n: 'Saffron’s Chart',
+    s: ['#e3a04c', '#3f8f9a'],
+    wood: ['#7a4a2c', '#d98f3e', '#ffe2a8'],
+    cloth: '#3f9aa6',
+    only: 'maprug',
+  },
 ];
 
 // what can be recoloured
@@ -2706,12 +3496,39 @@ const BUILD = {
   echochime: { tab: 2, cz: 8, lit: 1, need: { act: 3 } },
   signpost: { tab: 0, cz: 4, need: { act: 3 } },
   moonarch: { tab: 2, cz: 18, lit: 1, need: { act: 4, keep: 12 } },
+  // arc: unlocked by a side story. See ARCS
+  moonstring: { tab: 0, cz: 13, lit: 1, arc: 'string' },
+  watchstand: { tab: 0, cz: 7, arc: 'oldmap' },
   maprug: { tab: 2, cz: 7, need: { act: 3 } },
   festbook: { tab: 2, cz: 8, need: { act: 4 } },
   festbanner: { tab: 0, cz: 8, need: { act: 4 } },
   festdrums: { tab: 2, cz: 8, need: { act: 4 } },
   festtable: { tab: 2, cz: 8, need: { act: 4 } },
   festfire: { tab: 0, cz: 9, lit: 1, need: { act: 4 } },
+  // snail: only ever found in a mystery parcel
+  dw_teapot: { tab: 7, cz: 14, snail: 1 },
+  dw_moonswing: { tab: 7, cz: 16, lit: 1, snail: 1 },
+  dw_globe: { tab: 7, cz: 14, lit: 1, snail: 1 },
+  dw_jelly: { tab: 7, cz: 15, lit: 1, snail: 1 },
+  dw_whale: { tab: 7, cz: 16, lit: 1, snail: 1 },
+  dw_books: { tab: 7, cz: 14, lit: 1, snail: 1 },
+  dw_carousel: { tab: 7, cz: 18, lit: 1, snail: 1 },
+  dw_glasstree: { tab: 7, cz: 16, lit: 1, snail: 1 },
+  dw_mousehouse: { tab: 7, cz: 15, lit: 1, snail: 1 },
+  dw_dragon: { tab: 7, cz: 16, snail: 1 },
+  dw_shell: { tab: 7, cz: 14, lit: 1, snail: 1 },
+  dw_cloud: { tab: 7, cz: 15, lit: 1, snail: 1 },
+  dw_puff: { tab: 7, cz: 14, lit: 1, snail: 1 },
+  dw_piano: { tab: 7, cz: 16, lit: 1, snail: 1 },
+  roadlamp: { tab: 0, cz: 6, lit: 1, need: { act: 4, road: 1 } },
+  clayoven: { tab: 0, cz: 12, lit: 1 },
+  // prize: only ever from Button's stall
+  pz_wispjar: { tab: 7, cz: 9, lit: 1, prize: 1 },
+  pz_cairn: { tab: 7, cz: 8, lit: 1, prize: 1 },
+  pz_pinwheel: { tab: 7, cz: 8, prize: 1 },
+  pz_toyboat: { tab: 7, cz: 11, prize: 1 },
+  pz_pipplush: { tab: 7, cz: 12, prize: 1 },
+  pz_kite: { tab: 7, cz: 14, lit: 1, prize: 1 },
   // zone: opens with that biome. green: free plants, which all count as one kind for the Cozy Score, except the first three
   tree: { tab: 5, cz: 2 },
   weepwillow: { tab: 5, cz: 2, green: 1 },
@@ -2774,6 +3591,18 @@ const COZY_TALK = {
       'I could see the glow from the crystals! I flew towards it for a whole minute before I remembered it was you.',
     ],
     ['proud', 'If I had to weave this place, I would need every thread I own. I might try.'],
+  ],
+  bram: [
+    ['happy', 'I can see your lights from the oven door. It’s a lovely thing to bake to.'],
+    ['proud', 'Folk have started asking for their usual. Their usual! That’s how you know it’s a village.'],
+    [
+      'wow',
+      'I had to make a second batch tonight. And then a third. I’ve never been so happy to be so tired.',
+    ],
+    [
+      'proud',
+      'Gran would have walked around this whole place with her hands on her hips. That was her highest praise.',
+    ],
   ],
 };
 
@@ -2899,6 +3728,7 @@ const WEAR = {
       { id: 'ha-clip', n: 'Moonflower Clip', pic: 'hat_clip', k: 'clip', cost: 60 },
       { id: 'ha-ribbon', n: 'Lantern Ribbon', pic: 'hat_ribbon', k: 'ribbon', cost: 80 },
       { id: 'ha-witch', n: 'Tiny Witch Hat', pic: 'hat_witch', k: 'witch', cost: 120 },
+      { id: 'ha-cloud', n: 'Wisp’s Cloud', pic: 'hat_cloud', k: 'cloud', locked: true }, // a present from the Cloud-Watcher
     ],
   },
   bag: {
@@ -2942,6 +3772,14 @@ const WEAR = {
         l: { l: [1, 0.5, 0.34], g: '#ff9a70', c: '#ffdcc8' },
         cost: 60,
       },
+      {
+        // a present from the Cloud-Watcher
+        id: 'gl-comet',
+        n: 'Falling Star',
+        s: ['#e8f4ff', '#6fb4ff'],
+        l: { l: [0.46, 0.74, 1], g: '#6fb4ff', c: '#e4f2ff' },
+        locked: true,
+      },
     ],
   },
 };
@@ -2977,3 +3815,7 @@ const COMPANIONS = [
 // The garden everyone started with before the biomes were moved apart: [kind, x, y, turn, size]. Only old save codes use it
 // prettier-ignore
 const OLDSTD = [[1,160,215,0,100],[2,470,225,0,100],[3,640,262,0,100],[17,62,462,0,100],[17,103,462,0,100],[17,144,462,0,100],[17,185,462,0,100],[17,226,462,0,100],[17,267,462,0,100],[17,390,462,0,100],[17,431,462,0,100],[17,472,462,0,100],[16,160,322,0,100],[16,176,358,0,100],[16,204,391,0,100],[16,470,322,0,100],[16,466,360,0,100],[16,640,332,0,100],[16,638,372,0,100],[15,60,400,0,100],[15,560,350,0,100],[15,904,385,0,100],[15,1190,392,0,100],[15,1540,392,0,100],[15,-250,418,0,100],[15,-400,560,0,100],[15,330,1130,0,100],[15,1180,1150,0,100],[15,-90,-510,0,100],[15,960,-420,0,100],[15,1800,430,0,100],[15,2170,250,0,100],[15,1700,1140,0,100],[4,-63,32,45,112],[4,28,44,202.5,123],[4,120,43,270,91],[4,232,46,180,108],[4,334,19,67.5,95],[4,421,38,90,124],[4,521,30,90,96],[5,611,41,270,93],[5,713,29,202.5,118],[5,1003,27,135,107],[5,1101,39,135,104],[6,1191,37,315,123],[6,1296,22,0,115],[6,1411,36,292.5,120],[6,1488,20,225,90],[6,1603,34,135,102],[6,1692,21,337.5,93],[5,983,-86,0,97],[5,686,1121,0,105],[5,652,1225,270,94],[5,531,-58,157.5,119],[4,368,-53,0,110],[5,470,-108,337.5,122],[5,1202,-144,247.5,120],[6,1335,-155,202.5,101],[5,1222,1306,270,117],[6,1951,332,67.5,105],[6,1912,283,202.5,98],[4,192,1144,157.5,113],[4,273,1283,22.5,100],[5,605,-271,67.5,114],[5,618,-338,315,91],[6,1789,1048,247.5,111],[6,1640,1115,202.5,97],[4,-283,534,90,102],[6,1681,-84,270,109],[4,-16,-220,247.5,104],[4,132,-177,0,94],[4,91,-130,180,92],[6,2008,616,315,97],[6,1994,701,135,95],[4,-122,1134,22.5,118],[4,-197,1068,0,112],[4,-119,1065,67.5,99],[4,-48,1044,67.5,104],[5,1129,-372,202.5,97],[6,1457,1373,315,114],[6,1514,1427,45,98],[4,-427,288,45,110],[6,2014,134,112.5,94],[6,1941,21,337.5,107],[6,2045,73,270,108],[5,429,1466,112.5,123],[4,336,1423,247.5,105],[5,397,-530,225,103],[6,2067,1045,112.5,109],[6,2138,1023,45,90],[4,-362,857,337.5,122],[5,1153,1595,292.5,96],[5,1157,1669,22.5,107],[5,1203,1560,22.5,113],[4,-338,-194,90,104],[4,-266,-104,112.5,100],[6,2224,317,180,107],[6,2309,401,292.5,106],[6,2169,420,315,110],[4,0,1409,225,101],[5,751,-566,135,120],[5,877,-612,135,106],[5,851,-683,112.5,115],[6,1962,1302,22.5,115],[6,1854,1366,0,124],[4,-567,459,202.5,106],[5,654,1727,292.5,119],[5,697,1657,337.5,109],[5,585,1633,202.5,103],[5,569,1720,0,122],[6,2297,761,180,105],[4,-402,1189,315,90],[5,1360,-581,0,116],[5,1256,-619,90,95],[6,1420,1685,180,103],[6,1484,1642,67.5,124],[7,305,372,0,100],[8,560,506,0,100],[9,960,250,0,100],[10,1120,461,0,100],[11,800,300,0,100],[12,1330,300,0,100],[13,1146,312,0,100],[14,1590,330,337.5,100]];
+
+// the starting garden of the wide valley, from before it grew (Versions up to 59). Never change this
+// prettier-ignore
+const OLDSTD2 = [[1,160,215,0,100],[2,470,225,0,100],[3,640,262,0,100],[17,62,462,0,100],[17,103,462,0,100],[17,144,462,0,100],[17,185,462,0,100],[17,226,462,0,100],[17,267,462,0,100],[17,390,462,0,100],[17,431,462,0,100],[17,472,462,0,100],[16,160,322,0,100],[16,176,358,0,100],[16,204,391,0,100],[16,470,322,0,100],[16,466,360,0,100],[16,640,332,0,100],[16,638,372,0,100],[15,60,400,0,100],[15,560,350,0,100],[15,1464,385,0,100],[15,2310,392,0,100],[15,2660,392,0,100],[15,-250,418,0,100],[15,-400,560,0,100],[15,330,1130,0,100],[15,1740,1150,0,100],[15,-90,-510,0,100],[15,1520,-420,0,100],[15,2920,430,0,100],[15,3290,250,0,100],[15,2820,1140,0,100],[4,-73,37,45,110],[4,31,47,292.5,95],[4,122,21,22.5,124],[4,214,35,202.5,97],[4,329,24,0,102],[4,420,29,22.5,122],[4,521,26,90,107],[5,1185,29,315,119],[5,1269,46,202.5,123],[5,1380,38,315,92],[5,1576,28,112.5,116],[5,1671,23,315,115],[6,2336,44,45,94],[6,2420,33,0,116],[6,2530,23,157.5,104],[6,2618,35,157.5,114],[6,2730,44,202.5,119],[6,2816,47,270,97],[5,1197,1115,67.5,104],[5,1234,1193,67.5,108],[5,1061,1121,45,120],[5,1172,1171,247.5,124],[5,1197,-345,270,104],[5,1255,-289,180,109],[5,1162,-244,180,110],[6,2423,1104,202.5,109],[6,2428,-69,135,112],[6,2477,-95,135,98],[6,2436,-159,337.5,103],[6,2933,688,180,105],[6,2890,567,225,109],[6,2828,650,45,113],[4,165,1063,292.5,100],[4,257,1050,90,117],[4,115,1112,0,103],[5,1729,-340,337.5,98],[5,1693,-445,225,97],[5,886,-357,0,93],[6,2924,931,292.5,92],[6,2850,892,22.5,111],[4,-260,865,202.5,98],[4,-187,808,45,125],[4,-238,787,45,99],[5,1656,1566,157.5,121],[5,1826,1493,337.5,100],[5,1717,1483,292.5,97],[5,1748,1542,270,94],[4,26,-157,337.5,115],[4,25,-88,270,118],[4,16,-23,180,105],[6,3081,342,0,91],[4,293,1307,157.5,101],[4,369,1364,315,116],[5,1278,-533,292.5,118],[5,1394,-580,315,117],[6,2623,1342,247.5,125],[6,2586,1219,270,107],[4,-328,503,202.5,94],[6,2789,-159,292.5,122],[5,1161,1662,202.5,113],[5,1061,1679,337.5,98],[4,323,-364,315,102],[4,290,-415,135,92],[6,3303,746,247.5,96],[6,3133,773,112.5,109],[4,-197,1040,270,118],[4,-285,1035,270,106],[4,-130,1039,202.5,122],[4,-338,106,67.5,102],[4,-406,8,202.5,112],[6,3164,135,337.5,90],[5,978,-667,202.5,110],[6,3112,1122,225,117],[6,2996,1199,90,100],[6,2568,-509,0,104],[6,2667,-486,0,118],[5,1645,1737,292.5,94],[5,1523,1727,247.5,120],[4,-172,-280,270,119],[4,-127,-365,292.5,111],[5,1637,-651,67.5,119],[5,1504,-756,315,113],[5,1571,-701,247.5,117],[5,1598,-768,90,95],[7,305,372,0,100],[8,560,506,0,100],[9,1520,250,0,100],[10,2240,461,0,100],[11,1360,300,0,100],[12,2450,300,0,100],[13,2266,312,0,100],[14,2710,330,337.5,100]];

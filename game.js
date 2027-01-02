@@ -5,10 +5,12 @@
 // The three biomes were once side by side. Now a strip of wild land, GAP wide, lies between each two of them:
 // a river between the meadow and the marsh, and a rocky ridge between the marsh and the cavern.
 // Places in data.js and models.js are still written for the old, narrow valley. spread() moves them to the wide one
-const WX = 850 + GAP,
+// After that the whole valley grew once more: growX() and growY() in engine.js lead from that valley to this one, and wasX() and wasY() back.
+// zoneEdges, cutA, cutB, spread and narrow all speak of the valley before it grew. Everything after them speaks of the valley as it is
+const WX = 1650,
   WY = 520,
-  WRX = 1760 + GAP,
-  WRY = 1400;
+  WRX = 3080,
+  WRY = 1790;
 
 // where the meadow and the marsh used to end. They fan out and curve once you leave the old garden
 const zoneEdges = (y) => {
@@ -34,15 +36,37 @@ const spread = (x, y) => (x < cutA(y) ? x : x < cutB(y) ? x + GAP : x + GAP * 2)
   };
 
 // edgeD is 0 at the middle of the valley and 1 at the tree line, which is a rounded, wobbly shape
-const edgeD = (x, y) => {
-  const u = (narrow(x, y) - 850) / 1760,
-    v = (y - WY) / WRY,
+const edgeD = (x1, y1) => {
+  const x = wasX(x1),
+    y = wasY(y1),
+    u = (narrow(x, y) - 850) / 1760,
+    v = (y - 520) / 1400,
     a = Math.atan2(v, u);
   return (
     Math.cbrt(Math.abs(u) ** 3 + Math.abs(v) ** 3) /
     (1 + 0.045 * Math.sin(3 * a + 1) + 0.035 * Math.sin(5 * a + 2.4) + 0.02 * Math.sin(9 * a))
   );
 };
+
+// a place written for the old, narrow valley, as it is now
+const place = (x, y) => [growX(spread(x, y)), growY(y)],
+  // the hidden wood moved west in one piece, together with the tree line
+  WOODX = growX(-720) + 720;
+
+CLEAR.x += WOODX;
+PLACES.firstflower[0] = CLEAR.x;
+for (const q of SECRET) q[0] += WOODX;
+
+// places that were written for the wide valley, before it grew
+for (const L of [GLADE, MIRE, PEAK, STAND, AFTER])
+  for (const k in L) {
+    L[k][0] = Math.round(growX(L[k][0]));
+    L[k][1] = Math.round(growY(L[k][1]));
+  }
+for (const q of GATESTONES) q.at = [Math.round(growX(q.at[0])), Math.round(growY(q.at[1]))];
+for (const q of PICKS) q.splice(1, 2, Math.round(growX(q[1])), Math.round(growY(q[2])));
+WATCHAT.splice(0, 2, Math.round(growX(WATCHAT[0])), Math.round(growY(WATCHAT[1])));
+MARKET.x = Math.round(growX(MARKET.x));
 
 /* The hidden wood, west of the valley: a winding way through the forest to the clearing where Luna woke up.
    It is outside the tree line, so nothing can be built there and nothing else in the game goes there. */
@@ -91,24 +115,27 @@ const TRAILW = (() => {
     }
     return m;
   },
-  woodOut = (x, y) => (x > -560 ? 1e9 : woodNear(x, y).d),
-  inWood = (p, k = 0.99) => p.x < -560 && edgeD(p.x, p.y) > k && woodOut(p.x, p.y) < 40;
+  woodOut = (x, y) => (x > -560 + WOODX ? 1e9 : woodNear(x, y).d),
+  inWood = (p, k = 0.99) => p.x < -560 + WOODX && edgeD(p.x, p.y) > k && woodOut(p.x, p.y) < 40;
 
 // the middle of the river and of the ridge, smoothed and worked out once for every 10 steps
 const smoothLine = (f) => {
-    const T0 = [...Array(420)].map((_, i) => {
+    const T0 = [...Array(480)].map((_, i) => {
       let s = 0;
-      for (let q = -5; q < 6; q++) s += f(-1600 + i * 10 + q * 45);
+      for (let q = -5; q < 6; q++) s += f(-1900 + i * 10 + q * 45);
       return s / 11;
     });
     return (y) => {
-      const u = clamp((y + 1600) / 10, 0, 418.99),
+      const u = clamp((y + 1900) / 10, 0, 478.99),
         i = u | 0;
       return T0[i] + (T0[i + 1] - T0[i]) * (u - i);
     };
   },
-  riverX = smoothLine((y) => zoneEdges(y)[0] + GAP * 0.6 + 30 * Math.cos((y - 437) * 0.011)),
-  ridgeX = smoothLine((y) => zoneEdges(y)[1] + GAP * 1.54);
+  riverX = smoothLine((y1) => {
+    const y = wasY(y1);
+    return growX(zoneEdges(y)[0] + GAP * 0.6 + 30 * Math.cos((y - 437) * 0.011));
+  }),
+  ridgeX = smoothLine((y) => growX(zoneEdges(wasY(y))[1] + GAP * 1.54));
 
 const RIVER = 52; // half the width of the water
 
@@ -116,15 +143,25 @@ const zoneAt = (x, y) => (x < riverX(y) ? 0 : x < ridgeX(y) ? 1 : 2);
 
 // which strip of wild land this is: 1 the river, 2 the ridge, 0 neither. pad shrinks the strip
 const wildAt = (x, y, pad = 0) => {
-  const a = cutA(y),
-    b = cutB(y) + GAP;
-  return x > a + pad && x < a + GAP - pad ? 1 : x > b + pad && x < b + GAP - pad ? 2 : 0;
+  const o = wasY(y),
+    a = cutA(o),
+    b = cutB(o) + GAP;
+  return x > growX(a) + pad && x < growX(a + GAP) - pad
+    ? 1
+    : x > growX(b) + pad && x < growX(b + GAP) - pad
+      ? 2
+      : 0;
 };
 
 // open up everything that data.js and models.js placed
-for (const l of LAND) l.x = spread(l.x, l.y);
-for (const o of DECOR) o[2] = spread(o[2], o[3]);
-for (const k in QUESTS) for (const s of QUESTS[k].steps) if (s.find) s.find[1] = spread(s.find[1], s.find[2]);
+for (const l of LAND) {
+  l.was = [spread(l.x, l.y), l.y];
+  [l.x, l.y] = place(l.x, l.y).map(Math.round);
+}
+for (const o of DECOR) o.splice(2, 2, ...place(o[2], o[3]).map(Math.round));
+for (const k in QUESTS)
+  for (const s of QUESTS[k].steps)
+    if (s.find) s.find.splice(1, 2, ...place(s.find[1], s.find[2]).map(Math.round));
 PATHS.forEach((p, i) => {
   // the long path beside the marsh now follows the foot of the ridge
   const q = p.map(([x, y]) => [i === 8 ? cutB(y) + GAP + 50 : spread(x, y), y]);
@@ -132,9 +169,10 @@ PATHS.forEach((p, i) => {
   q.forEach((a, j) => {
     const b = q[j + 1];
     if (!b) return p.push(a);
-    const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 40));
+    const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 27));
     for (let k = 0; k < n; k++) p.push([a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n]);
   });
+  for (const a of p) [a[0], a[1]] = [growX(a[0]), growY(a[1])];
 });
 
 // the three places where a path crosses the river, and the three where one crosses the ridge
@@ -179,7 +217,7 @@ const HOME = { x: 160, y: 215, rot: 0, door: { x: 160, y: 312 } },
 const plotsFor = () =>
   ZONES.flatMap((z, i) =>
     Array.from({ length: 12 }, (_, k) => ({
-      x: i * (560 + GAP) + 85 + (k % 4) * 130,
+      x: growX(i * (560 + GAP) + 85 + (k % 4) * 130),
       y: 510 + Math.floor(k / 4) * 118,
       rot: 0,
       z: i,
@@ -199,7 +237,7 @@ const PPT = PATHS.flat(),
     return Math.sqrt(m);
   };
 
-const GA = [-2800, -2100, 6400 + GAP * 2, 5000];
+const GA = [-3250, -2500, 8900, 5850];
 
 function paintGround() {
   const cw = Math.min(innerWidth < 800 ? 2816 : 4096, gl.getParameter(gl.MAX_TEXTURE_SIZE)),
@@ -256,7 +294,7 @@ function paintGround() {
     x.ellipse(a, b, s, s * sr(0.35, 0.6), sr(-0.3, 0.3), 0, TAU);
     x.fill();
   };
-  for (let i = 0; i < 6200; i++) {
+  for (let i = 0; i < 8200; i++) {
     const a = sr(GA[0], GA[0] + GA[2]),
       b = sr(GA[1], GA[1] + GA[3]);
     blob(a, b, sr(14, 72), dabs[land(a + sr(-60, 60), b)][i % 3], sr(0.05, 0.17));
@@ -280,7 +318,7 @@ function paintGround() {
     x.stroke();
   };
   // the river bed: damp sand, darker towards the water
-  const bed = [...Array(90)].map((_, i) => [riverX(-1300 + i * 41), -1300 + i * 41]);
+  const bed = [...Array(112)].map((_, i) => [riverX(-1700 + i * 41), -1700 + i * 41]);
   for (const [w, col, a] of [
     [250, '#5d7f86', 0.35],
     [190, '#8b9a92', 0.45],
@@ -372,8 +410,12 @@ function overlap(a, b) {
 
 // --- nature that stays put: ponds, crystal outcrops, rocks and landmarks ---
 const NATURE = [],
-  nat = (k, x0, y, r, s, w, d, n, x = spread(x0, y)) =>
+  // x1: across, if it is already known. was: where it stood before the valley grew
+  nat = (k, x0, y0, r, s, w, d, n, x1, was) => {
+    const [x, y] = x1 === undefined ? place(x0, y0) : [x1, y0];
     NATURE.push({ k, s, r, n, x, y, a: r, w: w * s, d: d * s, R: Math.hypot(w, d) * s });
+    if (was || x1 === undefined) NATURE.at(-1).was = was || [spread(x0, y0), y0];
+  };
 
 for (const [x, y, s] of [
   [730, 180, 1],
@@ -422,10 +464,10 @@ for (const [x, y, r, s] of [
 ])
   nat('rocks', x, y, r, s, 36, 24, 'the rocks');
 
-for (const l of LAND) nat(l.k, 0, l.y, 0, 1, l.hw, l.hd, l.n, l.x);
+for (const l of LAND) nat(l.k, 0, l.y, 0, 1, l.hw, l.hd, l.n, l.x, l.was);
 
 // the river, as a chain of short pieces that Luna cannot walk through, except on a bridge
-for (let y = -1000; y < 2080; y += 60) {
+for (let y = -1360; y < 2480; y += 60) {
   const a = Math.atan2(riverX(y + 30) - riverX(y - 30), 60);
   nat('river', 0, y, a, 1, RIVER / 0.9, 40, 'the river', riverX(y));
 }
@@ -441,7 +483,7 @@ const crag = (y, x, i, low) => {
 // rocks at even steps between one pass and the next, so there is never a hole to squeeze through
 {
   const ys = PASSES.map((p) => p.y).sort((a, b) => a - b),
-    ends = [-1210, ...ys.flatMap((y) => [y - 246, y + 246]), 2310];
+    ends = [-1670, ...ys.flatMap((y) => [y - 246, y + 246]), 2850];
   for (let k = 0, i = 0; k < ends.length; k += 2) {
     const a = ends[k],
       b = ends[k + 1],
@@ -466,13 +508,16 @@ PASSES.forEach((p, i) => {
 });
 
 // trees that belong to the wild land
-for (let i = 0; i < 34; i++) {
-  const y = -760 + i * 78 + hz(i, 2) * 40,
+for (let i = 0; i < 44; i++) {
+  const y = -1090 + i * 78 + hz(i, 2) * 40,
     wet = i % 2 < 1,
     side = i % 4 < 2 ? -1 : 1,
     x = wet ? riverX(y) + side * (112 + hz(i, 4) * 40) : ridgeX(y) + side * (128 + hz(i, 4) * 50),
     b = { x, y, a: 0, w: 30, d: 26, R: 40 };
   if (edgeD(x, y) > 1 || pathD(x, y) < 95 || !wildAt(x, y, 24) || NATURE.some((n) => overlap(n, b))) continue;
+  if (Math.abs(x - MARKET.x - 40) < 190 && y > MARKET.y - 190 && y < MARKET.y + 330) continue; // the market needs a clear view
+  if (Math.abs(x - riverX(MILL.y) - 128) < 150 && y > MILL.y - 200 && y < MILL.y + 300) continue; // and so do the mill
+  if (Math.abs(x - riverX(BOAT.y) - 112) < 140 && y > BOAT.y - 170 && y < BOAT.y + 260) continue; // and the boathouse
   nat(wet ? 'willow' : 'pine', 0, y, 0, 0.95 + hz(i, 6) * 0.3, 13, 13, 'a wild tree', x);
 }
 
@@ -489,12 +534,12 @@ const LAYOUT = [
       sc
         ? {
             k,
-            x: Math.round(spread(x, y)),
-            y: Math.round(y),
+            x: Math.round(place(x, y)[0]),
+            y: Math.round(place(x, y)[1]),
             rot: r * STEP22,
             sc: Math.round(sc * 100) / 100,
           }
-        : { k, x: Math.round(spread(x, y)), y, rot: r * STEP22 },
+        : { k, x: Math.round(place(x, y)[0]), y: Math.round(place(x, y)[1]), rot: r * STEP22 },
     );
   for (let i = 0; i < 11; i++) if (i !== 6 && i !== 7) put('fence', 62 + i * 41, 462);
   for (const [x, y] of [
@@ -550,14 +595,14 @@ const LAYOUT = [
         return;
       LAYOUT.push(o);
     };
-  for (let i = 0; i < 19; i++) tree(spread(-70 + i * 98, 34) + sr(-14, 14), 34 + sr(-16, 16), 6);
-  for (let c = 0; c < 58; c++) {
+  for (let i = 0; i < 19; i++) tree(place(-70 + i * 98, 34)[0] + sr(-14, 14), 34 + sr(-16, 16), 6);
+  for (let c = 0; c < 92; c++) {
     const a = c * 2.399,
-      q = 0.24 + 0.7 * Math.sqrt((c + 0.5) / 58),
+      q = 0.24 + 0.7 * Math.sqrt((c + 0.5) / 92),
       cx = WX + Math.cos(a) * q * WRX * 0.95,
       cy = WY + Math.sin(a) * q * WRY * 0.95,
       n = 3 + (sr(0, 4) | 0);
-    if (cx > -130 && cx < 1720 + GAP * 2 && cy > 70 && cy < 900) continue;
+    if (wasX(cx) > -130 && wasX(cx) < 1720 + GAP * 2 && cy > 70 && cy < 900) continue;
     for (let i = 0; i < n; i++) tree(cx + sr(-95, 95), cy + sr(-75, 75), 12);
   }
 }
@@ -588,8 +633,8 @@ for (const n of NATURE) {
 
 // things that live in the river. The water itself is part of the ground, see showTiles()
 {
-  for (let i = 0; i < 26; i++) {
-    const y = -900 + i * 112 + hz(i, 1) * 60,
+  for (let i = 0; i < 33; i++) {
+    const y = -1250 + i * 112 + hz(i, 1) * 60,
       s = i % 2 ? 1 : -1;
     if (FORDS.some((f) => Math.abs(f.y - y) < 70)) continue;
     if (i % 3) still('lilies', riverX(y) + s * 27, y, i * 1.9, 0.8 + hz(i, 2) * 0.4);
@@ -629,11 +674,11 @@ const MIST = [],
   HIDERS = []; // the trees around the hidden way. They fade while Luna is among them, and never before that
 
 for (let row = 0; row < 4; row++) {
-  const n = [126, 116, 102, 90][row];
+  const n = [158, 146, 128, 113][row];
   for (let i = 0; i < n; i++) {
     const a = ((i + (row % 2) * 0.5 + sr(-0.28, 0.28)) / n) * TAU;
     let r = 1;
-    for (let q = 0; q < 14; q++) {
+    for (let q = 0; q < 22; q++) {
       const d = edgeD(WX + Math.cos(a) * r * WRX, WY + Math.sin(a) * r * WRY);
       r *= (1.02 + row * 0.075 + sr(-0.004, 0.004)) / d;
     }
@@ -657,7 +702,7 @@ for (let row = 0; row < 4; row++) {
 for (let j = 0; j < 8; j++)
   for (let i = 0; i < 11; i++) {
     const n = j * 11 + i,
-      x = -1370 + i * 58 + (hz(n, 51) - 0.5) * 34,
+      x = WOODX - 1370 + i * 58 + (hz(n, 51) - 0.5) * 34,
       y = 790 + j * 50 + (hz(n, 52) - 0.5) * 34,
       d = edgeD(x, y);
     if (d < 1.018 || woodOut(x, y) > 50 || HIDERS.some((q) => Math.hypot(q.p[0] - x, q.p[2] - y) < 66))
@@ -672,7 +717,7 @@ const WOODS = [],
 for (let j = 0; j < 17; j++)
   for (let i = 0; i < 22; i++) {
     const n = j * 22 + i,
-      x = -2330 + i * 76 + (hz(n, 21) - 0.5) * 58,
+      x = WOODX - 2330 + i * 76 + (hz(n, 21) - 0.5) * 58,
       y = 60 + j * 78 + (hz(n, 22) - 0.5) * 58,
       d = woodOut(x, y);
     if (edgeD(x, y) < 1.27 || d < 30 || d > 430) continue;
@@ -726,7 +771,7 @@ for (const [k, x, y] of [
   ['mushroom', 560, 170],
   ['mushroom', 830, 140],
 ])
-  tuft(k, spread(x, y), y, 1);
+  tuft(k, ...place(x, y), 1);
 
 for (const n of NATURE)
   if (n.k === 'pool')
@@ -736,13 +781,13 @@ for (const n of NATURE)
     }
 
 // reeds along the river
-for (let i = 0; i < 74; i++) {
-  const y = -860 + i * 37 + hz(i, 12) * 20,
+for (let i = 0; i < 95; i++) {
+  const y = -1200 + i * 37 + hz(i, 12) * 20,
     x = riverX(y) + (i % 2 ? 1 : -1) * (RIVER + 12 + hz(i, 13) * 26);
   if (pathD(x, y) > 62) tuft(i % 7 === 3 ? 'mushroom' : 'reeds', x, y, 0.8 + hz(i, 14) * 0.5);
 }
 
-for (let i = 0, t = 0; i < 2600 && t < 12000; t++) {
+for (let i = 0, t = 0; i < 3500 && t < 16000; t++) {
   const x = sr(WX - WRX, WX + WRX),
     z = sr(WY - WRY, WY + WRY);
   if (
@@ -1076,7 +1121,7 @@ const zoneOpen = (z, s = S) => !!s.unlockedZones[ZKEY[z]],
   };
 
 // where each wall of mist stands: on the near side of the river, and of the ridge
-const fogX = (z, y) => (z === 2 ? cutB(y) + GAP + 130 : cutA(y) + 90),
+const fogX = (z, y) => growX(z === 2 ? cutB(wasY(y)) + GAP + 130 : cutA(wasY(y)) + 90),
   FOGPAD = 26,
   wallAt = (x, y, s = S) => {
     for (const z of [1, 2]) if (!zoneOpen(z, s) && x > fogX(z, y) - FOGPAD) return z;
@@ -1084,7 +1129,11 @@ const fogX = (z, y) => (z === 2 ? cutB(y) + GAP + 130 : cutA(y) + 90),
   },
   fogged = (x, y, s = S) => wallAt(x, y, s) > 0;
 
-const WAY = [null, { x: 738, y: 386, d: { x: 750, y: 425 } }, { x: 1744, y: 392, d: { x: 1754, y: 432 } }];
+const WAY = [
+  null,
+  { x: growX(738), y: 386, d: { x: growX(750), y: 425 } },
+  { x: growX(1744), y: 392, d: { x: growX(1754), y: 432 } },
+];
 
 // floating beds: two to a pond, one for Moonflowers and one for Glowcaps
 const POND = [
@@ -1093,13 +1142,13 @@ const POND = [
   [730, 180, 25, 15],
   [860, 1480, 40, 72],
 ]
-  .map(([x, y, dx, dy]) => [spread(x, y), y, dx, dy])
+  .map(([x, y, dx, dy]) => [...place(x, y).map(Math.round), dx, dy])
   .flatMap(([x, y, dx, dy]) => [
     { x: x - dx, y: y + dy },
     { x: x + dx, y: y + dy },
   ]);
 
-const PONDX = spread(1015, 350); // the pond where the first beds are set out
+const PONDX = place(1015, 350)[0]; // the pond where the first beds are set out
 
 const pondBed = (i) => ({ x: POND[i].x, y: POND[i].y, rot: 0, z: i % 2, c: i % 2, s: 0, t: 0, w: i + 1 });
 
@@ -1127,7 +1176,7 @@ const freshStory = () => ({
   fest: 0,
   sc: { plant: 0, build: 0, pond: 0 },
   tiles: '', // the ground you painted. See packTiles
-  world: 2, // 2 is the wide valley, with wild land between the biomes
+  world: 3, // 2 was the wide valley, with wild land between the biomes. 3 is the same valley after it grew
   glassSeen: 0, // 1 once Luna has stepped into the Moonlight Greenhouse
 });
 
@@ -1147,7 +1196,7 @@ function freeSpot(g, k, cx, cy, ok = (o) => o.x < 480, edge = 0.85) {
     f.R += 20;
     if (
       ok(o) &&
-      !(awake && g === S && wetUnder(f)) &&
+      !(awake && g === S && (wetUnder(f) || doorstep(o, foot(o)))) &&
       !wildAt(o.x, o.y, -40) &&
       edgeD(o.x, o.y) < edge &&
       pathD(o.x, o.y) > f.d + 6 &&
@@ -1158,7 +1207,7 @@ function freeSpot(g, k, cx, cy, ok = (o) => o.x < 480, edge = 0.85) {
   return { k, x: cx, y: cy, rot: 0 };
 }
 
-const beaconSpot = (g) => freeSpot(g, 'beacon', -75, 585);
+const beaconSpot = (g) => freeSpot(g, 'beacon', growX(-75), 585);
 
 /* ===== The glade: what Luna has brought back to life in Act 1 =====
    lit: the three old lanterns, post and well: mended or not, lamp: the Meadow Lantern, wishes: how many so far,
@@ -1676,13 +1725,16 @@ function glassTick(dt) {
 /* ===== Sionann (called marsh in the code) and Silk: friends who appear when their biome opens, and stand beside their own object ===== */
 const NEWER = Object.keys(SPOTS),
   // somebody's village house, if it stands in this garden
-  homeOf = (w, g = S) => g.objs.find((o) => o.k === HOUSES[w].k),
+  homeOf = (w, g = S) => g.objs.find((o) => o.k === HOUSES[w]?.k),
   isHouse = (k) => Object.values(HOUSES).some((h) => h.k === k),
   // what Sionann or Silk stand beside: their house, or else the stool or the loom
   spotOf = (w, g = S) => homeOf(w, g) || g.objs.find((o) => o.k === SPOTS[w].k),
   spotInfo = (w, o) => (o.k === SPOTS[w].k ? SPOTS[w] : HOUSES[w]),
   // is this friend in the valley yet? The first three always are
-  here = (i, g = S) => !SPOTS[FRIENDS[i]] || !!spotOf(FRIENDS[i], g),
+  here = (i, g = S) =>
+    FRIENDS[i] === 'bram'
+      ? g.objs.some((o) => o.k === 'bakery')
+      : !SPOTS[FRIENDS[i]] || !!spotOf(FRIENDS[i], g),
   friendDoor = (w) => {
     const o = spotOf(w);
     return at(o, ...spotInfo(w, o).door);
@@ -1789,7 +1841,8 @@ function meetTick(dt) {
 // The valley is 118 by 72 tiles of 40. turf holds one number for each: 0 as it was, 1 grass, 2 dirt path, 3 water.
 // The save keeps it as text, S.tiles: runs of the same tile, each a length and a letter
 const TILE = 40,
-  TG = { x: -960, y: -920, w: 118, h: 72 },
+  TG0 = { x: -960, y: -920, w: 118, h: 72 }, // before the valley grew
+  TG = { x: -1360, y: -1280, w: 150, h: 92 },
   TKEY = 'NGDW',
   turf = new Uint8Array(TG.w * TG.h);
 
@@ -1813,6 +1866,200 @@ const cleanTiles = (t) => {
   for (const q of t.match(/[0-9a-z]+/g) || []) n += parseInt(q, 36);
   return n > turf.length ? '' : t;
 };
+
+/* A garden from before the valley grew moves along with its land. Things that stand close together stay exactly as they were,
+   as one group, and the new space opens up between the groups. In the middle of each biome nothing moves apart at all */
+function regrow(v) {
+  if (!v || v.world === 3 || v.v !== 3) return v && v.world !== 3 ? { ...v, world: 3, tiles: '' } : v;
+  const A = (q) => (Array.isArray(q) ? q : []),
+    ok = (o) => o && Number.isFinite(Number(o.x)) && Number.isFinite(Number(o.y)),
+    wide = v.world === 2 ? (x) => Number(x) : (x, y) => spread(Number(x), Number(y)),
+    here = (o) => ({ ...o, x: wide(o.x, o.y), y: Number(o.y) }),
+    objs = A(v.objs).map((o) => (ok(o) && Object.hasOwn(KIND, o.k) ? here(o) : o)),
+    plots = A(v.plots).map((p) => (ok(p) && !p.w && !p.g ? here(p) : p)),
+    I = []; // everything that can move: o, x, y, and how far it reaches
+  for (const o of [...objs, ...plots]) {
+    if (!ok(o) || o.w || o.g || (o.k && !Object.hasOwn(KIND, o.k))) continue;
+    const q = { ...o, rot: rotOf(o) },
+      f = foot(q);
+    I.push({ o, x: f.x, y: f.y, r: Math.max(f.w, f.d), f, q });
+  }
+  const old = typeof v.tiles === 'string' && v.world === 2 ? v.tiles : '';
+  let at0 = 0;
+  for (const [, n, k] of old.matchAll(/([0-9a-z]+)([NGDW])/g)) {
+    const c = parseInt(n, 36);
+    if (k !== 'N')
+      for (let i = at0; i < Math.min(at0 + c, TG0.w * TG0.h); i++)
+        I.push({
+          tile: k,
+          i: i % TG0.w,
+          j: (i / TG0.w) | 0,
+          x: TG0.x + ((i % TG0.w) + 0.5) * TILE,
+          y: TG0.y + (((i / TG0.w) | 0) + 0.5) * TILE,
+          r: 20,
+        });
+    at0 += c;
+  }
+  // groups: anything less than a step apart belongs together
+  const up = I.map((_, i) => i),
+    root = (i) => {
+      while (up[i] !== i) i = up[i] = up[up[i]];
+      return i;
+    },
+    grid = new Map(),
+    cell = (x, y) => Math.floor(x / 200) + ',' + Math.floor(y / 200);
+  I.forEach((a, i) => {
+    const X = Math.floor(a.x / 200),
+      Y = Math.floor(a.y / 200);
+    for (let u = -1; u < 2; u++)
+      for (let w = -1; w < 2; w++)
+        for (const j of grid.get(X + u + ',' + (Y + w)) || []) {
+          const b = I[j];
+          if (Math.hypot(a.x - b.x, a.y - b.y) - a.r - b.r < 40) up[root(i)] = root(j);
+        }
+    const k = cell(a.x, a.y);
+    grid.set(k, [...(grid.get(k) || []), i]);
+  });
+  const sets = new Map();
+  I.forEach((a, i) => sets.set(root(i), [...(sets.get(root(i)) || []), a]));
+  const still1 = NATURE.filter((n) => n.was),
+    mid = [0, 2, 4].map((i) => [GROWX[i][0], GROWX[i + 1][0], GROWX[i][1] - GROWX[i][0]]),
+    map = old ? new Uint8Array(TG.w * TG.h) : null;
+  for (const set of sets.values()) {
+    const has = mid.map(
+        ([a, b]) =>
+          set.filter((q) => q.x >= a && q.x <= b && q.y >= GROWY[0][0] && q.y <= GROWY[1][0]).length,
+      ),
+      most = Math.max(...has);
+    let dx, dy;
+    if (most) {
+      dx = mid[has.indexOf(most)][2];
+      dy = 0;
+    } else {
+      // beside a pond, some rocks or a landmark: move along with it
+      let b = null,
+        bd = 90;
+      for (const n of still1)
+        for (const q of set) {
+          const e = Math.hypot(n.was[0] - q.x, n.was[1] - q.y) - Math.max(n.w, n.d) - q.r;
+          if (e < bd) {
+            bd = e;
+            b = n;
+          }
+        }
+      const x = b ? b.was[0] : set.reduce((a, q) => a + q.x, 0) / set.length,
+        y = b ? b.was[1] : set.reduce((a, q) => a + q.y, 0) / set.length;
+      dx = growX(x) - x;
+      dy = growY(y) - y;
+    }
+    const step = set.some((q) => q.tile) ? TILE : 1;
+    dx = Math.round(dx / step) * step;
+    dy = Math.round(dy / step) * step;
+    for (const q of set)
+      if (q.tile) {
+        const i = q.i + (TG0.x - TG.x + dx) / TILE,
+          j = q.j + (TG0.y - TG.y + dy) / TILE;
+        if (i >= 0 && j >= 0 && i < TG.w && j < TG.h) map[j * TG.w + i] = TKEY.indexOf(q.tile);
+      } else {
+        q.o.x = Math.round(q.o.x + dx);
+        q.o.y = Math.round(q.o.y + dy);
+        q.dx = dx;
+        q.dy = dy;
+      }
+  }
+  // the few things that ended up in a pond or on wild land find the nearest free place
+  const all = I.filter((q) => q.o),
+    now = (q) => foot({ ...q.q, x: q.o.x, y: q.o.y }),
+    hit = (f, n) => overlap(f, n),
+    bad = (q, f) =>
+      edgeD(f.x, f.y) > 0.955 ||
+      wildAt(f.x, f.y, 30) > 0 ||
+      NATURE.some((n) => !(n.k === 'pool' && (q.q.k === 'bridge' || HANGS[q.q.k])) && hit(f, n)),
+    wasBad = (q) => still1.some((n) => hit(q.f, { ...n, x: n.was[0], y: n.was[1] }));
+  let stray = 0;
+  const gone = new Set();
+  for (const q of all) q.now = now(q);
+  for (const q of all) {
+    if (!bad(q, q.now) || wasBad(q)) continue;
+    const x0 = q.o.x,
+      y0 = q.o.y;
+    let found = false;
+    for (let i = 1; i < 700 && !found; i++) {
+      const a = i * 2.399,
+        r = 12 * Math.sqrt(i);
+      q.o.x = Math.round(x0 + Math.cos(a) * r);
+      q.o.y = Math.round(y0 + Math.sin(a) * r);
+      const f = now(q);
+      if (bad(q, f) || pathD(f.x, f.y) < f.d + 4) continue;
+      if (
+        all.some(
+          (p) =>
+            p !== q &&
+            !gone.has(p) &&
+            Math.hypot(p.now.x - f.x, p.now.y - f.y) < p.now.R + f.R &&
+            hit(p.now, f),
+        )
+      )
+        continue;
+      q.now = f;
+      found = true;
+    }
+    stray++;
+    if (found) continue;
+    q.o.x = x0;
+    q.o.y = y0;
+    if (!q.o.k || KIND[q.o.k].fix || KIND[q.o.k].one) continue;
+    gone.add(q); // put away, ready to place again
+  }
+  const store = { ...(v.store || {}) };
+  for (const q of gone) if (!KIND[q.o.k].free) store[q.o.k] = (Number(store[q.o.k]) || 0) + 1;
+  const lost = new Set([...gone].map((q) => q.o));
+  let tiles = '',
+    n = 0;
+  if (map)
+    map.forEach((k, i) => {
+      n++;
+      if (map[i + 1] !== k) {
+        if (k || i < map.length - 1) tiles += n.toString(36) + TKEY[k];
+        n = 0;
+      }
+    });
+  // Luna, fallen stars and visitors stay beside whatever was beside them
+  const moved = (x, y) => {
+      let b = null,
+        bd = 220;
+      for (const q of all) {
+        const e = Math.hypot(q.x - x, q.y - y) - q.r;
+        if (e < bd) {
+          bd = e;
+          b = q;
+        }
+      }
+      return b ? [x + b.dx, y + b.dy] : [growX(x), growY(y)];
+    },
+    spot = (o) => {
+      if (!ok(o)) return o;
+      const [x, y] = moved(wide(o.x, o.y), Number(o.y));
+      return { ...o, x, y };
+    },
+    pair = (q) => (Array.isArray(q) && q.length === 2 ? moved(q[0], q[1]) : q),
+    trav = {};
+  for (const k in v.travelers || {}) trav[k] = { ...v.travelers[k], at: pair(v.travelers[k]?.at) };
+  return {
+    ...v,
+    ...spot({ x: v.x, y: v.y }),
+    world: 3,
+    grown: stray, // only for testing
+    objs: objs.filter((o) => !lost.has(o)),
+    plots,
+    store,
+    tiles,
+    frags: A(v.frags).map(spot),
+    ...(v.peak && { peak: { ...v.peak, fall: spot(v.peak.fall) } }),
+    ...(v.mg && { mg: { ...v.mg, at: pair(v.mg.at) } }),
+    ...(v.travelers && { travelers: trav }),
+  };
+}
 
 // where autumn leaves gather: a soft ring of tiles around every tree that drops them
 const LEAFY = ['tree', 'willow', 'weepwillow', 'bush', 'berrybush'];
@@ -2043,7 +2290,7 @@ function whyNotTile(i, t, feet) {
 const waterFeet = () => [
   ...things()
     .filter((o) => !WATEROK.includes(kindOf(o)))
-    .map((o) => ({ b: foot(o), n: theName(kindOf(o)) })),
+    .flatMap((o) => (postsOf(o) || [foot(o)]).map((b) => ({ b, n: theName(kindOf(o)) }))),
   ...NATURE.map((n) => ({ b: n, n: n.n })),
 ];
 
@@ -2101,7 +2348,7 @@ function tidyCraft(v, g) {
   // everyone owns one table: in the garden, or put away
   if (g.objs.some((o) => o.k === 'alchemy')) delete g.store.alchemy;
   else if (g.store.alchemy) g.store.alchemy = 1;
-  else g.objs.push(freeSpot(g, 'alchemy', -45, 330));
+  else g.objs.push(freeSpot(g, 'alchemy', growX(-45), 330));
 }
 
 const copyLayout = () => LAYOUT.map((o) => ({ ...o }));
@@ -2172,11 +2419,19 @@ const fresh = () => {
     peak: freshPeak(),
     star: freshStar(),
     mg: freshGate(),
+    travelers: freshTravelers(),
+    arcs: freshArcs(),
+    market: freshMarket(),
+    road: freshRoad(),
+    mill: freshMill(),
+    boat: freshBoat(),
+    play: freshPlay(),
+    wx: freshWx(),
     pro: 0, // 1 once Luna has found her way out of the clearing
     told: [], // which of Pip's tips have been shown
   };
   g.objs.push(beaconSpot(g));
-  g.objs.push(freeSpot(g, 'alchemy', -45, 330));
+  g.objs.push(freeSpot(g, 'alchemy', growX(-45), 330));
   addGlade(g);
   return g;
 };
@@ -2201,6 +2456,7 @@ let S = fresh(),
    Version 3 keeps every object: plots [{x,y,r,z,c,s,t}] and objs [{k,x,y,r,sc}], where r counts 22.5 degree turns.
    Older gardens had fixed places, so their beds, crops and decorations start in the standard layout. */
 function tidy(v) {
+  v = regrow(v);
   const n = (x, lo, hi, d = lo) => {
       x = Number(x);
       return Number.isFinite(x) ? clamp(x, lo, hi) : d;
@@ -2241,7 +2497,7 @@ function tidy(v) {
       return q;
     });
   // Gardens from before the biomes were moved apart: each thing moves along with the land it stands on
-  const wide = v.world === 2 ? (x) => Number(x) : (x, y) => spread(Number(x), Number(y) || 0);
+  const wide = (x) => Number(x); // regrow() has already moved everything
   if (v.v >= 2) {
     g.x = n(wide(v.x, v.y), CLEAR.x - GLADER, WX + WRX, 300);
     g.y = n(v.y, WY - WRY, WY + WRY, 430);
@@ -2339,6 +2595,10 @@ function tidy(v) {
   tidyPeak(v, g);
   tidyStar(v, g);
   tidyGate(v, g);
+  tidySides(v, g);
+  tidyMarket(v, g);
+  tidyRoad(v, g);
+  tidyRiver(v, g);
   g.pro = v.pro === 0 && g.act === 1 && !g.storyStep ? 0 : 1;
   g.near = g.near.map((_, i) => (Number.isInteger(v.near?.[i]) ? clamp(v.near[i], 0, 4) : 0));
   for (const k of MOONCALLS)
@@ -2362,10 +2622,19 @@ try {
   const v = JSON.parse(localStorage.getItem('luna1'));
   if (v && Array.isArray(v.plots)) {
     if (v.v !== 3) localStorage.setItem('luna1-before-world', JSON.stringify(v));
+    // a copy of the garden as it was before the valley grew, just in case
+    if (v.world === 2 && !localStorage.getItem('luna1-before-grow'))
+      localStorage.setItem('luna1-before-grow', JSON.stringify(v));
     S = tidy(v);
     hasSave = S.started;
   }
 } catch (e) {
+  // a garden that can not be read is never thrown away: it is kept beside the new one
+  try {
+    const v = localStorage.getItem('luna1');
+    if (v) localStorage.setItem('luna1-rescue', v);
+  } catch (e) {}
+  console.error('The saved garden could not be read', e);
   S = fresh();
 }
 
@@ -2402,6 +2671,8 @@ function adminTick() {
 
 function save(quiet) {
   if (!S.started || pro) return; // the clearing is not saved. It simply begins again
+  const was = [S.x, S.y];
+  if (ride) [S.x, S.y] = [STOPS[ride.to].door.x, STOPS[ride.to].door.y]; // never saved in the middle of the river
   try {
     localStorage.setItem(
       'luna1',
@@ -2410,6 +2681,7 @@ function save(quiet) {
     hasSave = true;
     if (!quiet) savedT = 1.6;
   } catch (e) {}
+  [S.x, S.y] = was;
 }
 
 function saveSet() {
@@ -2521,7 +2793,7 @@ function exportCode() {
         Object.keys(WEAR).map((k) => S.cosmetics.wear[k] || 0),
       ],
       [S.glassSeen, S.plots.flatMap((p) => (p.g && p.s ? [[p.g, p.c, r(p.t)]] : []))],
-      2, // the wide valley
+      3, // the grown valley
       S.tiles,
       [S.met, S.favP],
       [seasonNo(), S.seasonAt],
@@ -2534,6 +2806,14 @@ function exportCode() {
       S.near,
       S.called,
       S.mg,
+      S.travelers,
+      S.arcs,
+      S.market,
+      S.road,
+      S.mill,
+      S.boat,
+      S.play,
+      S.wx,
     ];
   const t = btoa(JSON.stringify(d)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
   return 'LUNA-' + sum(t) + '-' + t;
@@ -2552,11 +2832,11 @@ function readCode(text) {
     };
     const deg = (r) => (d[32] ? r : r * STEP22), // older codes count steps
       // a code only lists what differs from the starting garden, so older ones need the starting garden of their time
-      old = d[35] !== 2,
+      old = d[35] === 3 ? null : d[35] === 2 ? OLDSTD2 : OLDSTD,
       std = old
-        ? OLDSTD.map(([k, x, y, rot, c]) => ({ k: KN[k], x, y, rot, ...(c !== 100 && { sc: c / 100 }) }))
+        ? old.map(([k, x, y, rot, c]) => ({ k: KN[k], x, y, rot, ...(c !== 100 && { sc: c / 100 }) }))
         : STD(),
-      beds = plotsFor().map((p) => (old ? { ...p, x: p.x - p.z * GAP } : p));
+      beds = plotsFor().map((p) => (old ? { ...p, x: wasX(p.x) - (old === OLDSTD ? p.z * GAP : 0) } : p));
     const plots =
       d[0] === 3
         ? [
@@ -2611,6 +2891,14 @@ function readCode(text) {
       ...(d[45] && { near: d[45] }),
       ...(d[46] && { called: d[46] }),
       ...(d[47] && { mg: d[47] }),
+      ...(d[48] && { travelers: d[48] }),
+      ...(d[49] && { arcs: d[49] }),
+      ...(d[50] && { market: d[50] }),
+      ...(d[51] && { road: d[51] }),
+      ...(d[52] && { mill: d[52] }),
+      ...(d[53] && { boat: d[53] }),
+      ...(d[54] && { play: d[54] }),
+      ...(d[55] && { wx: d[55] }),
       started: true,
       dust: d[1],
       coins: d[2],
@@ -3114,11 +3402,14 @@ function relight() {
     }
   }
   for (const l of LAND) lamps.push([l.x, l.h, l.y + l.hd * 0.8, 330, l.l, 0.85]);
-  lamps.push(...WILDLAMPS);
+  lamps.push(...WILDLAMPS, ...marketLamps(), ...roadLamps(), ...riverLamps());
 }
 
 // after anything has moved: tuck grass away, and note what Luna has to walk around
 function refresh() {
+  marketShow();
+  roadShow();
+  riverShow();
   relight();
   syncLegs();
   syncLeaves();
@@ -3128,6 +3419,8 @@ function refresh() {
     const under = tileAt(t.x, t.y);
     t.n.on =
       (under < 2 || (under === 3 && t.k === 'reeds')) &&
+      Math.hypot((t.x - MARKET.x) / 108, (t.y - MARKET.y) / 131) > 1 && // nothing grows through the market
+      !riverTaken(t.x, t.y) &&
       !F.some((b) => {
         if (Math.abs(b.x - t.x) > b.R || Math.abs(b.y - t.y) > b.R) return false;
         const [u, v] = local(b, t.x, t.y);
@@ -3159,6 +3452,9 @@ function refresh() {
       R: n.R,
       water: n.k === 'pool' || n.k === 'river',
     });
+  marketSolids();
+  roadSolids();
+  riverSolids();
   bridges = S.objs
     .filter((o) => o.k === 'bridge')
     .map((o) => ({ x: o.x, y: o.y, a: ang(o), w: 74, d: 20, R: 77 }))
@@ -3184,6 +3480,12 @@ function syncLayout() {
 // 'the soil bed', but 'Hoots’ stall'
 const theName = (k) => (k === 'stall' ? KIND[k].n : 'the ' + KIND[k].n.toLowerCase());
 
+// the feet of the two posts of anything in HANGS, or null
+function postsOf(o) {
+  const w = HANGS[o.k];
+  return w ? [-w, w].map((x) => ({ ...at(o, x, 0), a: ang(o), w: 8, d: 7, R: 10.7 })) : null;
+}
+
 // '' when an object fits, otherwise the reason it does not
 function whyNot(o) {
   const b = foot(o),
@@ -3207,12 +3509,21 @@ function whyNot(o) {
     const [p, q] = local(b, f.x, f.y);
     if (Math.abs(p) < b.w + 12 && Math.abs(q) < b.d + 12) return 'A Star Fragment is here';
   }
-  if (!WATEROK.includes(kindOf(o)) && wetUnder(b)) return 'There is water here';
+  // something that hangs between two posts only needs dry ground under the posts
+  const posts = postsOf(o);
+  if (!WATEROK.includes(kindOf(o)) && (posts ? posts.some((q) => tileAt(q.x, q.y) === 3) : wetUnder(b)))
+    return posts ? 'Both posts have to stand on dry ground' : 'There is water here';
   if (o.k === 'bridge' && !reachesLand(o))
     return 'A bridge has to reach land, or join the end of another bridge';
   const over = (a, c) => (a === 'bridge' && c === 'lilypond') || (a === 'greenhouse' && c === 'glassbed');
   for (const n of NATURE)
-    if (!(o.k === 'bridge' && n.k === 'pool') && overlap(b, n)) return 'Too close to ' + n.n;
+    if (
+      !(o.k === 'bridge' && n.k === 'pool') &&
+      (posts && n.k === 'pool' ? posts : [b]).some((q) => overlap(q, n))
+    )
+      return 'Too close to ' + n.n;
+  if (overlap(b, { x: JARAT.x, y: JARAT.y, a: 0, w: 16, d: 14, R: 22 })) return 'Too close to the glow jar';
+  if (roadN.some((n) => overlap(b, roadFoot(n.p[0], n.p[2])))) return 'Too close to a lamp post';
   for (const q of things())
     if (
       q !== o &&
@@ -3222,6 +3533,35 @@ function whyNot(o) {
       overlap(b, foot(q))
     )
       return 'Too close to ' + theName(kindOf(q));
+  return doorstep(o, b);
+}
+
+// nobody can be walled in by accident: the place where Luna stands to talk, or to use something, stays free
+function doorstep(o, b) {
+  const own = { owl: 'stall', cat: 'cottage', tasks: 'board' },
+    house = /house$/.test(o.k),
+    on = (f, d) => {
+      const [u, v] = local(f, d.x, d.y);
+      return Math.abs(u) < f.w + 8 && Math.abs(v) < f.d + 8;
+    },
+    front = (q) => at(q, KIND[q.k].dx || 0, q.k === 'alchemy' ? 44 : KIND[q.k].f[3] + 16),
+    spots = S.objs.filter((q) => q !== o && (q.k === 'alchemy' || (PLACES[q.k] && !/lamp\d$/.test(q.k))));
+  if (KIND[kindOf(o)]?.s) {
+    for (const [k, d] of NEAR())
+      if (!house && own[k] !== o.k && on(b, d))
+        return 'Leave a little room in front of ' + (k === 'tasks' ? 'the Task Board' : CAST[k].n);
+    for (const q of spots)
+      if (on(b, front(q)))
+        return (
+          'Leave a little room in front of ' + (/^(turtle|bakery)$/.test(q.k) ? nameOf(q.k) : theName(q.k))
+        );
+  }
+  if (o.k === 'alchemy' || PLACES[o.k]) {
+    const d = front(o);
+    for (const q of S.objs)
+      if (q !== o && KIND[q.k].s && on(foot(q), d))
+        return 'It needs a little room in front, so Luna can use it';
+  }
   return '';
 }
 
@@ -3385,8 +3725,35 @@ function freeNear(p) {
   return best;
 }
 
+// Everywhere that Luna can walk to from her own front door. Worked out again when the layout changes
+let walked = null,
+  walkedOf = null;
+
+function canReach(x, y) {
+  if (!nav) buildNav();
+  if (walkedOf !== nav) {
+    walkedOf = nav;
+    walked = new Uint8Array(nav.length);
+    const s0 = freeNear(HOME.door),
+      Q = s0 < 0 ? [] : [s0];
+    if (s0 >= 0) walked[s0] = 1;
+    while (Q.length) {
+      const i = Q.pop(),
+        X = i % NX;
+      for (const j of [X ? i - 1 : -1, X < NX - 1 ? i + 1 : -1, i - NX, i + NX])
+        if (j >= 0 && j < nav.length && !nav[j] && !walked[j]) {
+          walked[j] = 1;
+          Q.push(j);
+        }
+    }
+  }
+  const c = cellOf(x, y);
+  for (const d of [0, 1, -1, NX, -NX, NX + 1, NX - 1, 1 - NX, -1 - NX]) if (walked[c + d]) return true;
+  return false;
+}
+
 // plain: keep to the middle of every step instead of cutting corners
-function route(a, b, plain) {
+function route(a, b, plain, again) {
   if (!nav) buildNav();
   const e0 = freeNear(b);
   if (e0 < 0) return [b];
@@ -3453,7 +3820,32 @@ function route(a, b, plain) {
       }
     }
   }
-  if (from[e0] < 0) return [b];
+  if (from[e0] < 0) {
+    // one of the two ends is in a narrow corner, such as behind a stall or beside the fountain. Go by way of the open ground next to it
+    if (again) return [b];
+    canReach(E.x, E.y); // works out where the open ground is
+    const near = (q) => {
+      const c0 = cellOf(q.x, q.y);
+      let m1 = null,
+        d1 = 1e9;
+      for (let y = -6; y <= 6; y++)
+        for (let x = -6; x <= 6; x++) {
+          const i = c0 + y * NX + x;
+          if (!walked[i]) continue;
+          const m = midOf(i),
+            d = Math.hypot(m.x - q.x, m.y - q.y);
+          if (d < d1) {
+            d1 = d;
+            m1 = m;
+          }
+        }
+      return m1;
+    };
+    const m0 = walked[s0] ? a : near(a),
+      m1 = walked[e0] ? b : near(b);
+    if (!m0 || !m1) return [b];
+    return [...(m0 === a ? [] : [m0]), ...route(m0, m1, plain, true), ...(m1 === b ? [] : [b])];
+  }
   const P = [b];
   for (let i = from[e0]; i >= 0 && i !== s0; i = from[i]) P.push(midOf(i));
   P.reverse();
@@ -3547,7 +3939,10 @@ function fragFits(x, y) {
   const b = { x, y, a: 0, w: 20, d: 18, R: 27 };
   if (!nav) buildNav();
   return (
-    !nav[cellOf(x, y)] && !NATURE.some((n) => overlap(b, n)) && !things().some((o) => overlap(b, foot(o)))
+    !nav[cellOf(x, y)] &&
+    canReach(x, y) &&
+    !NATURE.some((n) => overlap(b, n)) &&
+    !things().some((o) => overlap(b, foot(o)))
   );
 }
 
@@ -3556,6 +3951,7 @@ function collectFrag(f) {
   if (i < 0) return;
   S.frags.splice(i, 1);
   S.jr.frag++;
+  const wisp = S.travelers.cloudwatcher.s === 2;
   sparkle(f.x, 20, f.y, '#fff3c4', 50, 1.6);
   hop = 1;
   sfx.big();
@@ -3570,6 +3966,7 @@ function collectFrag(f) {
     pop(f.x, 60, f.y, '+' + n + ' Moon Coins', '#d9e4ff', 1.1);
     say('The Star Fragment turned into ' + n + ' Moon Coins!');
   }
+  if (wisp) tvDone('cloudwatcher', 'It is still warm. Wisp would love to hold it for a moment.');
   save();
 }
 
@@ -3597,7 +3994,7 @@ function skyColour(sky) {
     s = 0.5 + 0.5 * Math.sin(T * 0.22),
     d = wx[2];
   return sky.map((v, i) => {
-    v += ([0.16 + 0.22 * s, 0.46 - 0.14 * s, 0.6 + 0.08 * s][i] - v) * 0.85 * a;
+    v += ([0.16 + 0.22 * s, 0.46 - 0.14 * s, 0.6 + 0.08 * s][i] - v) * 0.5 * a;
     return v + ([0.3, 0.42, 0.56][i] - v) * 0.45 * d;
   });
 }
@@ -3643,7 +4040,7 @@ function drawSky(cm, dt, title) {
           0.1 + 0.62 * v,
           0.95 - 0.7 * v,
           0.62 + 0.33 * v,
-          (0.17 * wx[3] * (0.7 + 0.3 * Math.sin(T * 0.9 + i * 0.8 + r))) / g,
+          (0.075 * wx[3] * (0.7 + 0.3 * Math.sin(T * 0.9 + i * 0.8 + r))) / g,
         );
       }
   if (wx[4] > 0.02) {
@@ -4243,6 +4640,40 @@ function portrait(cv2, who, mood, talk) {
     L([44.5, 66.5, 50, 71 + mv * 4, 55.5, 66.5], 2.6, LINE, mv > 0.25 ? '#a0504e' : undefined);
     cheek(26, 66);
     cheek(74, 66);
+  } else if (who === 'bram') {
+    // broad shoulders, an apron, and a hat that only just fits in the picture
+    E(50, 110, 37, 30, '#8d8798');
+    E(50, 112, 25, 27, '#fff0dc', 2);
+    L([27, 88, 50, 99, 73, 88], 7, '#e58aa6');
+    for (const s of [-1, 1]) {
+      E(50 + s * 27, 37, 8, 8, '#4a4358');
+      E(50 + s * 27, 38, 4.4, 4.4, '#e8a9a4', 0);
+    }
+    E(50, 57, 33, 26, '#fbf4ea');
+    for (const s of [-1, 1]) E(50 + s * 15.5, 53, 9.4, 17, '#4a4358', 0, s * 0.3);
+    for (const q of [
+      [38, 17],
+      [62, 17],
+      [50, 12],
+    ])
+      E(q[0], q[1], 13, 11, '#fff8ee', 2.6);
+    E(50, 20, 17, 10, '#fff8ee', 0);
+    L([32, 33, 50, 27, 68, 33], 9, LINE);
+    L([32, 33, 50, 27, 68, 33], 5, '#fff8ee');
+    for (const s of [-1, 1]) {
+      if ((blink && mood !== 'wow') || mood === 'sleepy' || mood === 'happy' || (mood === 'wink' && s > 0))
+        L([50 + s * 14 - 5.5, 56, 50 + s * 14, 49, 50 + s * 14 + 5.5, 56], 3, '#fbf4ea');
+      else {
+        E(50 + s * 14, 54, 6.4, 7, '#241f30', 0);
+        E(50 + s * 14 - 1.8, 51.4, 2.3, 2.5, '#fff', 0);
+        E(50 + s * 14 + 1.9, 56.6, 1.1, 1.1, '#fff', 0);
+      }
+    }
+    E(50, 65, 11, 8, '#fff8ee', 0);
+    E(50, 61, 5, 3.8, '#4a4358', 0);
+    L([43, 68, 50, 73 + mv * 4, 57, 68], 2.6, LINE, mv > 0.25 ? '#a0504e' : undefined);
+    cheek(25, 67);
+    cheek(75, 67);
   } else {
     // his tail hangs behind him, and it shines while he talks
     const lit1 = talk ? 0.72 + 0.28 * Math.sin(t * 11) : 0.35,
@@ -4312,6 +4743,14 @@ function hello(who) {
   }
   const ph = phase(),
     r = CROPS[rareNow()];
+  if (who === 'bram')
+    return !S.mire.treats && !S.jr.chat[5]
+      ? ['happy', BRAMBLE[0]]
+      : raining()
+        ? ['happy', 'Come in under the awning, dear, you’re dripping. I’ve something warm just coming out.']
+        : S.mill.s > 3
+          ? ['proud', 'The mice are minding the mill. I only hope that somebody is minding the mice.']
+          : ['happy', BRAMBLE[1 + (phaseNo() % (BRAMBLE.length - 1))]];
   if (who === 'owl' && !S.stall)
     return [
       'sleepy',
@@ -4467,6 +4906,7 @@ function row(k, name, note, ...btns) {
 }
 
 function panel(kind) {
+  if (kind === 'bram') kind = 'bakery'; // his page is at his stall
   const was = open,
     at = was ? [...$('shop').querySelectorAll('button')].indexOf(document.activeElement) : -1,
     top = was === kind ? $('shop').scrollTop : 0;
@@ -4474,7 +4914,8 @@ function panel(kind) {
     openedAt = performance.now();
     kind === 'cat' ? sfx.jingle() : sfx.tap();
   }
-  if (was !== kind) talkS = null;
+  if (was !== kind) talkS = arcSay = null;
+  let sides = null; // the rows of a side story go in once the page is ready
   open = kind;
   keys = {};
   goal = null;
@@ -4495,6 +4936,7 @@ function panel(kind) {
   if (storyPages[kind]) storyPanel(kind, b);
   else if (kind === 'tasks') {
     storyCard(b);
+    sideBoard(b);
     b.append(
       el('h2', '', 'Nightly Tasks'),
       el('p', 'sub', 'Finish a task for Glow Dust. Each one you collect also unlocks a garden decoration.'),
@@ -4575,6 +5017,7 @@ function panel(kind) {
     b.append(talkBox(kind));
     giftRow(b, kind, again);
     questCard(b, kind, again);
+    sides = () => arcRows(kind, b, again);
     const bar = el('div', 'bar2');
     if (kind === 'owl' && !S.stall) {
       const p = pill(
@@ -4750,6 +5193,8 @@ function panel(kind) {
     }
     if (kind === 'cat' && (S.up[2] || admin) && !catTab)
       bar.append(pill('Look at the sky', openSky, 'small' + (storyNow()?.at === 'sky' ? ' gold' : '')));
+    if (kind === 'fly' && zone === 0 && (S.act > 1 || S.storyStep > 4))
+      bar.append(pill('Play tag', startTag, 'small gold'));
     bar.append(
       pill(
         'Chat',
@@ -4763,6 +5208,7 @@ function panel(kind) {
     );
     b.append(bar);
   }
+  if (sides) sides();
   b.scrollTop = top;
   const bs = [...b.querySelectorAll('button')],
     f = bs[at];
@@ -5145,6 +5591,12 @@ function storySites() {
       const q = mgStone(i);
       if (!S.mg.st[i]) l.push(['gatestone', { x: q.x, y: q.y + 14 }, i]);
     });
+  for (const k in tvN)
+    if (S.travelers[k].s && tvN[k].on) l.push([k, { x: tvN[k].p[0], y: tvN[k].p[2] + 36 }]);
+  pickN.forEach((n, i) => n.on && l.push(['sidepick', { x: n.p[0], y: n.p[2] + 16 }, i]));
+  if (watchN.on) l.push(['sidewatch', { x: watchN.p[0], y: watchN.p[2] + 12 }]);
+  choirN.forEach((n, i) => n.on && l.push(['choirchime', { x: n.p[0], y: n.p[2] + 22 }, i]));
+  l.push(...marketSites(), ...roadSites(), ...riverSites());
   if (S.mg.at && S.mg.s > 5) l.push(['keepsake', { x: S.mg.at[0], y: S.mg.at[1] + 10 }]);
   for (const k in PLACES) {
     const o = gladeAt(k),
@@ -5577,7 +6029,30 @@ function reel() {
   }
   Object.assign(f, { s: 'show', t: k === 'whisker' || first ? 3.4 : 2, got: k });
   reelText.innerHTML = '';
-  reelText.append(el('b', '', (first ? 'New! ' : '') + q.n + '. '), q.t + ' ' + gift + '.');
+  const B1 = S.arcs.bake,
+    mint = B1.s === 1 && B1.ask && !B1.mint;
+  if (mint) {
+    B1.mint = 1;
+    hudKey = '';
+    f.t = 4;
+  }
+  const M1 = S.market,
+    rang = M1.s === 3 && M1.bell === 1;
+  if (rang) {
+    M1.bell = 2;
+    hudKey = '';
+    f.t = 5;
+    sfx.hybrid();
+  }
+  reelText.append(
+    el('b', '', (first ? 'New! ' : '') + q.n + '. '),
+    q.t +
+      ' ' +
+      gift +
+      '.' +
+      (mint ? ' And a sprig of silver pondmint, tangled in the line!' : '') +
+      (rang ? ' And something heavy... It is the market bell!' : ''),
+  );
   sparkle(JETTY.fl.x, 12, JETTY.fl.y, '#bff0ff', 30, 1.1);
   k === 'whisker' ? sfx.big() : sfx.jingle();
   hop = 1;
@@ -5719,7 +6194,10 @@ function jettyPage(b) {
       box.append(d);
     }
     b.append(box);
-    bar.append(pill('Cast a line', startFishing, 'small gold'));
+    bar.append(
+      pill('Cast a line', startFishing, 'small gold'),
+      pill('Skip a stone', startSkip, 'small gold'),
+    );
     if (S.up[2] || admin) bar.append(pill('Look up', openSky, 'small'));
   }
   bar.append(pill('Goodbye', close, 'small'));
@@ -6390,14 +6868,24 @@ function mgHide() {
   if (M.s < 6 || M.at || M.kp >= KEEPS.length || phaseNo() <= M.night) return;
   const z = KEEPS[M.kp].z,
     g = gladeAt('moongate'),
-    o = freeSpot(
+    // to one side of the gate, so that the light is never hidden behind it, and always where Luna can walk
+    ok = (q) =>
+      zoneAt(q.x, q.y) === z &&
+      !wildAt(q.x, q.y) &&
+      clearView(S, q) &&
+      Math.abs(q.x - g.x) > 420 &&
+      canReach(q.x, q.y + 14);
+  for (let i = 0; i < 12 && !M.at; i++) {
+    const o = freeSpot(
       S,
       'stool',
-      [150, 1340, 2650][z] + rnd(-420, 420),
-      pick([rnd(-420, -60), rnd(900, 1300)]),
-      (q) => zoneAt(q.x, q.y) === z && !wildAt(q.x, q.y) && clearView(S, q) && Math.abs(q.x - g.x) > 420, // to one side of the gate, so that the light is never hidden behind it
+      growX([150, 1340, 2450][z] + rnd(-420, 420)),
+      growY(pick([rnd(-420, -60), rnd(900, 1300)])),
+      ok,
     );
-  M.at = [o.x, o.y];
+    if (ok(o) && !wetUnder(foot(o)) && !NATURE.some((n) => overlap(foot(o), n))) M.at = [o.x, o.y];
+  }
+  if (!M.at) return; // the next try is in a moment
   mgStones();
   save();
 }
@@ -6464,6 +6952,7 @@ function gateTick(dt) {
       say('The mist in the far corner of the valley has lifted.');
       msgT = 5;
     }
+    if (S.mg.at && !canReach(S.mg.at[0], S.mg.at[1] + 14)) S.mg.at = null; // something was built around it, or it fell into a pond
     mgHide();
     mgStones();
     // it twinkles, and Pip notices when it is close
@@ -6564,6 +7053,2809 @@ function gateDraw(dt) {
       [x, y] = way(k);
     spr(x, 10, y, 14, 1, 0.96, 0.8, mgBeam * Math.sin(k * Math.PI));
   }
+}
+
+/* ===== Wandering Travelers and side stories. Their words are in TRAVELERS and ARCS in data.js =====
+   S.travelers: n: visits finished, s: 0 away, 1 arrived, 2 asked for a favour, 3 the favour is done,
+     at: where they stand, sea: the season of the last visit (mapmaker), m and g: the places on the chart and the ones seen, t: seconds left,
+     hint: the constellation that the mapmaker sketched
+   S.arcs: s: how far along, 0 to the end. bake: spice, ask, mint. string: p, the six things to gather. choir: r, the round */
+function freshTravelers() {
+  return {
+    mapmaker: { n: 0, s: 0, at: null, sea: -1, m: [], g: [], t: 0, hint: '' },
+    minstrel: { n: 0, s: 0, at: null },
+    cloudwatcher: { n: 0, s: 0, at: null },
+  };
+}
+
+function freshArcs() {
+  return {
+    bake: { s: 0, spice: 0, ask: 0, mint: 0 },
+    string: { s: 0, p: [0, 0, 0, 0, 0, 0] },
+    oldmap: { s: 0 },
+    choir: { s: 0, r: 0 },
+  };
+}
+
+function tidySides(v, g) {
+  const t = freshTravelers(),
+    a = freshArcs(),
+    obj = (x) => (x && typeof x === 'object' ? x : {}),
+    int = (x, lo, hi) => (Number.isInteger(x) ? clamp(x, lo, hi) : lo),
+    T0 = obj(v.travelers),
+    A0 = obj(v.arcs);
+  for (const k in t) {
+    const q = obj(T0[k]);
+    t[k].n = int(q.n, 0, 999);
+    t[k].s = int(q.s, 0, 3);
+    if (Array.isArray(q.at) && q.at.every(Number.isFinite) && q.at.length === 2 && edgeD(...q.at) < 0.97)
+      t[k].at = [q.at[0], q.at[1]];
+    else t[k].s = 0;
+  }
+  const m = t.mapmaker,
+    q = obj(T0.mapmaker);
+  m.sea = int(q.sea, -1, 1e6);
+  m.m = (Array.isArray(q.m) ? q.m : []).filter((k) => LAND.some((l) => l.k === k)).slice(0, 3);
+  m.g = m.m.map((_, i) => (q.g?.[i] ? 1 : 0));
+  m.t = Number.isFinite(q.t) ? clamp(q.t, 0, NIGHT_WALK) : NIGHT_WALK;
+  m.hint = CONST.some((c) => c.id === q.hint) ? q.hint : '';
+  if (m.s === 2 && !m.m.length) m.s = 1;
+  for (const k in a) a[k].s = int(obj(A0[k]).s, 0, ARC_END[k]);
+  for (const k of ['spice', 'ask', 'mint']) a.bake[k] = obj(A0.bake)[k] ? 1 : 0;
+  a.string.p = a.string.p.map((_, i) => (obj(A0.string).p?.[i] ? 1 : 0));
+  a.choir.r = int(obj(A0.choir).r, 0, 1);
+  g.travelers = t;
+  g.arcs = a;
+}
+
+// --- what the presents unlock ---
+const arcDone = (k) => S.arcs[k].s >= ARC_END[k],
+  swatchOk = (v, k) =>
+    !SWATCHES[v].only || (SWATCHES[v].only === k && (!!admin || S.travelers.mapmaker.n > 0)),
+  // the tunes Luna knows, for audio.js
+  valleyTunes = () => [
+    0,
+    ...(S.travelers.minstrel.n > 0 ? [1] : []),
+    ...(S.travelers.minstrel.n > 1 ? [2] : []),
+  ],
+  choirSings = () => mode !== 'title' && arcDone('choir');
+
+// --- when somebody comes, and where ---
+const tvSpot = (x, y) => {
+  // not right in front of something else that Luna can use, or the E key would pick the wrong one
+  const D = [...NEAR(), ...storySites()].map((q) => q[1]),
+    ok = (o) =>
+      !fogged(o.x, o.y) &&
+      !wildAt(o.x, o.y) &&
+      !D.some((d) => Math.hypot(d.x - o.x, d.y - o.y - 30) < 80) &&
+      clearView(S, o) &&
+      canReach(o.x, o.y + 20);
+  let o;
+  // a crowded garden: a little further out each time
+  for (const [a, b] of [
+    [0, 0],
+    [0, 260],
+    [260, 0],
+    [-260, 0],
+    [0, -260],
+  ]) {
+    o = freeSpot(S, 'stool', x + a, y + b, ok, 0.9);
+    if (ok(o)) return o;
+  }
+  return o;
+};
+
+function tvWhen(k) {
+  const q = S.travelers[k],
+    b = beaconAt();
+  if (k === 'mapmaker') {
+    // once a season, by the Wishing Well or under Grandmother Oak
+    if (S.act < 2 || S.storyStep < 3 - S.act || q.sea === S.seasonAt) return null;
+    const w = gladeAt('well'),
+      o = LAND.find((l) => l.k === 'greatoak');
+    return q.n % 2 || !w ? tvSpot(o.x + 150, o.y + 110) : tvSpot(w.x + 105, w.y + 40);
+  }
+  if (k === 'minstrel') {
+    // once after Act 2, and once after the festival. By the bonfire, or beside a little fire of his own
+    if (!((q.n === 0 && S.act > 2) || (q.n === 1 && S.fest))) return null;
+    const f = S.objs.find((o) => o.k === 'festfire');
+    return f ? tvSpot(f.x + 86, f.y + 24) : tvSpot(b.x + 190, b.y + 130);
+  }
+  // only under a Meteor Shower, by the Starlight Spire or near the Attic Observatory
+  if (!skyIs(1) || q.n > 1 || S.act < 2) return null;
+  const s = LAND.find((l) => l.k === 'spire'),
+    L = [
+      ...(zoneOpen(2) ? [[s.x - 30, s.y + s.hd + 80]] : []),
+      ...(S.up[2] ? [[HOME.x + 150, HOME.y + 215]] : []),
+    ].sort((a, c) => Math.hypot(a[0] - S.x, a[1] - S.y) - Math.hypot(c[0] - S.x, c[1] - S.y))[0];
+  return L ? tvSpot(...L) : null;
+}
+
+const tvN = {},
+  tvGone = {}; // the ones who are walking away: { t, x, y }
+
+for (const k in TRAVELERS) {
+  tvN[k] = mk[k]();
+  tvN[k].on = false;
+  world.push(tvN[k]);
+}
+const campN = mk.campfire(),
+  pickN = PICKS.map(([m]) => mk[m]()),
+  watchN = mk.pocketwatch(),
+  choirN = CHOIRAT.map(() => mk.echochime()),
+  frogN = [0, 1, 2].map(() => mk.dewfrog()),
+  bramN = mk.bramble(),
+  tableN = mk.festtable();
+for (const n of [campN, ...pickN, watchN, ...choirN, ...frogN, bramN, tableN]) {
+  n.on = false;
+  world.push(n);
+}
+
+// where the good wood and the stones lie: the nearest open place, found once for each garden
+let pickC = { of: null, l: [] };
+const sideSpot = (i, x, y) => {
+    if (pickC.of !== S) pickC = { of: S, l: [] };
+    const o = (pickC.l[i] ||= tvSpot(x, y));
+    return rollClear(o.x, o.y);
+  },
+  pickSpot = (i) => sideSpot(i, PICKS[i][1], PICKS[i][2]),
+  watchSpot = () => sideSpot(PICKS.length, ...WATCHAT),
+  chimeAt = (i) => rollClear(PONDX + CHOIRAT[i][0], 350 + CHOIRAT[i][1]),
+  frogAt = (i) => rollClear(PONDX + [-84, 0, 84][i], 350 - 108 - (i === 1 ? 16 : 0));
+
+// --- every story that can be told just now: [id, who begins it, may it begin] ---
+const arcOpen = (k) => {
+    const later = (n) => S.act > 3 || (S.act === 3 && (partOf(3, S.storyStep)?.n || 0) > n);
+    if (S.arcs[k].s) return true;
+    if (k === 'choir') return S.act > 2 && !!S.met[0];
+    if (k === 'bake') return later(1) && !!gladeAt('bakery') && !!S.mire.jetty;
+    if (k === 'string') return later(2) && !!S.met[1];
+    return S.act > 3 && !!gladeAt('turtle');
+  },
+  // who has something to say about a side story, so that an exclamation mark can show it
+  arcNews = (w) =>
+    tinsOf(w) ||
+    Object.keys(ARCS).some((k) => {
+      const q = S.arcs[k];
+      if (arcDone(k) || !arcOpen(k)) return false;
+      if (!q.s) return ARCS[k].who === w;
+      if (k === 'bake')
+        return w === 'bakery'
+          ? !!(q.spice && q.mint)
+          : w === 'owl'
+            ? !q.spice && S.basket[1] >= SPICE
+            : w === 'marsh' && !q.ask;
+      if (k === 'string') return q.s === 1 ? w === 'silk' : w === 'cat' && q.p.every((p) => p);
+      if (k === 'oldmap') return q.s === 2 ? w === 'fly' : q.s === 3 && w === 'turtle';
+      return false;
+    }),
+  whoAt = (w) => {
+    if (w === 'owl') return ['Hoots’ stall', OWL.x, OWL.y];
+    if (w === 'cat') return ['Nimbus', HOME.x, HOME.y];
+    if (w === 'fly') return null; // he is always right here
+    const o = w === 'bakery' || w === 'turtle' ? gladeAt(w) : spotOf(w);
+    return o ? [w === 'bakery' ? 'Bramble' : w === 'turtle' ? 'Pebble' : CAST[w].n, o.x, o.y] : null;
+  },
+  nameOf = (w) => (w === 'bakery' ? 'Bramble' : w === 'turtle' ? 'Pebble' : CAST[w].n);
+
+// the list on the Task Board: id, icon, name, what to do next, and the places for the arrow
+function sideList() {
+  const L = [];
+  for (const k in TRAVELERS) {
+    const q = S.travelers[k],
+      t = TRAVELERS[k];
+    if (!q.s || !q.at) continue;
+    const here1 = [t.n, q.at[0], q.at[1]];
+    let d = q.s === 1 ? 'Say hello to ' + t.n : q.s === 3 ? 'Go back to ' + t.n + ' and say goodbye' : '',
+      at = [here1];
+    if (q.s === 2 && k === 'mapmaker') {
+      const left = q.m.filter((_, i) => !q.g[i]).map((m) => LAND.find((l) => l.k === m));
+      d =
+        'Visit ' +
+        left
+          .map((l) => 'the ' + l.n)
+          .join(' and ')
+          .replace('the Grandmother', 'Grandmother') +
+        '. ' +
+        clock(q.t);
+      at = left.map((l) => [l.n, l.x, l.y + l.hd]);
+    } else if (q.s === 2)
+      d =
+        k === 'minstrel'
+          ? 'Play the tune back to him'
+          : 'Bring a Star Fragment, or watch three stars together';
+    L.push({ id: k, pic: k, n: t.n + ', ' + t.t.replace('The ', 'the '), d, at });
+  }
+  if (marketNext()) {
+    const M = S.market;
+    L.push({
+      id: 'market',
+      pic: M.s > 2 ? 'marketbell' : 'marketarch',
+      n: M.s ? 'The Riverside Market' : 'Old stones by the river',
+      d: marketNext(),
+      at:
+        M.s === 1
+          ? MARKET.weeds.filter((_, i) => !M.w[i]).map((q) => ['Weeds', MARKET.x + q[0], MARKET.y + q[1]])
+          : M.s === 3 && M.bell === 1
+            ? [['Fishing pond', JETTY.x, JETTY.y]]
+            : [[M.s ? 'Riverside Market' : 'Old stones', MARKET.x, MARKET.y + 40]],
+    });
+  }
+  if (roadNext()) {
+    const R = S.road,
+      P = (i, t) => [t, roadN[i].p[0], roadN[i].p[2] + 24];
+    L.push({
+      id: 'road',
+      pic: R.s ? 'roadshade' + R.k : 'roadold',
+      n: R.s > 1 ? 'Silk’s Lantern Road' : 'The old lamp posts',
+      d: R.s === 6 && !flame ? 'Take a flame from the last lamp that is lit ' + R.fl + '/' + RD2 : roadNext(),
+      at:
+        R.s === 1
+          ? R.up.flatMap((q, i) => (q < 3 ? [P(i, 'Lamp post')] : []))
+          : R.s === 3
+            ? silkN.filter((n) => n.on).map((n) => ['Silk', n.p[0], n.p[2]])
+            : R.s === 6
+              ? [P(RDC - 1 + R.fl + (flame ? 1 : 0), flame ? 'Next lamp' : 'Flame')]
+              : [P(roadMain(), 'Lamp post')],
+    });
+  }
+  L.push(...riverList());
+  for (const k in ARCS) {
+    const q = S.arcs[k],
+      a = ARCS[k];
+    if (arcDone(k) || !arcOpen(k)) continue;
+    let d = 'Talk to ' + nameOf(a.who),
+      at = [whoAt(a.who)];
+    if (q.s && k === 'bake') {
+      const w =
+        q.spice && q.mint ? ['bakery'] : [...(q.spice ? [] : ['owl']), ...(q.mint || q.ask ? [] : ['marsh'])];
+      d =
+        q.spice && q.mint
+          ? 'Take everything to Bramble'
+          : [
+              ...(q.spice ? [] : ['Glowcap spice from Hoots']),
+              ...(q.mint
+                ? []
+                : [
+                    q.ask
+                      ? 'Catch silver pondmint at the Mirror Pond'
+                      : 'Ask Sionann about the secret ingredient',
+                  ]),
+            ].join('. ');
+      at = w.map(whoAt);
+      if (q.ask && !q.mint) at.push(['Fishing pond', JETTY.x, JETTY.y]);
+    } else if (q.s && k === 'string') {
+      const got = q.p.reduce((x, y) => x + y, 0);
+      d =
+        q.s === 1
+          ? 'Finish the weaving with Silk'
+          : got < 6
+            ? 'Gather wood and river stones ' + got + '/6'
+            : 'Take them to Nimbus';
+      at =
+        q.s === 1
+          ? [whoAt('silk')]
+          : got < 6
+            ? PICKS.map((_, i) => i)
+                .filter((i) => !q.p[i])
+                .map((i) => [
+                  PICKS[i][0] === 'windlog' ? 'Good wood' : 'River stones',
+                  pickSpot(i).x,
+                  pickSpot(i).y,
+                ])
+            : [whoAt('cat')];
+    } else if (q.s && k === 'oldmap') {
+      const w = watchSpot();
+      d = [
+        '',
+        'Look for Pebble’s watch by the oldest tree',
+        'Show the watch to Pip',
+        'Tell Pebble what Pip said',
+      ][q.s];
+      at = q.s === 1 ? [['Pebble’s watch', w.x, w.y]] : q.s === 2 ? [] : [whoAt('turtle')];
+    } else if (q.s && k === 'choir') {
+      d = 'Tap the chimes in the order of the song';
+      at = [['Marsh pond', PONDX, 350]];
+    }
+    L.push({
+      id: k,
+      pic: { bake: 'treat_moontart', string: 'moonstring', oldmap: 'pocketwatch', choir: 'dewfrog' }[k],
+      n: q.s ? a.n : nameOf(a.who) + ' has a little story',
+      d,
+      at: at.filter((p) => p),
+    });
+  }
+  return L;
+}
+
+const clock = (t) => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
+
+let sideOn = ''; // the one that the blue arrow follows, and that is shown under the Nightly Tasks
+
+const sideNow = () => (sideOn && sideList().find((q) => q.id === sideOn)) || null,
+  sideLine = () => {
+    const q = sideNow();
+    return q ? q.d : '';
+  };
+
+function follow1(id) {
+  sideOn = id;
+  hudKey = '';
+}
+
+// on the Task Board
+function sideBoard(b) {
+  const L = sideList();
+  if (!L.length) return;
+  b.append(
+    el('h2', 'hyb', 'Valley stories'),
+    el('p', 'sub', 'Little stories from neighbours and travelers. There is never any hurry.'),
+  );
+  for (const q of L) {
+    const p = q.at.length
+        ? pill(
+            'Show me the way',
+            () => {
+              follow1(q.id);
+              close();
+            },
+            'small' + (sideOn === q.id ? ' gold' : ''),
+          )
+        : '',
+      r = row(q.pic, q.n, q.d + '.', p);
+    b.append(r);
+  }
+}
+
+// --- the travelers' own page ---
+function tvPage(k, b) {
+  const q = S.travelers[k],
+    t = TRAVELERS[k],
+    bar = el('div', 'bar2'),
+    pic = el('div', 'keep small'),
+    again = () => panel(k),
+    line = (w) => b.append(el('p', 'bram', w));
+  pic.append(icon(k));
+  b.append(el('p', 'actn', t.t), el('h2', 'actt', t.n), pic);
+  if (q.s === 1) {
+    line(t.hi[Math.min(q.n, t.hi.length - 1)]);
+    bar.append(
+      pill(
+        'I would love to help',
+        () => {
+          tvAccept(k);
+          again();
+        },
+        'small gold',
+      ),
+    );
+  } else if (q.s === 2) {
+    line(t.ask);
+    if (k === 'mapmaker') {
+      q.m.forEach((m, i) => {
+        const r = row(
+          'maprug',
+          LAND.find((l) => l.k === m).n,
+          q.g[i] ? 'It is on the map' : 'Still a blank corner',
+        );
+        if (q.g[i]) r.classList.add('have');
+        b.append(r);
+      });
+      b.append(
+        el('p', 'sub', 'Time left tonight: ' + clock(q.t) + '. If it runs out, you can simply start again.'),
+      );
+    }
+    if (k === 'minstrel')
+      bar.append(pill(q.n ? 'Sit at the drums' : 'Listen', () => startTune(q.n > 0), 'small gold'));
+    if (k === 'cloudwatcher') bar.append(pill('Watch the stars together', startStars, 'small gold'));
+  } else {
+    line(t.done);
+    bar.append(pill('Say goodbye', () => tvReward(k), 'small gold'));
+  }
+  bar.append(pill(q.s === 3 ? 'In a moment' : 'Not just now', close, 'small'));
+  b.append(bar);
+}
+
+function tvAccept(k) {
+  const q = S.travelers[k];
+  q.s = 2;
+  if (k === 'mapmaker') {
+    // two places the first time, and then three. Different ones each season, and only where Luna can walk
+    const L = LAND.filter((l) => !fogged(l.x, l.y) && Math.hypot(l.x - q.at[0], l.y - q.at[1]) > 420),
+      n = Math.min(L.length, q.n ? 3 : 2),
+      a = q.n % Math.max(1, L.length);
+    q.m = [...L.slice(a), ...L.slice(0, a)].slice(0, n).map((l) => l.k);
+    q.g = q.m.map(() => 0);
+    q.t = NIGHT_WALK;
+  }
+  follow1(k);
+  save();
+}
+
+// the favour is done
+function tvDone(k, words) {
+  const q = S.travelers[k];
+  if (q.s !== 2) return;
+  q.s = 3;
+  hudKey = '';
+  sfx.hybrid();
+  hop = 1;
+  if (words) {
+    say(words);
+    msgT = 5;
+  }
+  save();
+}
+
+function tvReward(k) {
+  const q = S.travelers[k],
+    t = TRAVELERS[k],
+    gift = (id) => S.cosmetics.unlocked.includes(id) || S.cosmetics.unlocked.push(id);
+  if (q.s !== 3) return;
+  let w = '';
+  if (k === 'mapmaker') {
+    const L = skyList().filter((c) => !S.peak.stars.includes(c.id));
+    if (!q.n) {
+      S.store.maprug = (S.store.maprug || 0) + 1;
+      w = 'A map rug, and new colours for it: ' + SWATCHES[CHART_SWATCH].n + '. Both are in Build Mode.';
+      bld.style.maprug = CHART_SWATCH;
+    } else if (q.n === 1 && L.length) {
+      q.hint = pick(L).id;
+      w =
+        'A sketch of ' +
+        CONST.find((c) => c.id === q.hint).n +
+        '. Its lines now show faintly in the night sky.';
+    } else {
+      const c = 3 + ((Math.random() * 4) | 0);
+      S.coins += 40;
+      S.seeds[c] += 2;
+      w = '40 Moon Coins, and 2 ' + CROPS[c].n + ' seeds.';
+    }
+    q.sea = S.seasonAt;
+    q.m = [];
+    q.g = [];
+  } else if (k === 'minstrel')
+    w = 'A new tune for the valley: ' + TUNES[q.n + 1].n + '. You can choose tunes in Settings.';
+  else if (!q.n) {
+    gift('gl-comet');
+    w = 'A new lantern glow: Falling Star. It is in the Wardrobe, in the pause menu.';
+  } else {
+    gift('ha-cloud');
+    w = 'A small cloud to wear as a hat. It is in the Wardrobe, in the pause menu.';
+  }
+  q.n++;
+  q.s = 0;
+  tvGone[k] = { t: 0, x: q.at[0], y: q.at[1] };
+  q.at = null;
+  if (sideOn === k) follow1('');
+  sfx.big();
+  hop = 1;
+  refresh();
+  save(true);
+  const b = $('shop'),
+    bar = el('div', 'bar2'),
+    pic = el('div', 'keep small');
+  // the goodbye stays on the same card
+  panel(k + 'bye');
+  pic.append(icon(k));
+  bar.append(pill('Safe travels!', close, 'small gold'));
+  b.append(
+    el('p', 'actn', t.t),
+    el('h2', 'actt', t.n),
+    pic,
+    el('p', 'bram', t.bye),
+    el('p', 'sub', 'A present: ' + w),
+    bar,
+  );
+}
+
+// --- the side stories, on the pages of the people in them ---
+function arcRows(w, b, again) {
+  const A = S.arcs,
+    put = (pic, n, d, ...p) => {
+      const r = row(pic, n, d, ...p);
+      r.classList.add('fest1');
+      // first on the list, like the festival
+      const bar = b.querySelector(':scope > .row:not(.fest1)') || b.querySelector(':scope > .bar2');
+      bar ? bar.before(r) : b.append(r);
+      return r;
+    },
+    go = (t, f, off) => {
+      const p = pill(t, f, 'small gold');
+      p.disabled = !!off;
+      return p;
+    },
+    // friends answer in their speech bubble, Bramble and Pebble on a card
+    tell = (mood, line) => {
+      if (CAST[w] || w === 'bakery') reply(w === 'bakery' ? 'bram' : w, mood, line);
+      else {
+        arcSay = [w, line];
+        again();
+      }
+    },
+    next = (k, s, mood, line) => {
+      A[k].s = s;
+      follow1(arcDone(k) ? '' : k);
+      sfx.chime();
+      save();
+      tell(mood, line);
+    };
+  // what they just said takes the place of their greeting
+  const hello = arcSay && arcSay[0] === w && b.querySelector('.bram');
+  if (hello) hello.textContent = arcSay[1];
+  else if (arcSay && arcSay[0] === w) put(w, nameOf(w), arcSay[1]);
+  for (const k in ARCS)
+    if (ARCS[k].who === w && !A[k].s && arcOpen(k))
+      put(
+        { bake: 'treat_moontart', string: 'moonstring', oldmap: 'maprug', choir: 'dewfrog' }[k],
+        ARCS[k].n,
+        'A little story, if you have a moment',
+        go('Tell me', () => next(k, 1, 'happy', ARCS[k].hi)),
+      );
+  if (tinsOf(w))
+    put(
+      'bakingtin',
+      'The baking tin',
+      'Bramble’s gran lent it out, forty years ago',
+      go('Ask for it', () => {
+        tinTake(w);
+        tell('wink', MILL.ask[w]);
+      }),
+    );
+  if (A.bake.s === 1) {
+    const q = A.bake,
+      t = ARCS.bake;
+    if (w === 'bakery') {
+      if (q.spice && q.mint) put('treat_moontart', t.n, t.ready, go('Start baking', startOven));
+      else put('treat_moontart', t.n, t.need);
+    }
+    if (w === 'owl' && !q.spice) {
+      const kept = S.basket[1] >= SPICE && savedFor({ crops: [[1, SPICE]] });
+      put(
+        'crop1',
+        'Rare Glowcap spice',
+        t.owl +
+          ' You have ' +
+          S.basket[1] +
+          '.' +
+          (kept ? ' (You also need these for ' + kept.n + '’s festival favour.)' : ''),
+        go(
+          SPICE + ' Glowcaps',
+          () => {
+            if (S.basket[1] < SPICE) return;
+            S.basket[1] -= SPICE;
+            q.spice = 1;
+            next('bake', 1, 'proud', t.owlDone);
+          },
+          S.basket[1] < SPICE,
+        ),
+      );
+    }
+    if (w === 'marsh' && !q.mint)
+      put(
+        'pondmint',
+        'A secret ingredient',
+        q.ask ? 'Silver pondmint. It comes up at the Mirror Pond when you fish' : 'For Bramble’s tart',
+        ...(q.ask
+          ? []
+          : [
+              go('Ask', () => {
+                q.ask = 1;
+                next('bake', 1, 'happy', t.marsh);
+              }),
+            ]),
+      );
+  }
+  if (A.string.s === 1 && w === 'silk')
+    put('moonstring', ARCS.string.n, ARCS.string.loom, go('Sit at the loom', startLoom));
+  if (A.string.s === 2 && w === 'cat') {
+    const got = A.string.p.reduce((x, y) => x + y, 0);
+    put(
+      'windlog',
+      ARCS.string.n,
+      got < 6 ? ARCS.string.cat : 'Good wood, and heavy stones. Acceptable.',
+      go(
+        'Hand over ' + got + '/6',
+        () => {
+          S.store.moonstring = (S.store.moonstring || 0) + 1;
+          befriend(1, 3);
+          befriend(4, 3);
+          next('string', 3, 'proud', ARCS.string.done);
+          say('Woven string lights unlocked. The first one is waiting in Build Mode.');
+          msgT = 6;
+        },
+        got < 6,
+      ),
+    );
+  }
+  if (A.oldmap.s === 2 && w === 'fly')
+    put(
+      'pocketwatch',
+      'Pebble’s watch',
+      'You could show it to him',
+      go('Show him', () => next('oldmap', 3, 'sleepy', ARCS.oldmap.fly)),
+    );
+  if (A.oldmap.s === 3 && w === 'turtle')
+    put(
+      'pocketwatch',
+      'Pebble’s watch',
+      'He has been waiting, without hurrying',
+      go('Tell him about Pip', () => {
+        S.store.watchstand = (S.store.watchstand || 0) + 1;
+        befriend(2, 3);
+        next('oldmap', 4, 'happy', ARCS.oldmap.back);
+        say('Pebble’s old watch is yours. It is waiting in Build Mode.');
+        msgT = 6;
+      }),
+    );
+  if (A.choir.s === 1 && w === 'marsh')
+    put(
+      'dewfrog',
+      ARCS.choir.n,
+      'The chimes are around the pond here. The frogs will sing when you come close',
+    );
+}
+
+let arcSay = null; // [who, words]: what Bramble or Pebble just said
+
+// --- things to pick up, and the chimes around the pond ---
+function sidePick(i) {
+  const q = S.arcs.string,
+    p = pickSpot(i);
+  if (q.s !== 2 || q.p[i]) return;
+  q.p[i] = 1;
+  const n = q.p.reduce((x, y) => x + y, 0);
+  sparkle(p.x, 20, p.y, '#ffe59a', 40, 1.3);
+  sfx.jingle();
+  hop = 1;
+  say(
+    (PICKS[i][0] === 'windlog' ? 'Good, dry wood. ' : 'Smooth, heavy river stones. ') +
+      (n < 6 ? n + ' of 6.' : 'That is everything! Nimbus can stop worrying.'),
+  );
+  hudKey = '';
+  sideShow();
+  save();
+}
+
+function sideWatch() {
+  if (S.arcs.oldmap.s !== 1) return;
+  const p = watchSpot();
+  S.arcs.oldmap.s = 2;
+  sparkle(p.x, 14, p.y, '#ffe0a0', 50, 1.5);
+  sfx.hybrid();
+  hop = 1;
+  say(ARCS.oldmap.found);
+  msgT = 6;
+  follow1('oldmap');
+  sideShow();
+  save();
+}
+
+/* The choir. song: the order of the chimes, at: how many were right so far, show: the one that is singing now, or -1 when it is Luna's turn */
+let choir = null;
+const SONGS = [
+  [0, 2, 1],
+  [3, 1, 2, 0],
+];
+
+function choirStart(wait = 0.8) {
+  choir = { song: SONGS[S.arcs.choir.r], at: 0, show: 0, t: wait, idle: 0 };
+}
+
+function choirSing(i, loud) {
+  const p = chimeAt(i);
+  choirN[i].rung = T;
+  bell(note(5 + i * 2), loud ? 0.15 : 0.1, 0);
+  sfx.croak(i, loud ? 0.1 : 0.07);
+  sparkle(p.x, 44, p.y, '#cfffe6', loud ? 16 : 9, 0.9);
+  frogN.forEach((n, j) => j === i % 3 && (n.hopT = 0.5));
+}
+
+function choirTap(i) {
+  if (S.arcs.choir.s !== 1) return;
+  if (!choir) choirStart();
+  if (choir.show >= 0) {
+    say('Listen first. They are still singing.');
+    return;
+  }
+  choirSing(i, true);
+  choir.idle = 0;
+  if (i !== choir.song[choir.at]) {
+    say(pick(ARCS.choir.wrong));
+    choirStart(1.6);
+    return;
+  }
+  if (++choir.at < choir.song.length) return;
+  if (S.arcs.choir.r < 1) {
+    S.arcs.choir.r++;
+    say(ARCS.choir.half);
+    sfx.chime();
+    choirStart(2.4);
+  } else {
+    S.arcs.choir.s = 2;
+    choir = null;
+    S.coins += 25;
+    befriend(3, 3);
+    sfx.hybrid();
+    for (let j = 0; j < 3; j++) {
+      const p = frogAt(j);
+      sparkle(p.x, 24, p.y, '#a9ffdc', 40, 1.6);
+      frogN[j].hopT = 1;
+    }
+    say(ARCS.choir.done + ' +25 Moon Coins.');
+    msgT = 7;
+    follow1('');
+  }
+  hudKey = '';
+  save();
+}
+
+function choirTick(dt) {
+  if (S.arcs.choir.s !== 1) return;
+  const near = Math.hypot(S.x - PONDX, S.y - 400) < 340;
+  if (!near || open) {
+    if (!near) choir = null;
+    return;
+  }
+  if (!choir) choirStart(1.2);
+  const c = choir;
+  if (c.show < 0) {
+    // they sing it again if Luna has been thinking for a while
+    if ((c.idle += dt) > 16) choirStart();
+    return;
+  }
+  if ((c.t -= dt) > 0) return;
+  if (c.show < c.song.length) {
+    choirSing(c.song[c.show]);
+    c.show++;
+    c.t = c.show < c.song.length ? 0.85 : 1;
+  } else {
+    c.show = -1;
+    if (msgT <= 0) say('Your turn. Tap the chimes in the same order.');
+  }
+}
+
+// shows or hides everything that belongs to a side story
+function sideShow() {
+  const A = S.arcs;
+  pickN.forEach((n, i) => {
+    n.on = A.string.s === 2 && !A.string.p[i] && !fogged(PICKS[i][1], PICKS[i][2]);
+    if (!n.on) return;
+    const p = pickSpot(i);
+    n.p = [p.x, 0, p.y];
+  });
+  watchN.on = A.oldmap.s === 1;
+  if (watchN.on) {
+    const p = watchSpot();
+    watchN.p = [p.x, 0, p.y];
+  }
+  choirN.forEach((n, i) => {
+    n.on = A.choir.s === 1;
+    if (!n.on) return;
+    const p = chimeAt(i);
+    n.p = [p.x, 0, p.y];
+  });
+  frogN.forEach((n, i) => {
+    n.on = A.choir.s === 1;
+    if (!n.on) return;
+    const p = frogAt(i);
+    n.p = [p.x, n.p[1], p.y];
+  });
+  for (const k in tvN) {
+    const q = S.travelers[k];
+    if (q.s && q.at) {
+      const p = rollClear(...q.at);
+      tvN[k].on = true;
+      tvN[k].p = [p.x, 0, p.y];
+    } else if (!tvGone[k]) tvN[k].on = false;
+  }
+  const m = tvN.minstrel;
+  campN.on =
+    m.on &&
+    !tvGone.minstrel &&
+    !S.objs.some((o) => o.k === 'festfire' && Math.hypot(o.x - m.p[0], o.y - m.p[2]) < 190);
+  if (campN.on) campN.p = [m.p[0] - 46, 0, m.p[2] + 20];
+}
+
+let sideT = 0;
+
+function sideTick(dt) {
+  choirTick(dt);
+  const q = S.travelers.mapmaker;
+  if (q.s === 2) {
+    q.m.forEach((m, i) => {
+      const l = LAND.find((k) => k.k === m);
+      if (q.g[i] || Math.abs(l.x - S.x) > l.hw + 95 || Math.abs(l.y - S.y) > l.hd + 95) return;
+      q.g[i] = 1;
+      sfx.chime();
+      sparkle(l.x, l.h, l.y + l.hd, '#9fe0e8', 40, 1.6);
+      if (q.g.every((g) => g))
+        tvDone('mapmaker', 'Every corner of the chart is filled in! Saffron will be so pleased.');
+      else
+        say(
+          'The ' +
+            l.n.replace('Grandmother', 'great') +
+            ' is on the chart. ' +
+            q.g.filter((g) => !g).length +
+            ' to go.',
+        );
+      hudKey = '';
+    });
+    if (q.s === 2 && !open && (q.t -= dt) <= 0) {
+      q.t = NIGHT_WALK;
+      q.g = q.m.map(() => 0);
+      say(TRAVELERS.mapmaker.late);
+      msgT = 5;
+    }
+  }
+  if ((sideT -= dt) > 0) return;
+  sideT = 0.7;
+  // a fallen star that Luna can not get to comes down again nearer to her
+  for (const f of S.frags)
+    if (!canReach(f.x, f.y)) {
+      const p = landing();
+      if (p) Object.assign(f, p);
+    }
+  // one visitor arrives at a time, and never in the middle of something
+  if (!open && msgT <= 0 && !calling && !fishing)
+    for (const k in TRAVELERS) {
+      const t = S.travelers[k];
+      if (t.s || tvGone[k]) continue;
+      const o = tvWhen(k);
+      if (!o) continue;
+      t.at = [o.x, o.y];
+      t.s = 1;
+      if (k === 'mapmaker') t.sea = S.seasonAt;
+      say(TRAVELERS[k].here);
+      msgT = 6;
+      sfx.chime();
+      if (!sideNow()) follow1(k);
+      save();
+      break;
+    }
+  sideShow();
+}
+
+// Photo Mode near a place on the chart counts as a very good drawing
+function sidePhoto() {
+  const q = S.travelers.mapmaker;
+  if (q.s !== 2 || shot.t > 2.2) return;
+  const l = q.m
+    .map((m) => LAND.find((k) => k.k === m))
+    .find((l) => Math.hypot(l.x - cam.x, l.y - cam.y) < l.hw + 260);
+  if (!l) return;
+  q.g = q.m.map(() => 1);
+  tvDone('mapmaker', 'What a picture! Saffron can draw the whole chart from that.');
+}
+
+// every frame, while the scene is drawn
+function sideDraw(dt) {
+  for (const k in tvN) {
+    const n = tvN[k],
+      go = tvGone[k];
+    if (go) {
+      // off they go: a few happy hops away, and then only a little dust
+      go.t += dt;
+      const u = go.t,
+        x = go.x + (k === 'cloudwatcher' ? u * 34 : u * 62),
+        y = go.y + u * 20;
+      n.p = [x, k === 'cloudwatcher' ? u * u * 26 : Math.abs(Math.sin(u * 7)) * 9, y];
+      n.r[1] = 1.1;
+      const s = clamp((3.4 - u) / 0.8, 0, 1);
+      n.s = [s, s, s];
+      if (Math.random() < dt * 12)
+        sparkle(x, 12 + n.p[1], y, k === 'cloudwatcher' ? '#dfeaff' : '#ffe2ae', 2, 0.7);
+      if (u > 3.4) {
+        delete tvGone[k];
+        n.on = false;
+        n.s = [1, 1, 1];
+      }
+    }
+    if (!n.on) continue;
+    idle[k](n, T);
+    if (!go) {
+      const x = S.x - n.p[0],
+        y = S.y - n.p[2],
+        to = Math.hypot(x, y) < 210 ? clamp(Math.atan2(x, y), -0.9, 0.9) : 0;
+      n.r[1] += (to - n.r[1]) * Math.min(1, dt * 4);
+    }
+  }
+  if (campN.on) idle.campfire(campN, T);
+  choirN.forEach((n) => n.on && idle.echochime?.(n, T));
+  frogN.forEach((n, i) => {
+    if (!n.on) return;
+    n.s = [1.1, 1.1, 1.1];
+    idle.dewfrog(n, T + i);
+    n.hopT = Math.max(0, (n.hopT || 0) - dt);
+    n.p[1] = Math.sin(Math.min(1, n.hopT * 2) * Math.PI) * 14;
+  });
+  const bake = fest?.kind === 'bake',
+    sup = fest?.kind === 'nightmarket';
+  if (bramN.on !== (bake || sup)) {
+    bramN.on = bake || sup;
+    const o = nodes.get(gladeAt('bakery'));
+    if (o) o.bram.on = !bramN.on; // he can not be in two places at once
+  }
+  if (sup) {
+    bramN.p = [fest.b.x - 30, Math.abs(Math.sin(fest.t * 2.1)) * 3, fest.b.y + 78];
+    idle.bramble(bramN, T);
+  }
+  if (bake) {
+    bramN.p = [fest.b.x + 10, Math.abs(Math.sin(fest.t * 2.1)) * 3, fest.b.y - 52];
+    idle.bramble(bramN, T);
+  }
+  tableN.on = bake && !fest.table;
+  if (tableN.on) tableN.p = [fest.b.x, 0, fest.b.y - 4];
+}
+
+/* ===== Small games on a card. mini: k: which one, and what it needs. miniTick runs every frame of play, and nothing can be lost in any of them ===== */
+let mini = null;
+const miniEnd = () => {
+  mini = null;
+};
+
+function miniOpen(q) {
+  mini = q;
+  panel('mini');
+}
+
+function miniPage(b) {
+  if (!mini) return close();
+  const M = mini,
+    bar = el('div', 'bar2');
+  M.say = el('p', 'sub minisay');
+  M.say.setAttribute('role', 'status');
+  ({
+    tune: tuneCard,
+    oven: ovenCard,
+    loom: loomCard,
+    stars: starsCard,
+    tiles: tilesCard,
+    weave: weaveCard,
+    pipes: pipesCard,
+    hull: hullCard,
+    jam: jamCard,
+    plates: platesCard,
+    skip: skipCard,
+  })[M.k](M, b, bar);
+  bar.append(pill('Another time', close, 'small'));
+  b.append(bar);
+}
+
+function miniTick(dt) {
+  if (!mini) return;
+  if (open !== 'mini') {
+    miniEnd();
+    return;
+  }
+  ({
+    tune: tuneTick,
+    oven: ovenTick,
+    stars: starsTick,
+    tiles: tilesTick,
+    weave: weaveTick,
+    pipes: pipesTick,
+    hull: hullTick,
+    jam: jamTick,
+    plates: platesTick,
+    skip: skipTick,
+  })[mini.k]?.(mini, dt);
+}
+
+// --- Fennel's tune: listen, and play it back. drum: on the lily drums, or else on an Echo Chime ---
+const TUNE_SEQ = [
+  [
+    [0, 2, 4],
+    [4, 2, 3, 1],
+    [0, 2, 3, 2, 4],
+  ],
+  [
+    [0, 0, 3],
+    [0, 2, 0, 3],
+    [0, 3, 2, 3, 0],
+  ],
+];
+
+function startTune(drum) {
+  miniOpen({ k: 'tune', drum, round: 0, at: 0, show: 0, t: 0.8, lit: -1, off: 0 });
+}
+
+const tuneHit = (M, i) => {
+  M.drum ? sfx.drum(i) : bell(note(5 + i), 0.16, 0);
+  M.lit = i;
+  M.off = 0.3;
+};
+
+function tuneCard(M, b, bar) {
+  b.append(el('h2', 'jh', M.drum ? 'The lily drums' : 'Tuning the chime'));
+  const d = el('div', 'pads' + (M.drum ? ' drums' : ''));
+  M.pads = [0, 1, 2, 3, 4].map((i) => {
+    const p = el('button', 'pad p' + i);
+    p.type = 'button';
+    p.setAttribute('aria-label', (M.drum ? 'Drum ' : 'Chime ') + (i + 1));
+    p.onclick = () => tunePress(i);
+    d.append(p);
+    return p;
+  });
+  M.say.textContent = 'Listen...';
+  b.append(d, M.say);
+  bar.append(
+    pill(
+      'Hear it again',
+      () => {
+        Object.assign(M, { at: 0, show: 0, t: 0.3 });
+        M.say.textContent = 'Listen...';
+      },
+      'small',
+    ),
+  );
+}
+
+function tunePress(i) {
+  const M = mini;
+  if (!M || M.k !== 'tune' || M.show >= 0) return;
+  const q = TUNE_SEQ[+M.drum][M.round];
+  tuneHit(M, i);
+  if (q[M.at] !== i) {
+    Object.assign(M, { at: 0, show: 0, t: 1.2 });
+    M.say.textContent = 'So close! Listen once more...';
+    return;
+  }
+  if (++M.at < q.length) {
+    M.say.textContent = 'Yes! ' + (q.length - M.at) + ' more.';
+    return;
+  }
+  if (++M.round < 3) {
+    Object.assign(M, { at: 0, show: 0, t: 1.3 });
+    M.say.textContent = ['', 'Lovely! And now a little more...', 'You have a good ear! One last time...'][
+      M.round
+    ];
+    return;
+  }
+  miniEnd();
+  tvDone('minstrel');
+  panel('minstrel');
+}
+
+function tuneTick(M, dt) {
+  if (M.off > 0 && (M.off -= dt) <= 0) M.lit = -1;
+  if (M.show >= 0 && (M.t -= dt) <= 0) {
+    const q = TUNE_SEQ[+M.drum][M.round];
+    if (M.show < q.length) {
+      tuneHit(M, q[M.show++]);
+      M.t = M.show < q.length ? 0.55 : 0.7;
+    } else {
+      M.show = -1;
+      M.say.textContent = 'Your turn.';
+    }
+  }
+  M.pads.forEach((p, i) => p.classList.toggle('lit', M.lit === i));
+}
+
+// --- Bramble's oven: stop the light in the golden part, three times ---
+const OVEN = [
+  { w: 0.28, v: 0.55 },
+  { w: 0.23, v: 0.7 },
+  { w: 0.18, v: 0.85 },
+]; // w: how wide the golden part is, v: how fast the light moves, in widths each second
+
+function startOven() {
+  miniOpen({ k: 'oven', round: 0, x: 0, d: 1, z: 0.5 });
+}
+
+function ovenCard(M, b, bar) {
+  b.append(el('h2', 'jh', 'Bramble’s oven'), el('p', 'sub', ARCS.bake.oven));
+  const d = el('div', 'oven'),
+    z = el('i', 'gold'),
+    m = el('i', 'mark'),
+    trays = el('div', 'trays');
+  d.append(z, m);
+  M.zone = z;
+  M.mark = m;
+  M.trays = [0, 1, 2].map(() => {
+    const t = el('span');
+    t.append(icon('treat_moontart'));
+    trays.append(t);
+    return t;
+  });
+  ovenZone(M);
+  b.append(d, trays, M.say);
+  bar.append(pill('Take it out!', ovenStop, 'gold'));
+}
+
+function ovenZone(M) {
+  const w = OVEN[M.round].w;
+  M.z = rnd(0.2, 0.8 - w);
+  M.zone.style.left = M.z * 100 + '%';
+  M.zone.style.width = w * 100 + '%';
+}
+
+function ovenStop() {
+  const M = mini;
+  if (!M || M.k !== 'oven' || M.won) return;
+  const w = OVEN[M.round].w;
+  if (M.x < M.z - 0.015 || M.x > M.z + w + 0.015) {
+    sfx.no();
+    M.say.textContent = pick(ARCS.bake.pale);
+    return;
+  }
+  M.trays[M.round].classList.add('on');
+  M.say.textContent = ARCS.bake.good[M.round];
+  sfx.chime();
+  if (++M.round < 3) ovenZone(M);
+  else M.won = 1.3;
+}
+
+function ovenTick(M, dt) {
+  if (M.won) {
+    if ((M.won -= dt) <= 0) {
+      miniEnd();
+      bakeParty();
+    }
+    return;
+  }
+  M.x += M.d * OVEN[M.round].v * dt;
+  if (M.x > 1) [M.x, M.d] = [1, -1];
+  if (M.x < 0) [M.x, M.d] = [0, 1];
+  M.mark.style.left = M.x * 100 + '%';
+}
+
+// everybody round the table. Uses the Festival Table if it is out, or brings one to the Great Lantern
+function bakeParty() {
+  const o = S.objs.find((q) => q.k === 'festtable' && !fogged(q.x, q.y)),
+    g1 = beaconAt(),
+    f =
+      o ||
+      freeSpot(
+        S,
+        'festtable',
+        g1.x,
+        g1.y + 130,
+        (q) => !fogged(q.x, q.y) && !wildAt(q.x, q.y) && clearView(S, q),
+      ),
+    b = { x: f.x, y: f.y + 4 };
+  S.arcs.bake.s = 3;
+  follow1('');
+  eatTart();
+  for (const i of [0, 3]) befriend(i, 3);
+  save(true);
+  startScene('bake', b, ARCS.bake.scene, 42, 8);
+  fest.table = !!o;
+}
+
+function eatTart() {
+  const long1 = TREATS.find((t) => t.k === 'moontart').s * (S.mill.s > 3 ? MILL.longer : 1);
+  S.mire.swift = Math.max(S.mire.swift, long1);
+  S.fx.glimmer = Math.max(S.fx.glimmer, long1);
+  S.fx.dewdrop = Math.max(S.fx.dewdrop, long1);
+}
+
+// --- Silk's loom: make the right half a mirror of the left ---
+const THREADS = ['#f3a6bd', '#9fd8e8', '#f0c983'],
+  THREADN = ['rose', 'sky', 'honey'];
+
+function startLoom() {
+  const left = [...Array(4)].map(() => [0, 1, 2].map(() => (Math.random() * 3) | 0));
+  miniOpen({ k: 'loom', left, right: left.map((r) => r.map(() => -1)) });
+}
+
+function loomCard(M, b, bar) {
+  b.append(el('h2', 'jh', 'Silk’s loom'), el('p', 'sub', ARCS.string.loom));
+  const d = el('div', 'loom');
+  M.left.forEach((r, y) => {
+    r.forEach((c) => {
+      const q = el('i');
+      q.style.background = THREADS[c];
+      d.append(q);
+    });
+    d.append(el('u'));
+    M.right[y].forEach((_, x) => {
+      const q = el('button'),
+        paint = () => {
+          const c = M.right[y][x];
+          q.style.background = c < 0 ? '' : THREADS[c];
+          q.classList.toggle('ok', c === M.left[y][2 - x]);
+          q.setAttribute(
+            'aria-label',
+            'Row ' + (y + 1) + ', thread ' + (x + 1) + ': ' + (c < 0 ? 'empty' : THREADN[c]),
+          );
+        };
+      q.type = 'button';
+      q.onclick = () => {
+        M.right[y][x] = (M.right[y][x] + 1) % 3;
+        pluck(note(6 + M.right[y][x] * 2 + y), 0.14);
+        paint();
+        loomDone(M);
+      };
+      paint();
+      d.append(q);
+    });
+  });
+  b.append(d, M.say);
+}
+
+function loomDone(M) {
+  const left = M.right.flatMap((r, y) => r.map((c, x) => c === M.left[y][2 - x])).filter((q) => !q).length;
+  M.say.textContent = left ? left + ' to go.' : 'It matches!';
+  if (left) return;
+  miniEnd();
+  S.arcs.string.s = 2;
+  follow1('string');
+  sfx.hybrid();
+  sideShow();
+  save();
+  reply('silk', 'wow', ARCS.string.woven);
+}
+
+// --- three stars with Wisp. Press when one is falling. There is always another ---
+const STARS = { need: 3, fall: 1.7, gap: [0.7, 2] };
+
+function startStars() {
+  miniOpen({ k: 'stars', n: 0, t: 1.2, fall: 0, p: null, hit: 0 });
+}
+
+function starsCard(M, b, bar) {
+  b.append(
+    el('h2', 'jh', 'Watching with Wisp'),
+    el('p', 'sub', 'Press the button, or tap the sky, whenever you see a star fall.'),
+  );
+  const c = el('canvas', 'starsky');
+  c.width = 640;
+  c.height = 300;
+  c.setAttribute('aria-hidden', 'true');
+  c.onclick = starSeen;
+  M.cv = c;
+  M.say.textContent = 'Wait for it...';
+  b.append(c, M.say);
+  bar.append(pill('There!', starSeen, 'gold'));
+}
+
+function starSeen() {
+  const M = mini;
+  if (!M || M.k !== 'stars' || M.won) return;
+  if (!(M.fall > 0) || M.hit) {
+    M.say.textContent = 'Not yet...';
+    return;
+  }
+  M.hit = 1;
+  M.n++;
+  bell(note(7 + M.n * 2), 0.16, 0);
+  M.say.textContent =
+    M.n < STARS.need
+      ? 'Wisp: ' + ['One!', 'Two! Oh, that was a good one.'][M.n - 1]
+      : 'Wisp: Three. That makes it a proper night.';
+  if (M.n >= STARS.need) M.won = 1.6;
+}
+
+function starsTick(M, dt) {
+  if (M.won && (M.won -= dt) <= 0) {
+    miniEnd();
+    tvDone('cloudwatcher');
+    panel('cloudwatcher');
+    return;
+  }
+  if (M.fall > 0) {
+    if ((M.fall -= dt) <= 0) {
+      M.t = rnd(...STARS.gap);
+      if (!M.hit) M.say.textContent = 'That one was shy. There is always another.';
+    }
+  } else if (!M.won && (M.t -= dt) <= 0) {
+    M.fall = STARS.fall;
+    M.hit = 0;
+    M.p = [rnd(90, 420), rnd(10, 90), rnd(0.7, 1.3)];
+    sfx.jingle();
+  }
+  const x = M.cv.getContext('2d'),
+    g1 = x.createLinearGradient(0, 0, 0, 300);
+  g1.addColorStop(0, '#1b1a45');
+  g1.addColorStop(1, '#4a3f86');
+  x.fillStyle = g1;
+  x.fillRect(0, 0, 640, 300);
+  for (let i = 0; i < 46; i++) {
+    x.globalAlpha = 0.35 + 0.4 * Math.abs(Math.sin(T * 0.8 + i * 2.1));
+    x.fillStyle = '#e6e9ff';
+    x.beginPath();
+    x.arc(hz(i, 91) * 640, hz(i, 92) * 250, 1 + hz(i, 93) * 1.6, 0, TAU);
+    x.fill();
+  }
+  x.globalAlpha = 1;
+  if (M.fall > 0) {
+    const u = 1 - M.fall / STARS.fall,
+      px = M.p[0] + u * 190 * M.p[2],
+      py = M.p[1] + u * 150,
+      a = Math.sin(Math.min(1, u * 1.15) * Math.PI),
+      l = x.createLinearGradient(px, py, px - 110, py - 82);
+    l.addColorStop(0, 'rgba(255,244,205,' + a + ')');
+    l.addColorStop(1, 'rgba(190,214,255,0)');
+    x.strokeStyle = l;
+    x.lineWidth = M.hit ? 9 : 5;
+    x.lineCap = 'round';
+    x.beginPath();
+    x.moveTo(px, py);
+    x.lineTo(px - 110, py - 82);
+    x.stroke();
+    x.fillStyle = 'rgba(255,250,228,' + a + ')';
+    x.beginPath();
+    x.arc(px, py, M.hit ? 11 : 6.5, 0, TAU);
+    x.fill();
+  }
+  // the two of them, looking up
+  x.fillStyle = '#211d48';
+  x.beginPath();
+  x.ellipse(320, 316, 420, 54, 0, 0, TAU);
+  x.fill();
+  for (const [ex, ey, rx, ry, r] of [
+    [292, 250, 18, 22, 0],
+    [292, 222, 15, 14, 0],
+    [286, 202, 4, 14, -0.2],
+    [298, 202, 4, 14, 0.25],
+    [338, 254, 15, 18, 0],
+    [338, 226, 18, 17, 0],
+    [336, 204, 7, 4, -0.5],
+    [345, 203, 7, 4, 0.5],
+  ]) {
+    x.beginPath();
+    x.ellipse(ex, ey, rx, ry, r, 0, TAU);
+    x.fill();
+  }
+}
+
+/* ===== The Riverside Market and the Snail Caravan. Words, prices and places are in MARKET in data.js =====
+   S.market: s: how far it has come (see MARKET), w: the five tangles of weeds, c: the colour of the cloth,
+   bell: 0 missing, 1 Luna knows where it is, 2 found. n: parcels opened, left and night: tonight's stock, got: the rare finds,
+   best and bestB: the fewest turns at Silk's tiles, on the small and the big board. tile: the last night that paid well */
+function freshMarket() {
+  return {
+    s: 0,
+    w: [0, 0, 0, 0, 0],
+    c: 0,
+    bell: 0,
+    n: 0,
+    left: 0,
+    night: -1,
+    got: [],
+    best: 0,
+    bestB: 0,
+    tile: -1,
+  };
+}
+
+function tidyMarket(v, g) {
+  const q = v.market && typeof v.market === 'object' ? v.market : {},
+    out = freshMarket(),
+    int = (x, lo, hi) => (Number.isInteger(x) ? clamp(x, lo, hi) : lo),
+    now = Math.floor(g.moon / PHASE_T);
+  out.s = int(q.s, 0, 5);
+  out.w = out.w.map((_, i) => (out.s > 1 || q.w?.[i] ? 1 : 0));
+  out.c = int(q.c, 0, MARKET.cloth.length - 1);
+  out.bell = out.s > 3 ? 2 : int(q.bell, 0, 2);
+  out.n = int(q.n, 0, 1e6);
+  out.left = int(q.left, 0, 9);
+  out.night = int(q.night, -1, now);
+  out.tile = int(q.tile, -1, now);
+  out.best = int(q.best, 0, 999);
+  out.bestB = int(q.bestB, 0, 999);
+  out.got = [...new Set(Array.isArray(q.got) ? q.got : [])].filter((k) => BUILD[k]?.snail);
+  g.market = out;
+}
+
+const FINDS = Object.keys(BUILD).filter((k) => BUILD[k].snail),
+  marketOpen = () => S.act > 3 || (S.act === 3 && !!S.met[1]),
+  // is there something to do there just now?
+  marketNext = () => {
+    const M = S.market;
+    if (!marketOpen()) return '';
+    if (M.s === 0) return 'Look at the old stones by the river';
+    if (M.s === 1) return 'Pull up the weeds ' + M.w.reduce((a, q) => a + q, 0) + '/5';
+    if (M.s === 2) return 'Mend the old stall';
+    if (M.s === 3 && S.act > 3)
+      return [
+        'Look at the empty bell frame',
+        'Fish for the bell in the Mirror Pond',
+        'Hang the bell, and ring it',
+      ][M.bell];
+    return M.s === 4 && S.fest ? 'Open the Night Market' : '';
+  },
+  parcelCost = () =>
+    S.market.got.length >= FINDS.length
+      ? MARKET.price.full
+      : MARKET.price.base + MARKET.price.step * S.market.got.length;
+
+// --- the models. All of them stand still in one place, so they are made once ---
+const mkAt = (x, z) => ({ x: MARKET.x + x, y: MARKET.y + z }),
+  mkPut = (n, x, z, turn = 0, wide = 130) => {
+    n.p = [MARKET.x + x, 0, MARKET.y + z];
+    n.r[1] = turn;
+    n.wide = wide;
+    n.on = false;
+    world.push(n);
+    return n;
+  },
+  MKSTALL = [-68, -58],
+  MKSNAIL = [64, -60],
+  MKLAMPS = [
+    [-94, 94],
+    [94, 94],
+  ],
+  mkSq = mkPut(mk.marketsq(), 0, 0, 0, 240),
+  mkArch = mkPut(mk.marketarch(), 0, -118),
+  mkFount = mkPut(mk.marketfountain(), 0, 26),
+  mkWeed = MARKET.weeds.map(([x, z], i) => mkPut(mk.marketweed(), x, z, i * 1.3)),
+  mkLamp = MKLAMPS.map(([x, z]) => mkPut(mk.marketlamp(), x, z)),
+  mkString = [
+    [[-46, -118], MKLAMPS[0]],
+    [[46, -118], MKLAMPS[1]],
+    [[-46, -118], MKLAMPS[1]],
+    [[46, -118], MKLAMPS[0]],
+  ].map(([a, b]) => mkPut(mk.marketstring(a, b, 92, 72), 0, 0, 0, 240)),
+  mkSnail = mkPut(mk.snailcaravan(), ...MKSNAIL, 0, 150),
+  mkStall = MARKET.cloth.map((q) => mkPut(mk.tilestall(q.c), ...MKSTALL, 0.2)),
+  // the travelers Luna has helped come back to look around
+  mkGuest = { mapmaker: mk.mapmaker(), minstrel: mk.minstrel(), cloudwatcher: mk.cloudwatcher() };
+
+mkSnail.s = [0.92, 0.92, 0.92];
+mkSq.still = true;
+for (const k in mkGuest) mkPut(mkGuest[k], 0, 60);
+
+// how far Dawdle still has to go, from 1 to 0, while he arrives
+let mkWay = 0;
+
+function marketShow() {
+  const M = S.market,
+    full = M.s > 4;
+  mkSq.on = mkFount.on = true;
+  if (mkSq.moss.on !== M.s < 2) {
+    mkSq.moss.on = M.s < 2;
+    mkSq.cache = null;
+  }
+  mkArch.on = M.s > 1;
+  mkArch.bell.on = M.s > 3;
+  mkFount.wet.on = M.s > 3;
+  mkFount.dry.on = M.s < 4;
+  mkWeed.forEach((n, i) => (n.on = M.s < 2 && !M.w[i]));
+  mkLamp.forEach((n) => (n.on = M.s > 2));
+  mkString.forEach((n, i) => (n.on = full || (M.s > 3 && i < 2)));
+  mkSnail.on = M.s > 3;
+  mkStall.forEach((n, i) => {
+    n.on = i === M.c;
+    n.fix.on = M.s > 2;
+    n.old.on = M.s < 3;
+  });
+}
+
+// what Luna walks around, and where the light falls. Called whenever the layout changes
+function marketSolids() {
+  const c = (x, z, r) => ({ ...mkAt(x, z), c: r, R: r }),
+    box = (x, z, w, d, a) => ({ ...mkAt(x, z), a, w, d, R: Math.hypot(w, d) }),
+    M = S.market;
+  solids.push(c(0, 26, 31), box(...MKSTALL, 33, 13, 0.2));
+  if (M.s > 1) solids.push(c(-46, -118, 6), c(46, -118, 6));
+  if (M.s > 2) solids.push(...MKLAMPS.map(([x, z]) => c(x, z, 5)));
+  if (M.s > 3) solids.push(box(MKSNAIL[0] + 3, MKSNAIL[1] + 4, 44, 20, 0));
+  mkWeed.forEach((n, i) => n.on && solids.push(c(...MARKET.weeds[i], 7)));
+}
+
+function marketLamps() {
+  const M = S.market,
+    L = (x, h, z, r, c, a) => [MARKET.x + x, h, MARKET.y + z, r, c, a],
+    warm = [1, 0.74, 0.46],
+    q = M.s > 4 ? 0.42 : 0.34;
+  return [
+    ...(M.s > 2
+      ? [L(-76, 44, -30, 150, [1, 0.7, 0.52], 0.3), ...MKLAMPS.map(([x, z]) => L(x, 50, z, 150, warm, q))]
+      : []),
+    ...(M.s > 3 ? [L(0, 24, 40, 130, [0.45, 0.8, 1], 0.3), L(80, 36, -24, 150, [1, 0.72, 0.5], 0.34)] : []),
+  ];
+}
+
+// every frame
+function marketDraw(dt) {
+  const near = Math.hypot(cam.x - MARKET.x, cam.y - MARKET.y) < 1500;
+  if (!near) return;
+  idle.marketfountain(mkFount, T);
+  idle.marketarch(mkArch, T);
+  mkWeed.forEach((n, i) => n.on && idle.marketweed(n, T + i));
+  if (mkSnail.on) {
+    // he comes down the lane head first, and then turns to park
+    const arr = fest?.kind === 'market';
+    mkWay = arr ? 1 - clamp((fest.t - 3) / 14, 0, 1) : 0;
+    const u = mkWay * mkWay * (3 - 2 * mkWay),
+      turn = clamp(mkWay * 3.2, 0, 1);
+    mkSnail.p = [MARKET.x + MKSNAIL[0] + 16 * u, 0, MARKET.y + MKSNAIL[1] - 260 * u];
+    mkSnail.r[1] = turn * 1.35;
+    mkSnail.go = mkWay > 0;
+    idle.snailcaravan(mkSnail, T);
+    if (mkWay > 0 && Math.random() < dt * 20)
+      sparkle(
+        mkSnail.p[0] + rnd(-14, 14),
+        3,
+        mkSnail.p[2] - 46,
+        pick(['#dff6ff', '#ffe9ae', '#e6d0ff']),
+        2,
+        0.5,
+      );
+  }
+  mkArch.ring = (mkRing = Math.max(0, mkRing - dt)) > 0 || (fest?.kind === 'market' && fest.t < 4);
+  for (const k in mkGuest) {
+    const n = mkGuest[k],
+      q = S.travelers[k];
+    n.on = S.market.s > 3 && q.n > 0 && !q.s && !tvGone[k] && !(fest && fest.kind === 'market');
+    if (!n.on) continue;
+    idle[k](n, T);
+    // Fennel plays, and Wisp has brought a cushion
+    if (k !== 'mapmaker') {
+      const left = k === 'minstrel';
+      n.p = [MARKET.x + (left ? -74 : 72), 0, MARKET.y + (left ? 46 : 56)];
+      n.r[1] = left ? 0.5 : -0.4;
+      continue;
+    }
+    // Saffron strolls around the front of the fountain, stops to look at things, and steps aside for Luna
+    const w = T * 0.16,
+      a = Math.PI * (0.5 + 0.3 * Math.sin(w + 0.34 * Math.sin(w * 2)));
+    let x = MARKET.x + Math.cos(a) * 52,
+      z = MARKET.y + 26 + Math.sin(a) * 66;
+    const d = Math.hypot(x - S.x, z - S.y);
+    if (d < 46) {
+      x += ((x - S.x) / (d || 1)) * (46 - d);
+      z += ((z - S.y) / (d || 1)) * (46 - d);
+    }
+    const dx = x - n.p[0],
+      dz = z - n.p[2],
+      go = Math.hypot(dx, dz) / Math.max(dt, 0.001),
+      walks = go > 7 && go < 400,
+      turn = (walks ? Math.atan2(dx, dz) : 0) - n.r[1];
+    n.p = [x, walks ? Math.abs(Math.sin(T * 6)) * 3 : 0, z];
+    n.r[1] += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 4);
+  }
+}
+
+let mkRing = 0;
+
+// --- where Luna can press E ---
+function marketSites() {
+  const l = [],
+    M = S.market,
+    add = (k, x, z, i) => l.push([k, mkAt(x, z), i]);
+  add('market', 0, 80);
+  if (M.s === 1)
+    mkWeed.forEach((n, i) => n.on && add('marketweed', MARKET.weeds[i][0], MARKET.weeds[i][1] + 16, i));
+  if (M.s > 2) add('tilestall', -62, -24);
+  if (M.s > 3) add('snailcaravan', 62, -20);
+  for (const k in mkGuest)
+    if (mkGuest[k].on) l.push(['marketguest', { x: mkGuest[k].p[0], y: mkGuest[k].p[2] + 26 }, k]);
+  return l;
+}
+
+function marketHit(big) {
+  const M = S.market,
+    at1 = (n, y0, y1, r, o) => big(n.p[0], y0, y1, n.p[2], r, o);
+  at1(mkFount, 2, 58, 34, { k: 'market' });
+  mkWeed.forEach((n, i) => n.on && M.s === 1 && at1(n, 2, 26, 24, { k: 'marketweed', z: i }));
+  if (M.s > 2) big(MARKET.x + MKSTALL[0], 4, 80, MARKET.y + MKSTALL[1], 38, { k: 'tilestall' });
+  if (M.s > 3) at1(mkSnail, 4, 96, 50, { k: 'snailcaravan' });
+  for (const k in mkGuest) if (mkGuest[k].on) at1(mkGuest[k], 4, 60, 22, { k: 'marketguest', z: k });
+}
+
+function marketPull(i) {
+  const M = S.market;
+  if (M.s !== 1 || M.w[i]) return;
+  M.w[i] = 1;
+  const p = mkAt(...MARKET.weeds[i]),
+    left = 5 - M.w.reduce((a, q) => a + q, 0);
+  sparkle(p.x, 14, p.y, '#8fcf9a', 34, 1.2);
+  sparkle(p.x, 8, p.y, '#b98a5e', 14, 0.8);
+  sfx.plant(3);
+  hop = 1;
+  if (!left) {
+    M.s = 2;
+    sparkle(MARKET.x, 70, MARKET.y - 118, '#ffe0a0', 60, 1.8);
+    sfx.hybrid();
+  }
+  say(
+    left
+      ? 'Out it comes! ' + left + ' to go.'
+      : 'There is a sign under here! Go and see what the market needs next.',
+  );
+  msgT = 4;
+  hudKey = '';
+  refresh();
+  save();
+}
+
+const canMarket = (q) => S.dust >= q.dust && q.crops.every(([c, n]) => S.basket[c] >= n),
+  payMarket = (q) => {
+    S.dust -= q.dust;
+    for (const [c, n] of q.crops) S.basket[c] -= n;
+  },
+  clothRow = (b, again) => {
+    const d = el('div', 'bbar');
+    d.append(el('small', '', 'Cloth:'));
+    MARKET.cloth.forEach((q, i) => {
+      const p = pill(
+        q.n,
+        () => {
+          S.market.c = i;
+          marketShow();
+          sfx.tap();
+          save();
+          again();
+        },
+        'small' + (S.market.c === i ? ' gold' : ''),
+      );
+      p.style.borderColor = q.c[0];
+      p.setAttribute('aria-pressed', S.market.c === i);
+      d.append(p);
+    });
+    b.append(d);
+  };
+
+// --- the page at the fountain ---
+function marketPage(b) {
+  const M = S.market,
+    bar = el('div', 'bar2'),
+    again = () => panel('market'),
+    line = (t) => b.append(el('p', 'bram', t)),
+    asks = (q) => {
+      b.append(need('dust', 'Glow Dust', S.dust, q.dust));
+      for (const [c, n] of q.crops || []) b.append(need('crop' + c, CROPS[c].n, S.basket[c], n));
+    },
+    go = (t, f, ok = true) => {
+      const p = pill(t, f, 'small gold');
+      p.disabled = !ok;
+      bar.append(p);
+    },
+    step = (s) => {
+      M.s = s;
+      hudKey = '';
+      refresh();
+      save(true);
+    };
+  b.append(el('h2', 'jh', M.s ? 'The Riverside Market' : 'Old stones by the river'));
+  if (M.s === 0) {
+    line(marketOpen() ? MARKET.hi : MARKET.early);
+    if (marketOpen())
+      go('Let’s clear it', () => {
+        step(1);
+        follow1('market');
+        sfx.chime();
+        again();
+      });
+  } else if (M.s === 1) line(MARKET.weed);
+  else if (M.s === 2) {
+    line(MARKET.clear);
+    asks(MARKET.stall);
+    clothRow(b, again);
+    const kept = canMarket(MARKET.stall) && savedFor({ crops: MARKET.stall.crops });
+    if (kept) b.append(el('p', 'sub', 'You also need some of these for ' + kept.n + '’s festival favour.'));
+    go(
+      'Mend the stall',
+      () => {
+        if (!canMarket(MARKET.stall)) return;
+        payMarket(MARKET.stall);
+        step(3);
+        befriend(4, 3);
+        follow1('');
+        sfx.big();
+        hop = 1;
+        sparkle(MARKET.x + MKSTALL[0], 60, MARKET.y + MKSTALL[1], MARKET.cloth[M.c].c[0], 80, 2);
+        speakAt(MARKET.mended);
+      },
+      canMarket(MARKET.stall),
+    );
+  } else if (M.s === 3) {
+    if (S.act < 4) line(MARKET.later);
+    else if (M.bell < 2) {
+      line(MARKET.bell);
+      if (!M.bell) {
+        M.bell = 1;
+        hudKey = '';
+        follow1('market');
+        save();
+      }
+    } else {
+      line(MARKET.found);
+      b.append(need('dust', 'Glow Dust', S.dust, MARKET.ring));
+      go(
+        'Ring the bell',
+        () => {
+          if (S.dust < MARKET.ring || M.s !== 3) return;
+          S.dust -= MARKET.ring;
+          step(4);
+          follow1('');
+          bell(note(9), 0.2, 0);
+          bell(note(9), 0.14, 0.5);
+          startScene('market', { x: MARKET.x - 4, y: MARKET.y + 30 }, MARKET.arrive, 41, 0);
+        },
+        S.dust >= MARKET.ring,
+      );
+    }
+    if (S.act < 4 || M.bell < 2) clothRow(b, again);
+  } else {
+    const more = M.s === 4 && S.fest;
+    line(M.s > 4 ? MARKET.full : more ? MARKET.nightly : MARKET.open);
+    if (more) {
+      asks(MARKET.night);
+      go(
+        'Open the Night Market',
+        () => {
+          if (!canMarket(MARKET.night) || M.s !== 4) return;
+          payMarket(MARKET.night);
+          M.night = -1; // he unpacks more at once
+          step(5);
+          follow1('');
+          startScene('nightmarket', { x: MARKET.x - 4, y: MARKET.y + 30 }, MARKET.lights, 37, 16);
+        },
+        canMarket(MARKET.night),
+      );
+    }
+    clothRow(b, again);
+    bar.append(
+      pill(
+        'Ring the bell',
+        () => {
+          close();
+          mkRing = 2.4;
+          bell(note(9), 0.16, 0);
+          bell(note(9), 0.12, 0.45);
+          bell(note(9), 0.08, 0.9);
+        },
+        'small',
+      ),
+    );
+  }
+  bar.append(pill('Goodbye', close, 'small'));
+  b.append(bar);
+}
+
+// Silk is so pleased that she comes to say so
+function speakAt(t) {
+  close();
+  say('Silk: ' + t);
+  msgT = 7;
+  sfx.talk(CAST.silk.p);
+}
+
+// --- Silk's tiles: find the pairs. Nothing can go wrong, and there is no clock ---
+function stallPage(b) {
+  const M = S.market,
+    bar = el('div', 'bar2'),
+    best = [
+      M.best && 'Small board: ' + M.best + ' turns',
+      M.bestB && 'Big board: ' + M.bestB + ' turns',
+    ].filter((q) => q);
+  b.append(
+    el('h2', 'jh', 'Silk’s tiles'),
+    el('p', 'bram', MARKET.tiles[phaseNo() % MARKET.tiles.length]),
+    el(
+      'p',
+      'sub',
+      best.length
+        ? 'Your best so far. ' + best.join(', ') + '.'
+        : 'Turn over two tiles at a time, and find all the pairs.',
+    ),
+    el(
+      'p',
+      'sub',
+      M.tile < phaseNo()
+        ? 'The first game each night wins 25 Moon Coins and a rare moon seed.'
+        : 'You have won tonight’s prize. Each game still wins 6 Moon Coins.',
+    ),
+  );
+  bar.append(pill('Play', () => startTiles(false), 'small gold'));
+  if (M.s > 4) bar.append(pill('Bigger board', () => startTiles(true), 'small gold'));
+  bar.append(pill('Goodbye', close, 'small'));
+  b.append(bar);
+}
+
+function startTiles(bigB) {
+  const n = bigB ? 10 : 8,
+    l = [...Array(n * 2)].map((_, i) => i >> 1);
+  for (let i = l.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [l[i], l[j]] = [l[j], l[i]];
+  }
+  miniOpen({ k: 'tiles', big: bigB, l, ok: l.map(() => 0), up: [], turns: 0, t: 0 });
+}
+
+function tilesCard(M, b) {
+  b.append(el('h2', 'jh', 'Silk’s tiles'));
+  const d = el('div', 'tiles' + (M.big ? ' big' : ''));
+  M.say.textContent = 'Turn over any two.';
+  M.b = M.l.map((k, i) => {
+    const q = el('button', 'tile'),
+      f = el('span');
+    q.type = 'button';
+    f.append(icon(MARKET.pics[k]));
+    q.append(f);
+    q.onclick = () => tileTurn(i);
+    d.append(q);
+    return q;
+  });
+  b.append(d, M.say);
+  tilesPaint(M);
+}
+
+function tilesPaint(M) {
+  M.b.forEach((q, i) => {
+    const on = M.ok[i] || M.up.includes(i);
+    q.classList.toggle('on', !!on);
+    q.classList.toggle('ok', !!M.ok[i]);
+    q.setAttribute(
+      'aria-label',
+      'Tile ' + (i + 1) + (on ? ': picture ' + (M.l[i] + 1) + (M.ok[i] ? ', found' : '') : ''),
+    );
+  });
+}
+
+function tileTurn(i) {
+  const M = mini;
+  if (!M || M.k !== 'tiles' || M.won || M.ok[i] || M.up.includes(i)) return;
+  if (M.up.length > 1) M.up = []; // no need to wait for the last two to turn back
+  M.up.push(i);
+  pluck(note(6 + (M.l[i] % 7)), 0.12);
+  if (M.up.length > 1) {
+    const [a, c] = M.up;
+    M.turns++;
+    if (M.l[a] === M.l[c]) {
+      M.ok[a] = M.ok[c] = 1;
+      M.up = [];
+      sfx.chime();
+      const left = M.ok.filter((q) => !q).length / 2;
+      M.say.textContent = left
+        ? pick(['A pair!', 'Two friends!', 'There they are!']) + ' ' + left + ' to go.'
+        : 'Everything has a friend!';
+      if (!left) M.won = 1.2;
+    } else {
+      M.t = 1;
+      M.say.textContent = 'Not those two. Have another go.';
+    }
+  }
+  tilesPaint(M);
+}
+
+function tilesTick(M, dt) {
+  if (M.won) {
+    if ((M.won -= dt) <= 0) tilesWon(M);
+  } else if (M.up.length > 1 && (M.t -= dt) <= 0) {
+    M.up = [];
+    tilesPaint(M);
+  }
+}
+
+function tilesWon(M) {
+  const q = S.market,
+    k = M.big ? 'bestB' : 'best',
+    record = !q[k] || M.turns < q[k],
+    first = q.tile < phaseNo(),
+    coins = first ? 25 : 6,
+    c = 3 + Math.floor(Math.random() * 4);
+  if (record) q[k] = M.turns;
+  S.coins += coins;
+  if (first) {
+    q.tile = phaseNo();
+    S.seeds[c]++;
+  }
+  miniEnd();
+  sfx.hybrid();
+  save();
+  panel('tilestall');
+  $('shop').querySelector('.bram').textContent =
+    'All of them, in ' +
+    M.turns +
+    ' turns!' +
+    (record ? ' That is your best yet!' : '') +
+    ' Here: ' +
+    coins +
+    ' Moon Coins' +
+    (first ? ', and a ' + CROPS[c].n + ' seed.' : '.');
+}
+
+// --- Dawdle's shop ---
+function marketNight() {
+  const M = S.market;
+  if (M.s < 4 || M.night === phaseNo()) return;
+  M.night = phaseNo();
+  M.left = MARKET.stock[M.s > 4 ? 1 : 0];
+}
+
+function snailPage(b) {
+  marketNight();
+  const M = S.market,
+    bar = el('div', 'bar2'),
+    cost = parcelCost(),
+    all = M.got.length >= FINDS.length,
+    buy = pill(cost + ' dust', buyParcel, 'small gold');
+  buy.disabled = S.dust < cost || !M.left;
+  b.append(
+    el('p', 'actn', 'The Snail Caravan'),
+    el('h2', 'actt', 'Dawdle'),
+    el(
+      'p',
+      'bram',
+      !M.n
+        ? MARKET.first
+        : !M.left
+          ? MARKET.sold
+          : all
+            ? MARKET.all
+            : MARKET.snail[M.n % MARKET.snail.length],
+    ),
+    el('p', 'sub', 'You have ' + S.dust + ' Glow Dust.'),
+    row(
+      'parcel',
+      'Mystery parcel',
+      (all ? 'Another of his rare finds' : 'Something you can’t get anywhere else') +
+        '. ' +
+        (M.left ? M.left + ' left tonight.' : 'None left tonight.'),
+      buy,
+    ),
+  );
+  if (M.got.length) {
+    b.append(el('h3', 'lkh', 'Rare finds: ' + M.got.length + ' of ' + FINDS.length));
+    const g = el('div', 'jgrid');
+    for (const k of FINDS) {
+      const on = M.got.includes(k),
+        d = el('div', 'jc' + (on ? '' : ' secret'));
+      d.append(icon(on ? k : 'parcel'), el('b', '', on ? KIND[k].n : '???'));
+      g.append(d);
+    }
+    b.append(g);
+  }
+  bar.append(pill('Goodbye', close, 'small'));
+  b.append(bar);
+}
+
+// the parcel on the card: k: what is in it, taps: how often Luna has shaken it. It is hers from the moment she pays
+let parcel1 = null;
+
+function buyParcel() {
+  marketNight();
+  const M = S.market,
+    cost = parcelCost();
+  if (M.s < 4 || !M.left || S.dust < cost) return;
+  const rest = FINDS.filter((k) => !M.got.includes(k)),
+    k = pick(rest.length ? rest : FINDS);
+  S.dust -= cost;
+  M.left--;
+  M.n++;
+  if (rest.length) M.got.push(k);
+  S.store[k] = (S.store[k] || 0) + 1;
+  parcel1 = { k, taps: 0, first: rest.length > 0 };
+  sfx.jingle();
+  save();
+  panel('parcel');
+}
+
+function parcelPage(b) {
+  const P1 = parcel1;
+  if (!P1) return close();
+  const bar = el('div', 'bar2'),
+    open1 = P1.taps > 2;
+  b.append(
+    el('p', 'actn', open1 ? 'Inside the parcel' : 'A mystery parcel'),
+    el('h2', 'actt', open1 ? KIND[P1.k].n : 'What could it be?'),
+  );
+  const pic = el(open1 ? 'div' : 'button', 'keep parcel' + (open1 ? ' open' : ''));
+  pic.append(icon(open1 ? P1.k : 'parcel'));
+  b.append(pic);
+  if (!open1) {
+    pic.type = 'button';
+    pic.setAttribute('aria-label', 'Shake the parcel');
+    const tap = () => {
+      P1.taps++;
+      pluck(note(6 + P1.taps * 2), 0.16);
+      if (P1.taps > 2) {
+        sfx.hybrid();
+        panel('parcel');
+      } else {
+        pic.classList.remove('shake');
+        void pic.offsetWidth; // starts the wobble again
+        pic.classList.add('shake');
+        said.textContent = P1.taps > 1 ? 'The bow is coming loose...' : 'Something inside goes: thump.';
+      }
+    };
+    const said = el('p', 'sub minisay', 'Give it a little shake.');
+    said.setAttribute('role', 'status');
+    pic.onclick = tap;
+    b.append(said);
+    bar.append(pill('Shake it', tap, 'small gold'));
+  } else {
+    b.append(
+      el('p', 'bram', MARKET.find[P1.k]),
+      el('p', 'sub', (P1.first ? '' : 'Another one! ') + 'It is waiting for you in Build Mode, under Finds.'),
+    );
+    bar.append(
+      pill('Lovely!', () => panel('snailcaravan'), 'small gold'),
+      pill(
+        'Place it now',
+        () => {
+          const k = P1.k;
+          close();
+          build(true);
+          bld.tab = FINDTAB;
+          newItem(k);
+          palette();
+        },
+        'small',
+      ),
+    );
+  }
+  b.append(bar);
+}
+
+function marketGuest(k) {
+  const t = TRAVELERS[k];
+  say(t.n + ': ' + pick(MARKET.chat[k]));
+  msgT = 5;
+  sfx.talk?.(k === 'minstrel' ? 300 : k === 'mapmaker' ? 250 : 340);
+}
+
+/* ===== Silk's Lantern Road. Words, prices, places and the tune are in ROAD in data.js =====
+   S.road: s: how far it has come (see ROAD), up: how upright each post in the meadow is, 0 to 3, k: the shade,
+   silk: which loose threads are caught, wove: shades woven for the marsh, 0 to 3, fl: lamps lit in the cavern,
+   walk: 1 once Luna has walked all of it in one go */
+function freshRoad() {
+  return { s: 0, up: [0, 0, 0, 0, 0, 0], k: 0, silk: [0, 0, 0, 0, 0, 0, 0, 0, 0], wove: 0, fl: 0, walk: 0 };
+}
+
+function tidyRoad(v, g) {
+  const q = v.road && typeof v.road === 'object' ? v.road : {},
+    out = freshRoad(),
+    int = (x, lo, hi) => (Number.isInteger(x) ? clamp(x, lo, hi) : lo);
+  out.s = int(q.s, 0, 7);
+  out.k = int(q.k, 0, ROAD.shades.length - 1);
+  out.up = out.up.map((_, i) => (out.s > 1 ? 3 : out.s ? int(q.up?.[i], 0, 3) : 0));
+  out.silk = out.silk.map((_, i) => (out.s > 3 || (out.s === 3 && q.silk?.[i]) ? 1 : 0));
+  out.wove = out.s > 4 ? 3 : out.s === 4 ? int(q.wove, 0, 2) : 0;
+  out.fl = out.s > 6 ? ROAD.parts[2] : out.s === 6 ? int(q.fl, 0, ROAD.parts[2] - 1) : 0;
+  out.walk = out.s > 6 && q.walk ? 1 : 0;
+  g.road = out;
+}
+
+const [RD0, RD1, RD2] = ROAD.parts,
+  RDN = RD0 + RD1 + RD2,
+  RDC = RD0 + RD1, // the first lamp in the cavern
+  // the middle of the main path, at any x
+  roadY = (x) => {
+    const p = PATHS[0];
+    for (let i = 1; i < p.length; i++)
+      if (p[i][0] >= x && p[i][0] > p[i - 1][0])
+        return p[i - 1][1] + ((p[i][1] - p[i - 1][1]) * (x - p[i - 1][0])) / (p[i][0] - p[i - 1][0]);
+    return p[p.length - 1][1];
+  },
+  roadOpen = () => S.act > 1,
+  // where the next thing happens: the first lamp of the part that is being mended
+  roadMain = () => {
+    const s = S.road.s;
+    if (s < 2 || s > 6) return 0;
+    if (s === 2) return S.act > 3 || (S.act === 3 && S.met[1]) ? RD0 : 0;
+    if (s < 5) return RD0;
+    return s === 6 || S.act > 3 ? RDC - 1 : RD0;
+  },
+  roadNext = () => {
+    const R = S.road,
+      sum = (l) => l.reduce((a, q) => a + q, 0);
+    if (!roadOpen()) return '';
+    if (R.s === 0) return 'Look at the old lamp post by the cottage';
+    if (R.s === 1) return 'Straighten the posts ' + R.up.filter((q) => q > 2).length + '/' + RD0;
+    if (R.s === 2) return roadMain() ? 'Show the carved moth to Silk' : '';
+    if (R.s === 3) return 'Catch the loose silk ' + sum(R.silk) + '/' + RD1;
+    if (R.s === 4) return 'Weave the lights with Silk ' + R.wove + '/3';
+    if (R.s === 5) return roadMain() === RDC - 1 ? 'Bring the light into the cavern' : '';
+    if (R.s === 6) return 'Carry the flame ' + R.fl + '/' + RD2;
+    return '';
+  },
+  // is this lamp burning?
+  roadLit = (i) => {
+    const R = S.road;
+    if (i < RD0) return R.s > 1;
+    if (i < RDC) return R.s > 4 || i - RD0 < R.wove * 3;
+    return R.s > 6 || i - RDC < R.fl;
+  };
+
+// --- the models: the posts stay where they are, and only step aside for something that Luna has built ---
+const roadN = ROAD.x.map((x) => {
+    const n = mk.roadlamp(0, false);
+    n.p = [x, 0, roadY(x) - 33];
+    n.wide = 70;
+    n.lean = 0;
+    n.flash = 0;
+    world.push(n);
+    return n;
+  }),
+  silkN = freshRoad().silk.map((_, i) => {
+    const n = mk.mothsilk();
+    n.on = false;
+    n.away = [0, 0];
+    n.x0 = ROAD.x[RD0] + 20 + i * 92;
+    world.push(n);
+    return n;
+  }),
+  flameN = mk.roadflame(),
+  gustN = [0, 1].map(() => mk.roadgust()),
+  roadL = []; // the light of each lamp, as it stands in the list of lamps
+
+for (const n of [flameN, ...gustN]) {
+  n.on = false;
+  world.push(n);
+}
+
+const roadFoot = (x, y) => ({ x: x + 5, y, a: 0, w: 15, d: 8, R: 17 });
+
+let roadWave = null, // lamps lighting up one after another: { a: the first, n: how many, t }
+  flame = null, // the flame Luna carries: f: how strong it is, 1 to 0
+  flameT = 0,
+  roadHum = { at: -1, n: 0, t: 0, seen: new Set() };
+
+function roadPlace() {
+  // stepping stones and rugs are flat, so a lamp can stand on them
+  const F = things()
+      .filter((o) => !KIND[o.k] || KIND[o.k].s || KIND[o.k].h > 20)
+      .map((o) => foot(o)),
+    doors = [
+      ...NEAR().map((q) => q[1]),
+      ...S.objs
+        .filter((o) => PLACES[o.k] && !/lamp\d$/.test(o.k))
+        .map((o) => at(o, KIND[o.k].dx || 0, KIND[o.k].f[3] + 16)),
+      WAY[1].d,
+      WAY[2].d,
+      { x: WAY[1].x, y: WAY[1].y },
+      { x: WAY[2].x, y: WAY[2].y },
+    ];
+  const posts = S.objs.filter((o) => o.k === 'post' || o.k === 'pathlight');
+  ROAD.x.forEach((x0, i) => {
+    let best = null;
+    // the second time round, it may also stand close to another lantern
+    for (const room of [52, 0]) {
+      for (const [d, side] of ROADTRY) {
+        const x = x0 + d,
+          y = roadY(x) + side,
+          b = roadFoot(x, y);
+        if (
+          (room && (side > 0 || posts.some((q) => Math.hypot(q.x - x, q.y - y) < room))) ||
+          doors.some((q) => Math.abs(q.x - x) < 34 && Math.abs(q.y - y) < 30) ||
+          tileAt(x, y) === 3 ||
+          F.some((q) => overlap(b, q)) ||
+          NATURE.some((q) => overlap(b, q)) ||
+          solids1.some((q) => Math.hypot(q.x - x, q.y - y) < 30)
+        )
+          continue;
+        best = [x, y];
+        break;
+      }
+      if (best) break;
+    }
+    const [x, y] = best || [x0, roadY(x0) - 33];
+    roadN[i].p[0] = x;
+    roadN[i].p[2] = y;
+  });
+}
+
+// north of the path first, where a lamp never stands in front of Luna
+const ROADTRY = [-33, 35].flatMap((side) => [0, 14, -14, 28, -28, 42, -42, 56, -56].map((d) => [d, side])),
+  // the posts by the three bridges
+  solids1 = FORDS.flatMap((f) => [-1, 1].map((s) => at(f, s * 112, -48)));
+
+function roadShow() {
+  roadPlace();
+  const R = S.road;
+  roadN.forEach((n, i) => {
+    const up = i < RD0 ? R.up[i] > 2 : roadLit(i);
+    n.up = up;
+    n.old.on = !up;
+    roadLook(n, i);
+  });
+  silkN.forEach((n, i) => (n.on = R.s === 3 && !R.silk[i]));
+  for (const o of S.objs) if (o.k === 'roadlamp') nodes.get(o)?.show(R.k, true);
+  if (R.s !== 6) flame = null;
+}
+
+// its shade, and whether the light is on just now
+function roadLook(n, i) {
+  const on = roadNow(i),
+    k = n.up || on ? S.road.k : -1;
+  if (n.on1 === on && n.k1 === k) return;
+  n.on1 = on;
+  n.k1 = k;
+  n.show(k, on);
+}
+
+const roadNow = (i) =>
+  roadLit(i) &&
+  !(roadWave && i >= roadWave.a && i - roadWave.a >= roadWave.n) &&
+  !(fest?.kind === 'road' && i < fest.lit);
+
+function roadSolids() {
+  for (const n of roadN) solids.push({ x: n.p[0], y: n.p[2], c: 5, R: 5 });
+}
+
+function roadLamps() {
+  roadL.length = 0;
+  return roadN.map((n, i) => (roadL[i] = [n.p[0] + 19, 52, n.p[2] + 6, 176, [1, 0.74, 0.46], 0]));
+}
+
+// every frame, in every mode
+function roadDraw(dt) {
+  if (roadWave && (roadWave.t -= dt) <= 0) {
+    const i = roadWave.a + roadWave.n;
+    roadWave.t = 0.3;
+    roadWave.n++;
+    if (i >= RDN || !roadLit(i)) roadWave = null;
+    else {
+      roadN[i].flash = 1;
+      bell(note(ROAD.tune[i - roadWave.a]), 0.1, 0);
+      sparkle(roadN[i].p[0] + 19, 54, roadN[i].p[2], '#ffd98a', 16, 1);
+    }
+  }
+  roadN.forEach((n, i) => {
+    roadLook(n, i);
+    const L1 = roadL[i];
+    n.flash = Math.max(0, n.flash - dt * 0.7);
+    if (L1) {
+      // brighter while Luna is near, and for a moment after it has sung
+      const d = Math.hypot(n.p[0] - S.x, n.p[2] - S.y),
+        k = n.on1 ? 0.17 + 0.13 * clamp(1.6 - d / 130, 0, 1) + 0.24 * n.flash : 0;
+      L1[5] = k;
+      L1[3] = n.on1 ? 176 : 0.01; // a dark lamp does not refill her lantern
+      n.lum.glow[2] = 0.14 + k * 0.45;
+    }
+    if (Math.abs(n.p[0] - cam.x) > 1500) return;
+    // an old post leans a little to one side, each one differently. A push makes it wobble
+    const old = 0.16 + 0.07 * ((i * 7) % 3),
+      way = i % 2 ? 1 : -1,
+      to = n.up || n.on1 ? 0 : i < RD0 ? (way * old * (3 - S.road.up[i])) / 3 : way * old,
+      v = (n.v || 0) + ((to - n.lean) * 90 - (n.v || 0) * 7) * Math.min(dt, 0.03);
+    n.v = v;
+    n.lean += v * Math.min(dt, 0.03);
+    n.tilt.r[2] = n.lean;
+    idle.roadlamp(n, T);
+    n.hang.r[2] += n.flash * Math.sin(T * 9) * 0.12 - n.lean * 0.8;
+  });
+  silkN.forEach((n, i) => {
+    if (!n.on) return;
+    const x = n.x0 + Math.sin(T * 0.31 + i * 1.7) * 52;
+    n.p = [
+      x + n.away[0],
+      36 + Math.sin(T * 1.1 + i) * 8,
+      roadY(x) + 12 + Math.sin(T * (0.42 + 0.06 * (i % 3)) + i * 2.1) * 104 + n.away[1],
+    ];
+    n.r[1] = Math.sin(T * 0.5 + i) * 0.5;
+    idle.mothsilk(n, T + i);
+  });
+  // the flame floats above her lantern, smaller and smaller as it weakens
+  flameN.on = !!flame && mode === 'play';
+  if (flameN.on) {
+    const s = 0.5 + 0.75 * flame.f,
+      w = flame.hit > 0 ? Math.sin(T * 40) * 0.14 : Math.sin(T * 11) * 0.05;
+    flameN.p = [S.x + 22, 60 + Math.sin(T * 3) * 2.5, S.y + 8];
+    flameN.s = [s * (1 + w), s * (1 - w), s];
+    flameN.r[2] = w;
+  }
+  gustN.forEach((n, j) => {
+    const q = S.road.s === 6 && flame ? gustAt(j) : null;
+    n.on = !!q && q.a > 0;
+    if (!n.on) return;
+    n.p = [q.x, 0, q.y];
+    n.s = [1.3 * q.a, 1.2 * q.a, 1.3 * q.a];
+    if (Math.random() < dt * 16) sparkle(q.x + rnd(-30, 30), rnd(14, 54), q.y, '#dff1ff', 2, 0.5);
+    idle.roadgust(n, T);
+  });
+}
+
+const GUST = 1.7;
+
+// the draught between two lamps in the cavern. Further in there are two of them, and they are quicker
+function gustAt(j) {
+  const i = RDC - 1 + S.road.fl;
+  if (i + 1 >= RDN || (j && S.road.fl < 4)) return null;
+  const a = roadN[i].p[0],
+    b = roadN[i + 1].p[0],
+    two = S.road.fl > 3,
+    x = a + (b - a) * (two ? [0.4, 0.68][j] : 0.55),
+    gap = 3.3 - S.road.fl * 0.05,
+    u = (flameT / gap + j * 0.5) % 1,
+    go = u * gap, // it blows for GUST seconds, and then rests
+    way = (S.road.fl + j) % 2 ? -1 : 1;
+  if (go > GUST) return { x, y: 0, a: 0, n: -1 };
+  return {
+    x,
+    y: roadY(x) + way * (go / GUST - 0.5) * 300,
+    a: Math.min(1, go * 4, (GUST - go) * 4) * (S.road.fl > 5 ? 1.25 : 1),
+    n: Math.floor(flameT / gap + j * 0.5) * 2 + j,
+  };
+}
+
+// runs while Luna is playing, and no page is open
+function roadTick(dt) {
+  const R = S.road;
+  roadHum.t += dt;
+  if (roadHum.at >= 0 && Math.abs(roadN[roadHum.at].p[0] - S.x) > 42) roadHum.at = -1;
+  if (roadHum.t > 7 && roadHum.at < 0) roadHum = { at: -1, n: 0, t: 0, seen: new Set() };
+  // each lamp sings the next note of the tune as she walks past it, in either direction
+  for (let i = 0; i < RDN; i++) {
+    const n = roadN[i],
+      d = Math.abs(n.p[0] - S.x);
+    if (d > 26 || Math.abs(n.p[2] - S.y) > 95 || i === roadHum.at || !roadNow(i) || roadWave) continue;
+    roadHum.at = i;
+    roadHum.t = 0;
+    roadHum.seen.add(i);
+    n.flash = 1;
+    bell(note(ROAD.tune[roadHum.n++ % ROAD.tune.length]), 0.09, 0);
+    sparkle(n.p[0] + 19, 52, n.p[2], '#ffe2a8', 7, 0.8);
+    if (roadHum.seen.size === RDN && !R.walk && R.s > 6) {
+      R.walk = 1;
+      S.coins += ROAD.hum;
+      befriend(4, 5);
+      sfx.big();
+      sparkle(S.x, 60, S.y, '#ffe2a8', 80, 2);
+      say('Silk: ' + ROAD.hummed + ' +' + ROAD.hum + ' Moon Coins.');
+      msgT = 9;
+      save();
+    }
+  }
+  if (R.s === 3) {
+    const moving = luna.moving;
+    silkN.forEach((n, i) => {
+      if (!n.on) return;
+      const dx = n.p[0] - S.x,
+        dy = n.p[2] - S.y,
+        d = Math.hypot(dx, dy) || 1;
+      if (d < 34) return roadSilk(i);
+      // it blows away a little, but never as fast as Luna can walk, and never far
+      const k = d < 125 && moving ? 185 * dt : 0;
+      n.away = n.away.map((q, j) => clamp(q + ((j ? dy : dx) / d) * k, -110, 110) * Math.pow(0.82, dt));
+    });
+  }
+  if (R.s === 6) flameTick(dt);
+}
+
+function roadSilk(i) {
+  const R = S.road,
+    n = silkN[i];
+  if (R.s !== 3 || R.silk[i]) return;
+  R.silk[i] = 1;
+  n.on = false;
+  const got = R.silk.reduce((a, q) => a + q, 0);
+  sparkle(n.p[0], n.p[1], n.p[2], '#e6d4ff', 30, 1.1);
+  bell(note(4 + got), 0.14, 0);
+  hop = 1;
+  if (got === RD1) {
+    R.s = 4;
+    sfx.hybrid();
+    say('That is all of the silk! Silk is waiting by the first lamp in the marsh.');
+    refresh();
+  } else say('Got one! ' + got + ' of ' + RD1 + ' threads.');
+  msgT = 4;
+  hudKey = '';
+  save();
+}
+
+// --- carrying the flame. It is never lost for good: the last lamp that was lit always has another ---
+function flameTick(dt) {
+  const R = S.road,
+    from = roadN[RDC - 1 + R.fl],
+    to = roadN[RDC + R.fl],
+    near = (n, r) => Math.hypot(n.p[0] - S.x, (n.p[2] - S.y) * 0.8) < r;
+  flameT += dt;
+  if (!flame) {
+    if (!near(from, 50)) return;
+    flame = { f: 1, hit: 0, n: -1, low: 0 };
+    flameT = 1.5; // a calm moment to begin with
+    sfx.chime();
+    sparkle(from.p[0] + 19, 54, from.p[2], '#ffb35a', 30, 1.2);
+    say(
+      R.fl
+        ? 'You have a new flame. Wait for the wind to pass, and then go!'
+        : 'You have the flame! Carry it to the next lamp. Mind the wind.',
+    );
+    msgT = 4;
+    return;
+  }
+  if (near(to, 52)) return flameOn();
+  const safe = near(from, 50);
+  flame.hit -= dt;
+  flame.f = safe ? Math.min(1, flame.f + dt * 0.8) : flame.f - dt * 0.05;
+  if (!safe)
+    for (const j of [0, 1]) {
+      const q = gustAt(j);
+      if (!q || q.a < 0.4 || q.n === flame.n || Math.hypot(q.x - S.x, q.y - S.y) > 46) continue;
+      flame.n = q.n;
+      flame.f -= R.fl < 3 ? 0.5 : R.fl < 6 ? 0.7 : 1; // the wind gets stronger, further in
+      flame.hit = 0.7;
+      pluck(note(2), 0.12);
+      if (flame.f > 0) {
+        say('Whoosh! It is very small now. Quickly, to the next lamp!');
+        msgT = 3;
+      }
+    }
+  if (flame.f <= 0) {
+    sparkle(S.x + 22, 60, S.y, '#b9b2cc', 26, 1.2);
+    flame = null;
+    sfx.no();
+    say('The wind blew it out. The last lamp you lit will give you another flame.');
+    msgT = 5;
+    hudKey = '';
+  }
+}
+
+function flameOn() {
+  const R = S.road,
+    i = RDC + R.fl,
+    n = roadN[i];
+  R.fl++;
+  n.flash = 1;
+  flame.f = 1;
+  flame.n = -1;
+  flameT = rnd(0, 3);
+  roadHum.at = i;
+  hop = 1;
+  sfx.hybrid();
+  sparkle(n.p[0] + 19, 54, n.p[2], '#ffd98a', 50, 1.5);
+  hudKey = '';
+  if (R.fl < RD2) {
+    refresh();
+    say(pick(['It is lit!', 'Hello, little lamp!', 'Another one!']) + ' ' + (RD2 - R.fl) + ' to go.');
+    msgT = 3;
+    save();
+    return;
+  }
+  R.s = 7;
+  flame = null;
+  follow1('');
+  earn(ROAD.gift);
+  befriend(4, 8);
+  refresh();
+  save(true);
+  const q = roadN[RDN - 1].p;
+  startScene('road', { x: q[0] - 40, y: roadY(q[0] - 40) - 88 }, ROAD.scene, 67, 0);
+  fest.lit = RDN;
+  fest.see = { ...fest.b };
+}
+
+// the scene: the camera follows the light all the way home, and every lamp plays one note of the tune
+function roadPan(f) {
+  const A = 7,
+    Z = 31,
+    u = clamp((f.t - A) / (Z - A), 0, 1),
+    last = roadN[RDN - 1].p[0],
+    x = last + (HOME.x + 150 - last) * u;
+  if (f.t < A) f.see = { ...f.b };
+  else {
+    if (!f.home && u > 0.5) {
+      // nobody sees this happen: everyone is waiting by the cottage
+      f.home = 1;
+      const hx = HOME.x + 190;
+      f.b = { x: hx, y: roadY(hx) - 88 };
+      S.x = f.b.x - 8;
+      S.y = f.b.y + 92;
+      fly.x = S.x + 60;
+      fly.y = S.y - 30;
+    }
+    const w = clamp((f.t - Z) / 2, 0, 1);
+    f.see = {
+      x: x + (f.b.x - x) * w * (f.home ? 1 : 0),
+      y: roadY(x) - 40 + (f.b.y - roadY(x) + 40) * w * (f.home ? 1 : 0),
+    };
+  }
+  while (f.lit > 0 && f.t > 3 && (f.lit === RDN || roadN[f.lit - 1].p[0] > x - 30 || u >= 1)) {
+    f.lit--;
+    const n = roadN[f.lit];
+    n.flash = 1;
+    bell(note(ROAD.tune[RDN - 1 - f.lit]), 0.13, 0);
+    sparkle(n.p[0] + 19, 54, n.p[2], '#ffd98a', 30, 1.5);
+  }
+}
+
+// --- where Luna can press E ---
+function roadSites() {
+  const l = [],
+    R = S.road,
+    i = roadMain(),
+    q = (i) => ({
+      x: roadN[i].p[0] + 6,
+      y: roadN[i].p[2] + (roadN[i].p[2] < roadY(roadN[i].p[0]) ? 22 : -22),
+    });
+  if (R.s === 1) {
+    for (let j = 0; j < RD0; j++) if (R.up[j] < 3) l.push(['roadpost', q(j), j]);
+  } else if (!flame) l.push(['road', q(i), i]);
+  if (i && R.s !== 6) l.push(['road', q(0), 0]);
+  return l;
+}
+
+function roadHit(big) {
+  for (const [k, , i] of roadSites()) {
+    const p = roadN[i].p;
+    big(p[0] + 6, 4, 72, p[2], 20, { k, z: i });
+  }
+}
+
+function roadPush(i) {
+  const R = S.road,
+    n = roadN[i];
+  if (R.s !== 1 || R.up[i] > 2) return;
+  R.up[i]++;
+  n.v = (n.v || 0) - Math.sign(n.lean || 1) * 1.6;
+  hop = 1;
+  sparkle(n.p[0], 6, n.p[2], '#b98a5e', 12, 0.7);
+  if (R.up[i] < 3) {
+    sfx.drum?.(R.up[i]);
+    say(R.up[i] < 2 ? 'Heave! It moved a little.' : 'And again! Nearly straight.');
+    msgT = 2.5;
+    save();
+    return;
+  }
+  sfx.chime();
+  n.flash = 1;
+  sparkle(n.p[0] + 19, 54, n.p[2], '#ffe2a8', 30, 1.2);
+  const left = R.up.filter((q) => q < 3).length;
+  if (left) say('Straight! And the new shade fits. ' + left + (left > 1 ? ' posts' : ' post') + ' to go.');
+  else {
+    R.s = 2;
+    roadWave = { a: 0, n: 0, t: 0.8 };
+    befriend(4, 2);
+    follow1('');
+    say('That was the last one. Look! They are lighting up, all the way to the river!');
+  }
+  msgT = left ? 3 : 7;
+  hudKey = '';
+  refresh();
+  save();
+}
+
+// --- the page at a lamp ---
+let roadAt = 0;
+
+function roadPage(b) {
+  const R = S.road,
+    bar = el('div', 'bar2'),
+    main = roadMain() === roadAt, // or else the first lamp, which is always there to change the shade
+    again = () => panel('road'),
+    line = (t) => b.append(el('p', 'bram', t)),
+    asks = (q) => {
+      b.append(need('dust', 'Glow Dust', S.dust, q.dust));
+      for (const [c, n] of q.crops) b.append(need('crop' + c, CROPS[c].n, S.basket[c], n));
+      const kept = canMarket(q) && savedFor({ crops: q.crops });
+      if (kept) b.append(el('p', 'sub', 'You also need some of these for ' + kept.n + '’s festival favour.'));
+    },
+    go = (t, f, ok = true) => {
+      const p = pill(t, f, 'small gold');
+      p.disabled = !ok;
+      bar.append(p);
+    },
+    pay = (q, f) => () => {
+      if (!canMarket(q)) return;
+      payMarket(q);
+      f();
+      hudKey = '';
+      follow1('road');
+      refresh();
+      save(true);
+      close();
+    },
+    shades = () => {
+      b.append(el('h3', 'lkh', 'The shade for every lamp'));
+      const g = el('div', 'shades');
+      ROAD.shades.forEach((q, i) => {
+        const p = el('button', 'shade' + (R.k === i ? ' on' : ''));
+        p.type = 'button';
+        p.setAttribute('aria-pressed', R.k === i);
+        p.append(icon('roadshade' + i), el('b', '', q.n));
+        p.onclick = () => {
+          R.k = i;
+          roadShow();
+          bell(note(6 + i * 2), 0.14, 0);
+          save();
+          again();
+        };
+        g.append(p);
+      });
+      b.append(g, el('p', 'sub', ROAD.shades[R.k].t));
+    };
+  b.append(el('h2', 'jh', R.s > 1 ? 'Silk’s Lantern Road' : 'The old lamp posts'));
+  if (!roadOpen()) line(ROAD.early);
+  else if (R.s === 0) {
+    line(ROAD.hi);
+    shades();
+    asks(ROAD.cost[0]);
+    go(
+      'Make the shades',
+      pay(ROAD.cost[0], () => {
+        R.s = 1;
+        sfx.chime();
+        say(ROAD.push);
+        msgT = 8;
+      }),
+      canMarket(ROAD.cost[0]),
+    );
+  } else if (!main) {
+    line(ROAD.wait[R.s > 4 ? 1 : 0]);
+    shades();
+  } else if (R.s === 2 && roadAt) {
+    line(ROAD.silk1);
+    asks(ROAD.cost[1]);
+    go(
+      'Let’s catch some silk',
+      pay(ROAD.cost[1], () => {
+        R.s = 3;
+        sfx.chime();
+        say('Silk: ' + ROAD.catch);
+        msgT = 8;
+      }),
+      canMarket(ROAD.cost[1]),
+    );
+  } else if (R.s === 3) line(ROAD.catch);
+  else if (R.s === 4) {
+    line(R.wove ? ROAD.woven[R.wove - 1] : ROAD.weave);
+    go('Weave ' + ROAD.shapes[R.wove].n.toLowerCase(), startWeave);
+  } else if (R.s === 5 && S.act > 3) {
+    line(ROAD.flame1);
+    asks(ROAD.cost[2]);
+    go(
+      'Take the flame',
+      pay(ROAD.cost[2], () => {
+        R.s = 6;
+        flame = null;
+      }),
+      canMarket(ROAD.cost[2]),
+    );
+  } else if (R.s === 6) line(ROAD.flame);
+  else if (R.s > 6) {
+    line(R.walk ? ROAD.done[phaseNo() % ROAD.done.length] : ROAD.full);
+    shades();
+  } else {
+    line(ROAD.wait[R.s > 4 ? 1 : 0]);
+    shades();
+  }
+  bar.append(pill('Goodbye', close, 'small'));
+  b.append(bar);
+}
+
+// --- weaving a light: draw the picture in one go, without using any thread twice ---
+function startWeave() {
+  miniOpen({ k: 'weave', n: S.road.wove, way: [] });
+}
+
+const weaveUsed = (M, a, b) =>
+  M.way.some((p, i) => i && ((M.way[i - 1] === a && p === b) || (M.way[i - 1] === b && p === a)));
+
+function weaveCard(M, b, bar) {
+  const q = ROAD.shapes[M.n],
+    d = el('div', 'weave'),
+    NS = 'http://www.w3.org/2000/svg',
+    g = document.createElementNS(NS, 'svg');
+  b.append(
+    el('h2', 'jh', q.n),
+    el('p', 'sub', 'Draw the whole picture in one go. Every thread is used once, and never twice.'),
+  );
+  g.setAttribute('viewBox', '0 0 100 100');
+  g.setAttribute('aria-hidden', 'true');
+  M.lines = q.l.map(([a, c]) => {
+    const l = document.createElementNS(NS, 'line');
+    l.setAttribute('x1', q.p[a][0]);
+    l.setAttribute('y1', q.p[a][1]);
+    l.setAttribute('x2', q.p[c][0]);
+    l.setAttribute('y2', q.p[c][1]);
+    g.append(l);
+    return l;
+  });
+  d.append(g);
+  M.pegs = q.p.map(([x, y], i) => {
+    const p = el('button', 'peg');
+    p.type = 'button';
+    p.style.left = x + '%';
+    p.style.top = y + '%';
+    p.onclick = () => weaveTo(M, i);
+    d.append(p);
+    return p;
+  });
+  b.append(d, M.say);
+  M.say.textContent = 'Press any peg to begin.';
+  bar.append(
+    pill(
+      'Undo',
+      () => {
+        M.way.pop();
+        M.say.textContent = M.way.length ? 'One step back.' : 'Press any peg to begin.';
+        weavePaint(M);
+      },
+      'small',
+    ),
+    pill(
+      'Start again',
+      () => {
+        M.way = [];
+        M.say.textContent = 'Press any peg to begin.';
+        weavePaint(M);
+      },
+      'small',
+    ),
+  );
+  weavePaint(M);
+}
+
+function weavePaint(M) {
+  const q = ROAD.shapes[M.n],
+    at1 = M.way[M.way.length - 1],
+    can = (i) =>
+      at1 === undefined ||
+      (!M.won &&
+        q.l.some(([a, b]) => ((a === at1 && b === i) || (b === at1 && a === i)) && !weaveUsed(M, a, b)));
+  M.lines.forEach((l, i) => l.classList.toggle('on', weaveUsed(M, ...q.l[i])));
+  M.pegs.forEach((p, i) => {
+    p.classList.toggle('at', i === at1);
+    p.classList.toggle('can', can(i));
+    p.setAttribute('aria-label', 'Peg ' + (i + 1) + (i === at1 ? ', you are here' : can(i) ? ', free' : ''));
+  });
+  return q.p.some((_, i) => can(i));
+}
+
+function weaveTo(M, i) {
+  if (M.won) return;
+  const q = ROAD.shapes[M.n],
+    a = M.way[M.way.length - 1];
+  if (i === a) return;
+  if (a !== undefined) {
+    if (!q.l.some(([x, y]) => (x === a && y === i) || (y === a && x === i))) {
+      M.say.textContent = 'There is no thread between those two.';
+      return;
+    }
+    if (weaveUsed(M, a, i)) {
+      M.say.textContent = 'That thread is already there.';
+      return;
+    }
+  }
+  M.way.push(i);
+  pluck(note(4 + M.way.length), 0.14);
+  const more = weavePaint(M),
+    left = q.l.length + 1 - M.way.length;
+  if (!left) {
+    M.won = 1.1;
+    M.say.textContent = 'All in one go!';
+    sfx.hybrid();
+    weavePaint(M);
+  } else
+    M.say.textContent = more
+      ? left + (left > 1 ? ' threads' : ' thread') + ' to go.'
+      : 'No way on from here! Undo a few steps, or begin at another peg.';
+}
+
+function weaveTick(M, dt) {
+  if (!M.won || (M.won -= dt) > 0) return;
+  const R = S.road;
+  miniEnd();
+  if (R.s !== 4) return close();
+  R.wove++;
+  roadWave = { a: RD0 + (R.wove - 1) * 3, n: 0, t: 0.5 };
+  befriend(4, 2);
+  if (R.wove > 2) {
+    R.s = 5;
+    follow1('');
+  }
+  hudKey = '';
+  refresh();
+  save(true);
+  close();
+  say('Silk: ' + ROAD.woven[R.wove - 1]);
+  msgT = 7;
+  sfx.talk(CAST.silk.p);
+}
+
+// how strong the flame is, drawn above it
+function roadHud(g) {
+  if (!flameN.on || open) return;
+  const q = scr(flameN.p[0], 92, flameN.p[2]),
+    w = 46;
+  g.beginPath();
+  g.roundRect(q.x - w / 2 - 3, q.y - 6, w + 6, 12, 6);
+  g.fillStyle = '#2a2550e6';
+  g.fill();
+  g.strokeStyle = '#c9986a';
+  g.lineWidth = 2;
+  g.stroke();
+  g.beginPath();
+  g.roundRect(q.x - w / 2, q.y - 3, Math.max(6, w * flame.f), 6, 3);
+  g.fillStyle = flame.f < 0.45 ? '#ff8a6a' : '#ffc46b';
+  g.fill();
 }
 
 /* ===== Echo Chimes: one note each. Further east is higher, so a row of them plays a tune as Luna walks by ===== */
@@ -7149,7 +10441,7 @@ function skyFrame(dt) {
           a = 0.5 + 0.5 * Math.sin(u * 0.0046 + b * 2.3 + T * 0.16),
           top =
             40 + b * 70 + Math.sin(u * 0.0037 + T * 0.24 + b * 2) * 60 + Math.sin(u * 0.013 - T * 0.3) * 12;
-        x.globalAlpha = a * (0.24 + 0.1 * Math.sin(u * 0.05 + T * 0.8 + b));
+        x.globalAlpha = a * (0.14 + 0.05 * Math.sin(u * 0.05 + T * 0.8 + b));
         x.drawImage(auroraInk(b), p, top * k * r1, step, 330 * k * r1);
       }
     x.globalAlpha = 1;
@@ -7209,7 +10501,8 @@ function skyFrame(dt) {
     }
     c1.e.forEach(([a, b], i) => {
       const lit = me ? v.done.has(i) || v.won : has;
-      if (!lit && !me) return;
+      const sketch = !lit && !me && c1.id === S.travelers.mapmaker.hint; // from Saffron the mapmaker
+      if (!lit && !me && !sketch) return;
       x.beginPath();
       x.moveTo(st[a].x, st[a].y);
       x.lineTo(st[b].x, st[b].y);
@@ -7218,7 +10511,9 @@ function skyFrame(dt) {
         ? me
           ? '#fff0c0'
           : '#cfd9ff66'
-        : `rgba(200,214,255,${0.42 + 0.14 * Math.sin(T * 2)})`;
+        : sketch
+          ? 'rgba(255,196,120,0.6)'
+          : `rgba(200,214,255,${0.42 + 0.14 * Math.sin(T * 2)})`;
       x.lineWidth = lit ? (me ? 3.6 : 2) : 2.6;
       x.shadowColor = '#ffe08a';
       x.shadowBlur = lit && me ? 14 * r1 : 0;
@@ -7383,6 +10678,7 @@ function skyline(x, W, H, k) {
 let brambleT = 0;
 
 const canBake = (q) =>
+  (!q.arc || arcDone(q.arc) || !!admin) &&
   S.dust >= q.dust &&
   (q.crops || []).every(([k, n]) => S.basket[k] >= n) &&
   (!q.fish || S.mire.fish[q.fish[0]] >= q.fish[1]);
@@ -7390,32 +10686,48 @@ const canBake = (q) =>
 function bakeryPage(b, again) {
   const M = S.mire,
     bar = el('div', 'bar2');
+  b.append(talkBox('bram'));
+  giftRow(b, 'bram', again);
+  questCard(b, 'bram', again);
   b.append(
-    el('h2', 'jh', 'Bramble’s bakery'),
-    el('p', 'bram', M.treats ? BRAMBLE[1 + (brambleT % (BRAMBLE.length - 1))] : BRAMBLE[0]),
-    el('p', 'sub', 'You have ' + S.dust + ' Glow Dust.'),
+    el(
+      'p',
+      'sub',
+      'You have ' +
+        S.dust +
+        ' Glow Dust.' +
+        (S.mill.s > 3 ? ' Treats last half as long again, now that they come from the Bakehouse.' : ''),
+    ),
   );
   for (const q of TREATS) {
-    const p = pill(
-      'Eat one',
-      () => {
-        if (!canBake(q)) return;
-        S.dust -= q.dust;
-        for (const [k, n] of q.crops || []) S.basket[k] -= n;
-        if (q.fish) M.fish[q.fish[0]] = Math.max(0, M.fish[q.fish[0]] - q.fish[1]);
-        M.treats++;
-        brambleT++;
-        if (q.k === 'tart') M.swift = q.s;
-        if (q.k === 'bun') S.fx.glimmer = Math.max(S.fx.glimmer, q.s);
-        if (q.k === 'pie') S.fx.dewdrop = Math.max(S.fx.dewdrop, q.s);
-        sfx.jingle();
-        refresh();
-        save();
-        again();
-        say('Delicious! ' + q.d + '.');
-      },
-      'small gold',
-    );
+    if (q.arc && !arcDone(q.arc) && !admin) continue; // not invented yet
+    const long1 = q.s * (S.mill.s > 3 ? MILL.longer : 1),
+      p = pill(
+        'Eat one',
+        () => {
+          if (!canBake(q)) return;
+          S.dust -= q.dust;
+          for (const [k, n] of q.crops || []) S.basket[k] -= n;
+          if (q.fish) M.fish[q.fish[0]] = Math.max(0, M.fish[q.fish[0]] - q.fish[1]);
+          M.treats++;
+          brambleT++;
+          if (q.k === 'tart') M.swift = long1;
+          if (q.k === 'bun') S.fx.glimmer = Math.max(S.fx.glimmer, long1);
+          if (q.k === 'moontart') eatTart();
+          if (q.k === 'pie') S.fx.dewdrop = Math.max(S.fx.dewdrop, long1);
+          sfx.jingle();
+          refresh();
+          save();
+          again();
+          say(
+            'Delicious! ' +
+              (S.mill.s > 3
+                ? q.d.replace(/,? for (2 minutes|90 seconds)$/, '') + ', for even longer.'
+                : q.d + '.'),
+          );
+        },
+        'small gold',
+      );
     p.disabled = !canBake(q);
     const cost = [
       ...(q.crops || []).map(
@@ -7426,7 +10738,17 @@ function bakeryPage(b, again) {
     ].join(', ');
     b.append(row('treat_' + q.k, q.n, q.d + '. Costs ' + cost + '.', p));
   }
-  bar.append(pill('Goodbye', close, 'small'));
+  bar.append(
+    pill(
+      'Chat',
+      () => {
+        chat('bram');
+        again();
+      },
+      'small' + (S.chatP[5] !== phaseNo() ? ' gold' : ''),
+    ),
+    pill('Goodbye', close, 'small'),
+  );
   b.append(bar);
 }
 
@@ -7714,6 +11036,24 @@ const storyPages = {
   firstflower: firstPage,
   ending: endPage,
   moongate: mgPage,
+  mini: miniPage,
+  market: marketPage,
+  road: roadPage,
+  mill: (b) => millPage(b),
+  boatyard: (b) => boatPage(b),
+  landing: (b) => boatPage(b),
+  jam: () => jamPage(),
+  prizestall: (b) => prizePage(b),
+  jarstand: () => jarPage(),
+  tilestall: stallPage,
+  snailcaravan: snailPage,
+  parcel: parcelPage,
+  ...Object.fromEntries(
+    Object.keys(TRAVELERS).flatMap((k) => [
+      [k, (b) => tvPage(k, b)],
+      [k + 'bye', () => 0],
+    ]),
+  ),
   keepsake: keepPage,
   turtle: (b) => pebblePage(b, () => panel('turtle')),
   waystone0: stonePage,
@@ -7856,6 +11196,7 @@ const storyPages = {
 function storyPanel(kind, b) {
   storyPages[kind](b);
   starExtra(kind, b, () => panel(kind));
+  if (kind === 'bakery' || kind === 'turtle') arcRows(kind, b, () => panel(kind));
 }
 
 // --- the Starlight Festival: a short scene with everyone at the Beacon ---
@@ -7945,6 +11286,34 @@ function endFest() {
   for (const w of NEWER) if (spotOf(w)) settleNode(spotOf(w));
   if (gladeAt('turtle')) settleNode(gladeAt('turtle'));
   if (kind === 'gift') S.lan = 100;
+  if (kind === 'market') {
+    say('Dawdle has parked. He brings new parcels every night.');
+    msgT = 6;
+  }
+  if (kind === 'nightmarket') {
+    say('The Night Market is open! Dawdle brings more parcels now, and Silk has a bigger board.');
+    msgT = 7;
+  }
+  if (kind === 'launch') {
+    say('The Drowsy Duck is ready! Hop in at the Boathouse, or at any landing with a green light.');
+    msgT = 7;
+  }
+  if (kind === 'mill') {
+    bram2.p = [MILLAT.x + 20, 0, MILLAT.y + 62];
+    say('The Bakehouse is open! +' + MILL.gift + ' Glow Dust. Bramble’s treats last longer now.');
+    msgT = 7;
+  }
+  if (kind === 'road') {
+    say(
+      'Your lantern refills on the road now. +' + ROAD.gift + ' Glow Dust. Try walking all of it in one go!',
+    );
+    msgT = 8;
+  }
+  if (kind === 'bake') {
+    say('Delicious! Bramble now bakes the Full-Moon Tart for you, any time you like.');
+    msgT = 6;
+    sideDraw(0);
+  }
   if (kind === 'gate') {
     say(
       'Each night, the gate will point to something small. Stand close, and see which way the light falls.',
@@ -8034,7 +11403,7 @@ const PATHL = [
     [-470, 800],
     [-330, 680],
     [-200, 650],
-  ].map(([x, y]) => still('pathlight', x, y)),
+  ].map(([x, y], i) => (i < 8 ? still('pathlight', x, y) : still('pathlight', growX(x), growY(y)))),
   PATHW = PATHL.map((n) => wayOf(n.p[0], n.p[2])),
   TUFTS = [...Array(9)].map((_, i) => {
     const a = i * 2.399 + 0.4,
@@ -8629,15 +11998,19 @@ function festTick(dt) {
     f.i++;
     const [, who, line] = f.script[f.i];
     festText.innerHTML = '';
-    if (who) festText.append(el('b', '', CAST[who].n));
+    if (who) festText.append(el('b', '', VOICES[who].n));
     festText.append(line);
     if (who === 'fly') pipSays(line);
-    who ? sfx.talk(CAST[who].p) : f.kind === 'intro' ? sfx.chime() : sfx.big();
+    who ? sfx.talk(VOICES[who].p) : f.kind === 'intro' ? sfx.chime() : sfx.big();
   }
   if (f.t > f.len) endFest();
 }
 
 function festMove(f, b, dt) {
+  if (f.kind === 'road') {
+    roadPan(f);
+    b = f.b;
+  }
   if (f.kind === 'marsh') crew.marsh.p = [b.x + 146, 0, b.y + 44];
   const peb = (f.kind === 'gift' || f.kind === 'festival') && nodes.get(gladeAt('turtle'));
   if (peb) peb.p = [b.x + 8, 0, b.y + 172]; // he set off in good time
@@ -8659,9 +12032,14 @@ function festMove(f, b, dt) {
         );
       }
   }
+  if (f.kind === 'mill') {
+    bram2.p = [b.x + 30, 0, b.y - 6];
+    bram2.r[1] = -0.1;
+  }
+  const mkt = ['market', 'nightmarket', 'mill', 'launch'].includes(f.kind); // there is a river on one side
   if (f.kind !== 'marsh' && f.kind !== 'meadow') {
-    crew.silk.p = [b.x + 146, 0, b.y + 44];
-    crew.marsh.p = [b.x - 142, 0, b.y + 40];
+    crew.silk.p = [b.x + (mkt ? 104 : 146), 0, b.y + (mkt ? 26 : 44)];
+    crew.marsh.p = [b.x - (mkt ? 116 : 142), 0, b.y + 40];
   }
   // Hoots and Nimbus come down to watch
   owl.p = [b.x - 72, Math.abs(Math.sin(f.t * 2.4)) * 5, b.y + 62];
@@ -9142,11 +12520,15 @@ function lockText(k) {
   if ((b.tab === 1 || b.zone === 1) && !zoneOpen(1)) return 'Clear the mist to the Marsh to unlock';
   if ((b.tab === 2 || b.zone === 2) && !zoneOpen(2)) return 'Clear the mist to the Cavern to unlock';
   if (bpLocked(k)) return 'Finish ' + QUESTS[KIND[k].bp].n + ' to unlock';
-  const { act = 0, hearts: h, task = 0, keep = 0 } = b.need || {},
+  if (b.snail) return 'Only found in Dawdle’s mystery parcels';
+  if (b.prize) return 'Swap Star Tickets for it at Button’s stall';
+  if (b.arc && !arcDone(b.arc)) return 'A neighbour will have an idea about this one';
+  const { act = 0, hearts: h, task = 0, keep = 0, road = 0 } = b.need || {},
     want = [];
   if (S.act < act) want.push('reach Act ' + act);
   if (h && hearts(FRIENDS.indexOf(h[0])) < h[1]) want.push('reach ' + h[1] + ' hearts with ' + CAST[h[0]].n);
   if (S.mg.kp < keep) want.push(S.mg.s > 5 ? 'find all ' + keep + ' keepsakes' : 'find out what it is');
+  if (road && S.road.s < 7) want.push('finish Silk’s Lantern Road');
   if (S.done < task) want.push('finish ' + task + (task > 1 ? ' Nightly Tasks' : ' Nightly Task'));
   if (!want.length) return '';
   const t = want.join(' and ') + ' to unlock';
@@ -9488,6 +12870,10 @@ const phaseNo = () => Math.floor(S.moon / PHASE_T),
           owl: () => ({ x: perch.x, y: perch.y, h: owl.p[1] + 85 }),
           cat: () => ({ x: cat.p[0], y: cat.p[2], h: cat.p[1] + 54 }),
           fly: () => ({ x: fly.x, y: fly.y + 20, h: 96 }),
+          bram: () => {
+            const o = gladeAt('bakery');
+            return bram2.on || !o ? { x: bram2.p[0], y: bram2.p[2], h: 92 } : { ...at(o, 63, 12), h: 92 };
+          },
         }[FRIENDS[i]]();
 
 // the step of their story that is waiting now, or null if you are not close enough friends yet
@@ -9542,7 +12928,7 @@ const questSpot = (i) => {
     const s = questStep(i);
     return !!s && (S.qseen[i] <= S.quest[i] || (s.bring && canBring(s.bring)) || (!!s.moon && phase() === 3));
   },
-  bang = (i) => (questReady(i) ? '  !' : ''),
+  bang = (i) => (questReady(i) || arcNews(FRIENDS[i]) ? '  !' : ''),
   bpLocked = (k) => !admin && !!KIND[k].bp && S.quest[FRIENDS.indexOf(KIND[k].bp)] < 3;
 
 // A friend's own story can ask for the same things as a festival favour.
@@ -9590,6 +12976,11 @@ function befriend(i, n) {
       S.shardAll++;
       S.seeds[2]++;
       line += ' Take this Moonshard and a Starcrystal seed. They were catching on my thread.';
+    } else if (who === 'bram') {
+      S.seeds[0] += 2;
+      S.seeds[1] += 2;
+      S.coins += 10;
+      line += ' Take these, dear: 2 Moonflower seeds, 2 Glowcap seeds, and 10 Moon Coins for the road.';
     } else if (zoneOpen(2) && S.act > 2) {
       S.shards += 2;
       S.shardAll += 2;
@@ -10079,8 +13470,9 @@ function wardrobe(card, back) {
       now = wearing(k);
     for (const o of [null, ...WEAR[k].o]) {
       if (!o && k === 'hat') continue; // the sprout is already the first of these
-      const ok = !o || canWear(o),
-        on = o ? now === o || (k === 'hat' && !now && o === WEAR.hat.o[0]) : !now,
+      const ok = !o || canWear(o);
+      if (!ok && o.locked) continue; // a present that has not been given yet
+      const on = o ? now === o || (k === 'hat' && !now && o === WEAR.hat.o[0]) : !now,
         id = 'wm-' + k + '-' + (o ? o.id : 'auto'),
         b = el('button', 'wbit' + (on ? ' on' : '') + (trying && o && trying[1] === o ? ' try' : '')),
         pic = el('span', 'wpic');
@@ -10377,6 +13769,30 @@ function show(name) {
         };
         q.append(b, 'Play crickets, wind and night chords');
         add(q);
+        // the tunes that Fennel left behind
+        if (valleyTunes().length > 1) {
+          const d = el('div', 'bbar'),
+            draw = () => {
+              d.replaceChildren(el('small', '', 'Valley tune'));
+              for (const i of [-1, ...valleyTunes()]) {
+                const p = pill(
+                  i < 0 ? 'All in turn' : TUNES[i].n,
+                  () => {
+                    wake();
+                    set.tune = i;
+                    nextBar = 0;
+                    saveSet();
+                    draw();
+                  },
+                  'small' + ((set.tune ?? -1) === i ? ' gold' : ''),
+                );
+                p.setAttribute('aria-pressed', (set.tune ?? -1) === i);
+                d.append(p);
+              }
+            };
+          draw();
+          add(d);
+        }
       }
     }
     for (const [k, t] of [
@@ -10810,6 +14226,70 @@ const quest = el('div'),
   storyB = el('button'),
   fxB = el('div');
 
+// what else there is to do: friends who asked for something, and everything in the valley that is waiting.
+// Pressing one of them shows the way, and the last line opens the Task Board
+const todoB = el('div');
+todoB.id = 'todo';
+let todoL = [],
+  todoT = 0;
+
+function todoList() {
+  if (performance.now() - todoT < 500) return todoL;
+  todoT = performance.now();
+  todoL = [];
+  FRIENDS.forEach((w, i) => {
+    const q = questStep(i);
+    if (!q) return;
+    const told1 = S.qseen[i] > S.quest[i];
+    todoL.push({
+      c: 'pal',
+      d: told1 ? q.t : CAST[w].n + ' has something to tell you',
+      on: track === i,
+      go: () => {
+        if (!told1 || !questSpot(i)) return panel('tasks');
+        track = track === i ? -1 : i;
+        if (track === i) say('Follow the pink arrow to find it.');
+      },
+    });
+  });
+  for (const q of sideList())
+    todoL.push({
+      c: 'side',
+      d: q.id === sideOn ? q.d : q.n,
+      on: q.id === sideOn,
+      go: () => {
+        follow1(q.id === sideOn ? '' : q.id);
+        if (sideOn) say(q.n + '. Follow the blue arrow.');
+      },
+    });
+  todoL.sort((a, b) => b.on - a.on);
+  return todoL;
+}
+
+function todoDraw() {
+  const show = innerWidth > 760 ? 3 : 1,
+    l = todoL.slice(0, show),
+    more = todoL.length - l.length;
+  todoB.innerHTML = '';
+  todoB.hidden = !l.length;
+  if (!l.length) return;
+  todoB.append(el('small', '', 'Also to do'));
+  const line = (c, t, f) => {
+    const b = el('button', c, t);
+    b.type = 'button';
+    b.onclick = () => {
+      b.blur();
+      if (mode !== 'play' || open || ride) return;
+      f();
+      todoT = 0;
+      hudKey = '';
+    };
+    todoB.append(b);
+  };
+  for (const q of l) line(q.c + (q.on ? ' on' : ''), q.d, q.go);
+  if (more) line('more', '+ ' + more + ' more on the Task Board', () => panel('tasks'));
+}
+
 quest.id = 'quest';
 fxB.id = 'fx';
 storyB.id = 'story';
@@ -10822,7 +14302,7 @@ storyB.onclick = () => {
 {
   const t = $('tasks');
   t.replaceWith(quest);
-  quest.append(storyB, fxB, t);
+  quest.append(storyB, fxB, todoB, t);
 }
 
 function hud() {
@@ -10844,6 +14324,10 @@ function hud() {
       S.sky.k,
       S.act,
       storyText(),
+      todoList()
+        .map((q) => q.d + q.on)
+        .join('|'),
+      innerWidth > 760,
       Math.ceil(S.fx.dewdrop),
       Math.ceil(S.fx.glimmer),
     ].join();
@@ -10900,10 +14384,12 @@ function hud() {
   );
   const l = $('tasks');
   l.innerHTML = '';
+  l.append(el('small', '', 'Tonight’s tasks'));
   for (const q of S.q)
     l.append(
       el('div', q.h >= q.n ? 'ok' : '', qText(q) + (q.n > 1 ? ' ' + q.h + '/' + q.n : q.h ? ' (done)' : '')),
     );
+  todoDraw();
   $('saved').classList.toggle('on', savedT > 0);
 }
 
@@ -11058,7 +14544,8 @@ function build(on) {
     return;
   }
   if (on) {
-    if (mode !== 'play') return;
+    if (mode !== 'play' || ride) return;
+    jarGame = tag = null;
     if (open) close();
     goal = null;
     queue = [];
@@ -11110,6 +14597,13 @@ const shuffle = (o) => {
   o.rot = Math.floor(Math.random() * 24) * 15;
   o.sc = Math.round(rnd(0.84, 1.2) * 50) / 50;
 };
+// the switch in Build Mode. Off: every new one faces the same way as the last
+const spins = (k) => !!KIND[k]?.free || SPINS.includes(k),
+  freshTurn = (o) => {
+    const k = kindOf(o);
+    if (!spins(k) || set.spin === false) return;
+    KIND[k].free ? shuffle(o) : (o.rot = Math.floor(Math.random() * 24) * 15);
+  };
 
 function newItem(k, quiet) {
   const inStore = S.store[k] > 0;
@@ -11156,7 +14650,7 @@ function newItem(k, quiet) {
     o = isBed(k) ? { x: p.x, y: p.y, rot: 0, z: 0, c: 0, s: 0, t: 0 } : { k, x: p.x, y: p.y, rot: 0 };
   if (k === 'stonebed') o.st = 1;
   o.rot = bld.turn[k] || 0;
-  if (KIND[k].free) shuffle(o);
+  freshTurn(o);
   if (TINTED.has(k) && bld.style[k]) o.v = bld.style[k];
   bld.spin = 0;
   bld.held = o;
@@ -11316,7 +14810,7 @@ function dropHeld() {
   if (isHouse(k)) {
     syncHouses();
     if (was) {
-      const w = FRIENDS.find((w) => HOUSES[w].k === k);
+      const w = FRIENDS.find((w) => HOUSES[w]?.k === k);
       say(CAST[w].n + ' has a home in your village!');
       msgT = 5;
       sfx.hybrid();
@@ -11529,8 +15023,12 @@ function buildKey(e) {
   else if (c === 'KeyB' && !e.repeat) build(false);
   else if (c === 'KeyR' || (c === 'KeyE' && bld.held)) turnHeld(1, e.shiftKey ? 15 : 45);
   else if (c === 'KeyQ' && bld.held) turnHeld(-1, e.shiftKey ? 15 : 45);
-  else if (c === 'KeyC' && bld.held) e.repeat || setSwatch(((bld.held.v || 0) + 1) % SWATCHES.length);
-  else if (c === 'Delete' || c === 'Backspace' || c === 'KeyX') stash();
+  else if (c === 'KeyC' && bld.held) {
+    let v = bld.held.v || 0;
+    do v = (v + 1) % SWATCHES.length;
+    while (!swatchOk(v, kindOf(bld.held)));
+    if (!e.repeat) setSwatch(v);
+  } else if (c === 'Delete' || c === 'Backspace' || c === 'KeyX') stash();
   else if (c === 'Enter') dropHeld();
   else if (c === 'KeyL' || c === 'Home') e.repeat || resetAngle();
   else if (c === 'Equal' || c === 'NumpadAdd') set.zoom = clamp(set.zoom * 1.12, 0.45, 2.2);
@@ -11685,7 +15183,10 @@ function palette() {
   const tabs = el('div', 'btabs');
   tabs.hidden = small;
   tabs.setAttribute('role', 'tablist');
+  const finds = S.market.got.length + S.play.got.length;
+  if (bld.tab === FINDTAB && !admin && !finds) bld.tab = 0;
   TABS.forEach((t, i) => {
+    if (i === FINDTAB && !admin && !finds) return;
     const q = el('button', 'btab' + (bld.tab === i ? ' on' : ''), t);
     q.type = 'button';
     q.setAttribute('role', 'tab');
@@ -11703,12 +15204,17 @@ function palette() {
   });
   b.append(tabs);
   // on a phone the tabs are one row to swipe, so keep the open one in view
-  const on = tabs.children[bld.tab];
+  const on = tabs.querySelector('.on');
   tabs.scrollLeft = on.offsetLeft - tabs.offsetLeft - (tabs.clientWidth - on.offsetWidth) / 2;
   const row = el('div', 'brow');
   // anything put away that is not on a page, such as the alchemy table, shows on the first one
   const kinds = [
-    ...Object.keys(BUILD).filter((q) => BUILD[q].tab === bld.tab),
+    ...Object.keys(BUILD).filter(
+      (q) =>
+        BUILD[q].tab === bld.tab &&
+        (!BUILD[q].snail || admin || S.market.got.includes(q)) &&
+        (!BUILD[q].prize || admin || S.play.got.includes(q)),
+    ),
     ...(bld.tab ? [] : Object.keys(S.store).filter((q) => S.store[q] > 0 && !BUILD[q])),
   ];
   if (bld.tab === SHOVEL)
@@ -11820,6 +15326,32 @@ function palette() {
       return x;
     };
   openedAt = 0;
+  if (bld.tab !== SHOVEL && !bld.dig && (h ? bld.isNew && spins(k) : bld.tab === GREENERY)) {
+    const on = set.spin !== false,
+      q = B(
+        'Random turning: ' + (on ? 'On' : 'Off'),
+        () => {
+          set.spin = !on;
+          saveSet();
+          const o = bld.held;
+          if (o && bld.isNew) {
+            if (set.spin) freshTurn(o);
+            else {
+              o.rot = bld.turn[kindOf(o)] || 0;
+              delete o.sc;
+            }
+            bld.spin = 0;
+            settleHeld();
+            bld.why = whyNot(o);
+          }
+          sfx.tap();
+          palette();
+        },
+        on ? 'gold' : '',
+      );
+    q.setAttribute('aria-pressed', on);
+    q.title = 'On: each new plant or stone faces a different way. Off: they all face the same way';
+  }
   if (h) {
     if (bld.touch) B('Place', dropHeld, 'gold');
     B('Turn', () => turnHeld(1));
@@ -11828,6 +15360,7 @@ function palette() {
       s.setAttribute('role', 'group');
       s.setAttribute('aria-label', 'Colours');
       SWATCHES.forEach((p, v) => {
+        if (!swatchOk(v, k)) return;
         const q = el('button', (h.v || 0) === v ? 'on' : '');
         q.type = 'button';
         q.title = p.n + ' (C changes colours)';
@@ -11876,7 +15409,7 @@ function palette() {
       a.append(s);
     }
     B('Undo', undoStroke).disabled = !bld.past.length;
-  } else if (bld.tab !== GREENERY)
+  } else if (bld.tab !== GREENERY && bld.tab !== FINDTAB)
     B('Pay with ' + (bld.pay === 'dust' ? 'Glow Dust' : 'Moon Coins'), () => {
       bld.pay = bld.pay === 'dust' ? 'coins' : 'dust';
       palette();
@@ -12229,8 +15762,9 @@ function setCam(dt) {
     // introTick() moves the camera
   } else if (fest) {
     const k = Math.min(1, dt * 2.2);
-    cam.x += (fest.b.x - cam.x) * k;
-    cam.y += (fest.b.y - 34 - cam.y) * k;
+    const q = fest.see || fest.b;
+    cam.x += (q.x - cam.x) * k;
+    cam.y += (q.y - 34 - cam.y) * k;
   } else if (styling()) {
     const w = vw > 760,
       o = styleOn === 'roof' ? { x: HOME.x + 20, y: HOME.y + (w ? -20 : 0) } : S,
@@ -12249,7 +15783,12 @@ function setCam(dt) {
     const lx = hx * 0.5,
       up = hy * 0.52,
       dn = hy * 0.5;
-    if (fishing) {
+    if (ride) {
+      // the boat stays in the middle
+      const k = Math.min(1, dt * 2.4);
+      cam.x += (S.x - cam.x) * k;
+      cam.y += (S.y + hy * 0.1 - cam.y) * k;
+    } else if (fishing) {
       const k = Math.min(1, dt * 3);
       cam.x += (JETTY.x - 70 - cam.x) * k;
       cam.y += (JETTY.y - 10 - cam.y) * k;
@@ -12347,6 +15886,13 @@ function hit(mx, my) {
     const t = tableAt();
     if (t) big(t.x, 14, 62, t.y, 38, { k: 'alchemy' });
     if (S.peak.fall) big(S.peak.fall.x, 4, 34, S.peak.fall.y, 34, { k: 'comet' });
+    for (const k in tvN) if (S.travelers[k].s && tvN[k].on) big(tvN[k].p[0], 6, 74, tvN[k].p[2], 34, { k });
+    pickN.forEach((n, i) => n.on && big(n.p[0], 2, 22, n.p[2], 28, { k: 'sidepick', z: i }));
+    if (watchN.on) big(watchN.p[0], 2, 20, watchN.p[2], 26, { k: 'sidewatch' });
+    choirN.forEach((n, i) => n.on && big(n.p[0], 4, 70, n.p[2], 28, { k: 'choirchime', z: i }));
+    marketHit(big);
+    roadHit(big);
+    riverHit(big);
     if (mgKeepN.on) big(S.mg.at[0], 2, 26, S.mg.at[1], 26, { k: 'keepsake' });
     mgStoneN.forEach((n, i) => n.on && big(n.p[0], 2, 30, n.p[2], 28, { k: 'gatestone', z: i }));
     if (zoneOpen(1)) big(JETTY.x, 4, 24, JETTY.y - 24, 60, { k: 'jetty' });
@@ -12406,6 +15952,7 @@ const NEAR = () => [
 ];
 
 function target() {
+  if (ride) return null; // nothing to do but look around
   let b = null,
     bd = 72;
   for (const [k, d] of NEAR()) {
@@ -12416,7 +15963,7 @@ function target() {
     }
   }
   for (const [k, d, z] of storySites()) {
-    const q = Math.hypot(d.x - S.x, d.y - S.y);
+    const q = Math.hypot(d.x - S.x, d.y - S.y) * (TRAVELERS[k] || /^side/.test(k) ? 0.75 : 1); // visitors come first
     if (q < Math.min(bd, k === 'pondsite' ? 72 : 52)) {
       bd = q;
       b = { k, z, x: d.x, y: d.y };
@@ -12430,9 +15977,9 @@ function target() {
     }
   });
   for (const f of S.frags) {
-    const q = Math.hypot(f.x - S.x, f.y - S.y);
-    if (q < Math.min(bd, 64)) {
-      bd = q * 0.5;
+    const q = Math.hypot(f.x - S.x, f.y - S.y) * 0.5; // a fallen star comes before whatever it fell beside
+    if (q < Math.min(bd, 32)) {
+      bd = q;
       b = { k: 'frag', f, x: f.x, y: f.y };
     }
   }
@@ -12465,7 +16012,16 @@ function use(o) {
   else if (o.k === 'comet') takeComet();
   else if (o.k === 'gatestone') mgTake(o.z);
   else if (o.k === 'keepsake') mgPick();
+  else if (o.k === 'sidepick') sidePick(o.z);
+  else if (o.k === 'marketweed') marketPull(o.z);
+  else if (o.k === 'marketguest') marketGuest(o.z);
+  else if (o.k === 'roadpost') roadPush(o.z);
+  else if (o.k === 'plank') plankTake(o.z);
+  else if (o.k === 'sidewatch') sideWatch();
+  else if (o.k === 'choirchime') choirTap(o.z);
   else {
+    if (o.k === 'road') roadAt = o.z;
+    if (o.k === 'landing') landAt = o.z;
     if (o.k === 'postbox') letterNow = -1;
     if (o.k === 'well') wished = '';
     starSay = null;
@@ -12875,6 +16431,7 @@ tool('all', plantAll);
 // a new moon phase begins
 function newNight() {
   skyPhase();
+  wxNight();
   S.stock = STOCK;
   if (S.sel >= 0 && !S.seeds[S.sel]) S.sel = -1;
   say(
@@ -12886,7 +16443,10 @@ function newNight() {
           '.',
   );
   sfx.chime();
-  if (phaseNo() - S.seasonAt >= SEASON_NIGHTS) setSeason((seasonNo() + 1) % 4);
+  if (phaseNo() - S.seasonAt >= SEASON_NIGHTS) {
+    setSeason((seasonNo() + 1) % 4);
+    if (seasonNo() === 3) Object.assign(S.wx, { k: 2, n: 2, rest: 0 }); // winter arrives with snow
+  }
 }
 
 /* ===== Calling the moon: when a story moment is ready, Luna can ask the Full Moon to come at once.
@@ -13029,6 +16589,7 @@ function update(dt) {
       const gd =
           dt *
           growRate() *
+          (S.wx.k === 1 && !p.g ? WEATHER.grow : 1) *
           (admin ? 1e6 : 1) *
           (p.w ? 1.3 : 1) *
           (S.fx.dewdrop > 0 ? 2 : 1) *
@@ -13051,7 +16612,10 @@ function update(dt) {
   let dx = 0,
     dy = 0,
     left = 1e9; // how far the next stop is, so a slow device never sends Luna past it
-  if (!open) {
+  if (ride) {
+    goal = null;
+    queue = [];
+  } else if (!open) {
     // W always walks away from you, whichever way the camera faces
     const w = turned(!!keys.KeyD - !!keys.KeyA, !!keys.KeyS - !!keys.KeyW);
     dx = w.x;
@@ -13180,6 +16744,11 @@ function update(dt) {
   fishTick(dt);
   chimeTick(dt);
   gateTick(dt);
+  sideTick(dt);
+  if (!open) {
+    roadTick(dt);
+    riverTick(dt);
+  }
   if (S.mire.swift > 0 && (S.mire.swift -= dt) <= 0) {
     S.mire.swift = 0;
     say('The Moonberry Tart has worn off.');
@@ -13194,8 +16763,8 @@ function update(dt) {
         !luna.moving &&
         Math.hypot(S.x - nook.x, S.y - nook.y) < 210 &&
         at(nook, HOUSES.fly.seat[0], HOUSES.fly.seat[2]));
-  fly.x += ((home ? home.x : S.x - 62) + Math.cos(T * 1.3) * 16 - fly.x) * k;
-  fly.y += ((home ? home.y - 26 : S.y - 22) + Math.sin(T * 1.1) * 14 - fly.y) * k;
+  if (!tag) fly.x += ((home ? home.x : S.x - 62) + Math.cos(T * 1.3) * 16 - fly.x) * k;
+  if (!tag) fly.y += ((home ? home.y - 26 : S.y - 22) + Math.sin(T * 1.1) * 14 - fly.y) * k;
   if (msgT > 0 && (msgT -= dt) <= 0) $('msg').classList.remove('on');
   tipT -= dt;
   if (tipT < -16 && !open && set.tips !== false) {
@@ -13414,7 +16983,7 @@ const LAMP = [1, 0.61, 0.29],
     [6, 66, 210, [1, 0.85, 0.5]],
   ];
 
-const WEDGE = [850, WY, 1760, WRY]; // the shaders open the valley themselves, with GAP
+const WEDGE = [850, 520, 1760, 1400]; // the shaders open the valley themselves, see GAP and GROWX in engine.js
 
 /* ===== The four seasons ===== */
 const seasonNo = () =>
@@ -13504,7 +17073,8 @@ function seasonAir(cm, title) {
       spr(x, 18 + hz(i, 54) * 62 + Math.sin(T * v + i) * 9, z, 6, 1, 0.95, 0.7, 0.9 * b * summer);
     }
   if (winter > 0.02)
-    for (let i = 0; i < 120; i++) {
+    // only a few flakes now and then. Real snow is part of the weather
+    for (let i = 0; i < 34; i++) {
       const v = 0.7 + hz(i, 61) * 0.6,
         u = (T * 0.075 * v + hz(i, 62)) % 1,
         x = wrap(hz(i, 63) * side + T * 8 * v + Math.sin(T * 0.7 * v + i) * 20, cam.x),
@@ -13522,6 +17092,1734 @@ function seasonAir(cm, title) {
       );
     }
 }
+
+/* ===== The Bakehouse, the Boathouse, the little games and the weather. Words, prices and places are in data.js =====
+   S.mill: s: see MILL, tins: which baking tins are back, k: the roof, best: most plates in one go without a mistake, night: the last one that paid
+   S.boat: s: see BOAT, got: planks caught, k: the paint, at: the landing where the boat waits, n: rides so far, talk: conversations told, night: the last ride that counted
+   S.play: tix: Star Tickets, seen: has met Button, night and n: goes that paid tonight, for each game, got: prizes, skip, jar and tag: best results
+   S.wx: k: 0 clear, 1 rain, 2 snow, n: nights left, rest: nights before there can be more */
+function freshMill() {
+  return { s: 0, tins: [0, 0, 0, 0, 0], k: 0, best: 0, night: -1 };
+}
+function freshBoat() {
+  return { s: 0, got: 0, k: 0, at: 1, n: 0, talk: 0, night: -1 };
+}
+function freshPlay() {
+  return { tix: 0, seen: 0, night: -1, n: [0, 0, 0], got: [], skip: 0, jar: 0, tag: 0 };
+}
+function freshWx() {
+  return { k: 0, n: 0, rest: 2 };
+}
+
+function tidyRiver(v, g) {
+  const now = Math.floor(g.moon / PHASE_T),
+    int = (x, lo, hi, or = lo) => (Number.isInteger(x) ? clamp(x, lo, hi) : or),
+    from = (k) => (v[k] && typeof v[k] === 'object' ? v[k] : {}),
+    m = from('mill'),
+    b = from('boat'),
+    p = from('play'),
+    w = from('wx');
+  g.mill = freshMill();
+  g.mill.s = int(m.s, 0, 4);
+  g.mill.tins = g.mill.tins.map((_, i) => (g.mill.s > 2 || (g.mill.s === 2 && m.tins?.[i]) ? 1 : 0));
+  g.mill.k = int(m.k, 0, MILL.roofs.length - 1);
+  g.mill.best = int(m.best, 0, 999);
+  g.mill.night = int(m.night, -1, now);
+  g.boat = freshBoat();
+  g.boat.s = int(b.s, 0, 4);
+  g.boat.got = g.boat.s > 1 ? BOAT.planks : int(b.got, 0, BOAT.planks - 1);
+  g.boat.k = int(b.k, 0, BOAT.paint.length - 1);
+  g.boat.at = int(b.at, 0, BOAT.stops.length - 1, 1);
+  if (BOAT.stops[g.boat.at].s > g.boat.s) g.boat.at = 1;
+  for (const k of ['n', 'talk']) g.boat[k] = int(b[k], 0, 1e6);
+  g.boat.night = int(b.night, -1, now);
+  g.play = freshPlay();
+  for (const k of ['tix', 'skip', 'jar', 'tag']) g.play[k] = int(p[k], 0, 1e6);
+  g.play.seen = p.seen ? 1 : 0;
+  g.play.night = int(p.night, -1, now);
+  g.play.n = g.play.n.map((_, i) => int(p.n?.[i], 0, 99));
+  g.play.got = [...new Set(Array.isArray(p.got) ? p.got : [])].filter((k) => BUILD[k]?.prize);
+  g.wx = freshWx();
+  g.wx.k = int(w.k, 0, 2);
+  g.wx.n = g.wx.k ? int(w.n, 1, 2) : 0;
+  g.wx.rest = int(w.rest, 0, 9, 2);
+}
+
+// --- where things are ---
+const MILLAT = { x: Math.round(riverX(MILL.y)) + 128, y: MILL.y },
+  BOATAT = { x: Math.round(riverX(BOAT.y)) + 112, y: BOAT.y },
+  WRECK = { x: BOATAT.x + 62, y: BOAT.y + 70 },
+  STOPS = BOAT.stops.map((q) => {
+    const x = riverX(q.y);
+    return {
+      ...q,
+      bx: x + q.side * 20, // where the boat waits
+      x: x + q.side * 80,
+      door: q.k === 'boat' ? { x: BOATAT.x - 14, y: BOAT.y + 54 } : { x: x + q.side * 112, y: q.y + 4 },
+    };
+  }),
+  JARAT = { x: GAMES.jar.x, y: GAMES.jar.y },
+  HOGAT = { x: MARKET.x + GAMES.stall[0], y: MARKET.y + GAMES.stall[1] },
+  TINWHO = ['owl', 'cat', 'silk', 'marsh', 'turtle'];
+
+const millOpen = () => S.act > 2 && !!gladeAt('bakery') && zoneOpen(1),
+  boatOpen = () => S.act > 1 && !!S.met[0],
+  stopOpen = (i) => S.boat.s >= STOPS[i].s && (!STOPS[i].mill || S.mill.s > 3),
+  hogOpen = () => S.market.s > 2,
+  millNext = () => {
+    const M = S.mill;
+    if (!millOpen()) return '';
+    return M.s === 0
+      ? 'Look at the old mill by the river'
+      : M.s === 1
+        ? 'Lead the water back to the wheel'
+        : M.s === 2
+          ? M.tins.every((q) => q)
+            ? 'Take the tins back to the mill'
+            : 'Ask for the baking tins ' + M.tins.reduce((a, q) => a + q, 0) + '/5'
+          : M.s === 3 && S.act > 3
+            ? 'Open the Bakehouse'
+            : '';
+  },
+  boatNext = () => {
+    const B = S.boat;
+    if (!boatOpen()) return '';
+    return B.s === 0
+      ? 'Look at the upside-down boat by the river'
+      : B.s === 1
+        ? 'Catch the floating planks ' + B.got + '/' + BOAT.planks
+        : B.s === 2
+          ? 'Patch the boat with Sionann'
+          : B.s === 3 && S.act > 3
+            ? 'Clear the logs in the north of the river'
+            : '';
+  },
+  // who still has a tin, by name. Somebody Luna has not met yet stays a surprise
+  tinNames = () => {
+    const l = TINWHO.filter(tinsOf),
+      met = l.filter((w) =>
+        NEWER.includes(w) ? S.met[NEWER.indexOf(w)] : w !== 'turtle' || gladeAt('turtle'),
+      );
+    return (
+      met.map(nameOf).join(', ') +
+      (met.length < l.length ? (met.length ? ', and ' : '') + 'somebody you haven’t met yet' : '')
+    );
+  },
+  tinsOf = (w) => S.mill.s === 2 && TINWHO.includes(w) && !S.mill.tins[TINWHO.indexOf(w)];
+
+// --- the models. They never move, except for the boat, the planks and the wisps ---
+const rvPut = (n, x, y, turn = 0, wide = 130) => {
+    n.p = [x, 0, y];
+    n.r[1] = turn;
+    n.wide = wide;
+    n.on = false;
+    world.push(n);
+    return n;
+  },
+  millN = MILL.roofs.map((_, i) => rvPut(mk.bakehouse(i), MILLAT.x, MILLAT.y, 0, 210)),
+  shedN = rvPut(mk.boathouse(), BOATAT.x, BOATAT.y, 0, 170),
+  wreckN = rvPut(mk.brokenboat(), WRECK.x, WRECK.y, 1.1),
+  boatN = BOAT.paint.map((_, i) => rvPut(mk.rowboat(i), 0, 0, 0, 150)),
+  rowN = rvPut(mk.marsh(), 0, 0),
+  landN = STOPS.map((q) => (q.k === 'boat' ? null : rvPut(mk.landing(), q.x, q.y, q.side < 0 ? Math.PI : 0))),
+  jamN = rvPut(mk.logjam(), riverX(BOAT.jam), BOAT.jam, 0, 150),
+  plankN = [...Array(BOAT.planks)].map((_, i) => rvPut(mk.driftplank(), 0, 0, i)),
+  hogN = rvPut(mk.prizestall(), HOGAT.x, HOGAT.y, -0.16, 150),
+  jarN = rvPut(mk.jarstand(), JARAT.x, JARAT.y),
+  wispN = [...Array(10)].map((_, i) => rvPut(mk.glowwisp(['#d9ffb0', '#b0fff0', '#ffe6a0'][i % 3]), 0, 0)),
+  bram2 = rvPut(mk.bramble(), MILLAT.x + 20, MILLAT.y + 62, -0.1),
+  FLOAT = -9; // how low the boat lies
+
+for (const n of boatN) n.s = [1.85, 1.5, 1.7];
+for (const n of plankN) n.s = [1.25, 1.25, 1.25];
+
+function riverShow() {
+  const M = S.mill,
+    B = S.boat;
+  millN.forEach((n, i) => {
+    n.on = i === M.k;
+    n.fix.on = M.s > 3;
+    n.fixTiles.on = M.s > 2;
+    n.old.on = M.s < 3;
+  });
+  shedN.on = jarN.on = true;
+  {
+    // the jar makes room for anything that Luna has built there
+    const q = rollClear(GAMES.jar.x, GAMES.jar.y);
+    JARAT.x = jarN.p[0] = q.x;
+    JARAT.y = jarN.p[2] = q.y;
+  }
+  shedN.fix.on = B.s > 2;
+  shedN.old.on = B.s < 3;
+  wreckN.on = B.s < 3;
+  boatN.forEach((n, i) => (n.on = B.s > 2 && i === B.k));
+  landN.forEach((n, i) => n && ((n.on = true), (n.lamp.on = stopOpen(i))));
+  jamN.on = B.s < 4;
+  hogN.on = hogOpen();
+}
+
+// is this spot taken by one of these places? Grass keeps away from them
+const riverTaken = (x, y) =>
+  (Math.abs(x - MILLAT.x) < 96 && y > MILLAT.y - 40 && y < MILLAT.y + 84) ||
+  (Math.abs(x - BOATAT.x) < 58 && Math.abs(y - BOATAT.y) < 44) ||
+  (Math.abs(x - WRECK.x) < 26 && Math.abs(y - WRECK.y) < 34) ||
+  (Math.abs(x - HOGAT.x) < 42 && Math.abs(y - HOGAT.y) < 24) ||
+  (Math.abs(x - JARAT.x) < 22 && Math.abs(y - JARAT.y) < 20) ||
+  STOPS.some((q) => q.k !== 'boat' && Math.abs(x - q.x) < 46 && Math.abs(y - q.y) < 20);
+
+function riverSolids() {
+  const box = (x, y, w, d, a = 0) => solids.push({ x, y, a, w, d, R: Math.hypot(w, d) }),
+    c = (x, y, r) => solids.push({ x, y, c: r, R: r });
+  box(MILLAT.x, MILLAT.y, 62, 38);
+  if (S.mill.s > 3) for (const s of [-1, 1]) c(MILLAT.x + s * 66, MILLAT.y + 66, 14);
+  box(BOATAT.x, BOATAT.y, 52, 38);
+  if (S.boat.s < 3) c(WRECK.x, WRECK.y, 24);
+  if (hogOpen()) box(HOGAT.x, HOGAT.y + 2, 33, 14, -0.16);
+  c(JARAT.x, JARAT.y, 13);
+}
+
+function riverLamps() {
+  const l = [];
+  if (S.mill.s > 3) l.push([MILLAT.x, 36, MILLAT.y + 54, 230, [1, 0.72, 0.42], 0.55]);
+  if (S.boat.s > 2) l.push([BOATAT.x - 6, 46, BOATAT.y + 40, 190, [0.72, 1, 0.82], 0.4]);
+  STOPS.forEach((q, i) => {
+    if (q.k !== 'boat' && stopOpen(i)) l.push([q.x + q.side * 2, 38, q.y, 150, [0.66, 1, 0.84], 0.34]);
+  });
+  if (hogOpen()) l.push([HOGAT.x, 46, HOGAT.y + 24, 150, [1, 0.8, 0.5], 0.3]);
+  l.push([JARAT.x, 30, JARAT.y + 6, 120, [0.84, 1, 0.76], 0.28]);
+  return l;
+}
+
+/* ===== The boat ===== */
+let ride = null; // from and to: landings, legs: the places still to reach, y, t, say: what Sionann will talk about, drift
+
+const rideBox = el('div', 'reel ride');
+rideBox.hidden = true;
+{
+  const bar = el('div', 'bar2');
+  bar.append(pill('Skip the ride', () => endRide(), 'small'));
+  rideBox.append(bar);
+}
+$('hud').append(rideBox);
+
+function startRide(from, to, drift) {
+  const B = S.boat;
+  if (ride || B.s < 3) return;
+  close();
+  goal = null;
+  queue = [];
+  keys = {};
+  const open1 = STOPS.map((_, i) => i).filter(stopOpen),
+    top = open1[0],
+    end = open1[open1.length - 1];
+  ride = {
+    from,
+    to: drift ? from : to,
+    y: STOPS[from].y,
+    x: STOPS[from].bx,
+    legs: drift ? [top, end, from].filter((q, i, l) => q !== (i ? l[i - 1] : from)) : [to],
+    t: 0,
+    at: 0.9,
+    turn: null,
+    duck: 0,
+    say: drift
+      ? [
+          ...BOAT.drift,
+          ...BOAT.talk[B.talk % BOAT.talk.length],
+          ...BOAT.talk[(B.talk + 1) % BOAT.talk.length],
+        ]
+      : [...BOAT.talk[B.talk % BOAT.talk.length]],
+  };
+  B.talk += drift ? 2 : 1;
+  rideBox.hidden = false;
+  $('hud').classList.add('fishing', 'riding');
+  sfx.plant(2);
+}
+
+function rideTick(dt) {
+  const R = ride;
+  R.t += dt;
+  const goTo = STOPS[R.legs[0]],
+    dir = Math.sign(goTo.y - R.y) || 1,
+    left = Math.abs(goTo.y - R.y),
+    v = 128 * Math.min(1, R.t * 0.7, 0.18 + left / 110);
+  R.y += dir * Math.min(left, v * dt);
+  const a = STOPS[R.from],
+    near = clamp(1 - Math.abs(R.y - a.y) / 90, 0, 1),
+    near2 = clamp(1 - left / 90, 0, 1);
+  R.x = riverX(R.y) + a.side * 20 * near * near + goTo.side * 20 * near2 * near2;
+  const want = Math.atan2(riverX(R.y + dir * 14) - riverX(R.y), dir * 14);
+  R.turn ??= want;
+  const d = want - R.turn;
+  R.turn += Math.atan2(Math.sin(d), Math.cos(d)) * Math.min(1, dt * 1.6);
+  // everybody ducks for the bridges
+  const k = Math.max(0, ...FORDS.map((f) => 1 - Math.abs(f.y - R.y) / 62));
+  if (k > 0.05 && R.duck < 0.05 && left > 60) {
+    say('Sionann: ' + pick(BOAT.duck));
+    msgT = 2.4;
+    R.at = Math.max(R.at, R.t + 2.6);
+  }
+  R.duck = clamp(k * 1.9, 0, 1);
+  S.x = R.x;
+  S.y = R.y;
+  if (R.t > R.at && R.say.length && left > 50) {
+    const s = R.say.shift();
+    say('Sionann: ' + s);
+    msgT = Math.max(4, s.length * 0.055);
+    R.at = R.t + msgT + 0.5;
+    sfx.talk(CAST.marsh.p);
+  }
+  if (Math.random() < dt * 14)
+    sparkle(R.x - Math.sin(R.turn) * 40 + rnd(-10, 10), 2, R.y - Math.cos(R.turn) * 40, '#b8f2f4', 2, 0.6);
+  if (left < 1.5) {
+    R.from = R.legs.shift();
+    R.t = 0.4;
+    R.at = 1.4;
+    if (!R.legs.length) endRide();
+  }
+}
+
+function endRide() {
+  if (!ride) return;
+  const to = ride.to,
+    B = S.boat;
+  ride = null;
+  B.at = to;
+  B.n++;
+  rideBox.hidden = true;
+  $('hud').classList.remove('fishing', 'riding');
+  S.x = STOPS[to].door.x;
+  S.y = STOPS[to].door.y;
+  pushOut(S);
+  trail = [];
+  riverBoat(0);
+  if (spotOf('marsh')) settleNode(spotOf('marsh'));
+  let line = '';
+  if (B.night < phaseNo()) {
+    B.night = phaseNo();
+    line = befriend(3, 1);
+  }
+  say(STOPS[to].n + '.' + line);
+  msgT = 3;
+  hudKey = '';
+  save(true);
+}
+
+// puts the boat, and whoever is in it, where they belong
+function riverBoat(dt) {
+  const n = boatN[S.boat.k],
+    q = STOPS[S.boat.at],
+    sc = fest?.kind === 'launch';
+  if (!n.on) {
+    rowN.on = false;
+    return;
+  }
+  n.go = ride ? 1 : 0;
+  if (ride) {
+    n.p = [ride.x, FLOAT, ride.y];
+    n.r[1] = ride.turn || 0;
+  } else {
+    const u = sc ? clamp((fest.t - 1) / 4, 0, 1) : 1;
+    n.p = [q.bx + (1 - u) * 70, FLOAT + (1 - u) * 9, q.y];
+    n.r[1] = q.side > 0 ? 0.1 : Math.PI - 0.1;
+  }
+  idle.rowboat(n, T);
+  rowN.on = !!ride;
+  if (!ride) return;
+  crew.marsh.on = false;
+  const c = Math.cos(ride.turn),
+    s = Math.sin(ride.turn),
+    d = 1 - ride.duck * 0.62,
+    // side by side, more or less, so that nobody hides behind anybody
+    sit = (o, z, y, across) => {
+      o.p = [ride.x + s * z + c * across, FLOAT + y + n.rock.p[1] * 1.5, ride.y + c * z - s * across];
+    };
+  idle.marsh(rowN, T);
+  sit(rowN, -22, 7, -11);
+  rowN.r[1] = ride.turn;
+  rowN.s = [0.84 + 0.1 * ride.duck, 0.84 * d, 0.84];
+  sit(luna, 20, 6, 12);
+  luna.r = [0, ride.turn + Math.sin(T * 0.5) * 0.35, n.rock.r[2]];
+  luna.s = [0.8 + 0.1 * ride.duck, 0.8 * d, 0.8];
+}
+
+// --- planks that float past ---
+const PLANKY = [-560, 1800, 44], // from, how far, how fast
+  plankAt = (i) => {
+    const y = PLANKY[0] + ((T * PLANKY[2] + (i * PLANKY[1]) / BOAT.planks) % PLANKY[1]);
+    return { x: riverX(y) + Math.sin(T * 0.6 + i * 2) * 24, y };
+  };
+let plankGone = [];
+
+function plankTake(i) {
+  const B = S.boat;
+  if (B.s !== 1) return;
+  const q = plankAt(i);
+  plankGone.push(i);
+  B.got++;
+  sparkle(q.x, 8, q.y, '#b8f2f4', 40, 1.2);
+  sfx.land();
+  hop = 1;
+  if (B.got >= BOAT.planks) {
+    B.s = 2;
+    say('Sionann: ' + BOAT.got);
+    msgT = 8;
+    sfx.hybrid();
+    refresh();
+  } else {
+    say('A good, wet plank! ' + (BOAT.planks - B.got) + ' to go.');
+    msgT = 3;
+  }
+  hudKey = '';
+  save();
+}
+
+/* ===== Every frame ===== */
+function riverDraw(dt) {
+  const B = S.boat,
+    near = (q, r = 1500) => Math.hypot(cam.x - q.x, cam.y - q.y) < r,
+    n = millN[S.mill.k];
+  if (near(MILLAT)) {
+    n.spin = S.mill.s > 1 ? undefined : Math.sin(T * 0.7) * 0.03;
+    idle.bakehouse(n, T);
+  }
+  if (near(BOATAT)) idle.boathouse(shedN, T);
+  if (near(JARAT)) idle.jarstand(jarN, T);
+  if (hogN.on && near(HOGAT)) {
+    const d = Math.hypot(S.x - HOGAT.x, S.y - HOGAT.y);
+    hogN.awake = (hogN.awake || 0) + ((d < 70 ? 1 : 0) - (hogN.awake || 0)) * Math.min(1, dt * 3);
+    idle.prizestall(hogN, T);
+  }
+  riverBoat(dt);
+  plankN.forEach((m, i) => {
+    m.on = B.s === 1 && !plankGone.includes(i);
+    if (!m.on) return;
+    const q = plankAt(i);
+    m.p = [q.x, -5 + Math.sin(T * 2 + i) * 1.2, q.y];
+    m.r[1] = Math.sin(T * 0.3 + i * 2) * 0.9;
+    m.r[2] = Math.sin(T * 1.6 + i) * 0.07;
+    if (!fogged(q.x, q.y)) spr(q.x, 6, q.y, 60, 1, 0.85, 0.5, 0.2 + 0.1 * Math.sin(T * 3 + i));
+  });
+  // Bramble is at the Bakehouse whenever his stall is out of sight, so that there is only ever one of him
+  const o = gladeAt('bakery');
+  bram2.on =
+    fest?.kind === 'mill' ||
+    (!fest && S.mill.s > 3 && !!o && Math.hypot(o.x - MILLAT.x, o.y - MILLAT.y) > 900 && near(MILLAT, 900));
+  if (bram2.on) idle.bramble(bram2, T);
+  wispDraw();
+}
+
+/* ===== Where Luna can press E ===== */
+function riverSites() {
+  const l = [],
+    B = S.boat;
+  l.push(['mill', { x: MILLAT.x - (S.mill.s > 3 ? 30 : 0), y: MILLAT.y + (S.mill.s > 3 ? 92 : 58) }]);
+  l.push(['boatyard', B.s < 3 ? { x: WRECK.x - 10, y: WRECK.y + 36 } : STOPS[1].door]);
+  STOPS.forEach((q, i) => q.k !== 'boat' && stopOpen(i) && l.push(['landing', q.door, i]));
+  if (B.s === 1)
+    for (let i = 0; i < BOAT.planks; i++) {
+      if (plankGone.includes(i)) continue;
+      const q = plankAt(i),
+        x = riverX(q.y);
+      if (Math.abs(q.y - S.y) < 60 && Math.abs(x - S.x) < 130) l.push(['plank', { x: S.x, y: q.y }, i]);
+    }
+  if (B.s === 3 && S.act > 3)
+    l.push(['jam', { x: riverX(BOAT.jam) + (S.x < riverX(BOAT.jam) ? -84 : 84), y: BOAT.jam + 8 }]);
+  if (hogOpen()) l.push(['prizestall', { x: HOGAT.x - 4, y: HOGAT.y + 36 }]);
+  if (!jarGame) l.push(['jarstand', { x: JARAT.x, y: JARAT.y + 32 }]);
+  return l;
+}
+
+function riverHit(big) {
+  big(MILLAT.x, 6, 96, MILLAT.y + 20, 52, { k: 'mill' });
+  if (bram2.on) big(bram2.p[0], 4, 80, bram2.p[2], 30, { k: 'mill' });
+  S.boat.s < 3
+    ? big(WRECK.x, 2, 30, WRECK.y, 32, { k: 'boatyard' })
+    : big(BOATAT.x, 6, 80, BOATAT.y + 16, 46, { k: 'boatyard' });
+  STOPS.forEach((q, i) => q.k !== 'boat' && stopOpen(i) && big(q.x, 2, 44, q.y, 34, { k: 'landing', z: i }));
+  if (S.boat.s === 1)
+    plankN.forEach(
+      (n, i) =>
+        n.on &&
+        Math.hypot(n.p[0] - S.x, n.p[2] - S.y) < 130 &&
+        big(n.p[0], -4, 10, n.p[2], 30, { k: 'plank', z: i }),
+    );
+  if (S.boat.s === 3 && S.act > 3) big(jamN.p[0], 2, 30, jamN.p[2], 46, { k: 'jam' });
+  if (hogOpen()) big(HOGAT.x, 4, 84, HOGAT.y, 36, { k: 'prizestall' });
+  big(JARAT.x, 4, 48, JARAT.y, 20, { k: 'jarstand' });
+}
+
+function riverNames(names) {
+  if (millOpen() || S.mill.s)
+    names.mill = [
+      (S.mill.s > 3 ? 'The Bakehouse' : S.mill.s ? 'The old mill' : 'A sleeping mill') +
+        (millNext() ? '  !' : ''),
+      MILLAT.x,
+      132,
+      MILLAT.y,
+    ];
+  if (S.boat.s > 2) names.boatyard = ['The Boathouse', BOATAT.x, 104, BOATAT.y];
+  else if (boatOpen())
+    names.boatyard = [
+      (S.boat.s ? 'The Drowsy Duck' : 'Upside-down boat') + (boatNext() ? '  !' : ''),
+      WRECK.x,
+      46,
+      WRECK.y,
+    ];
+  STOPS.forEach((q, i) => {
+    if (q.k !== 'boat' && stopOpen(i)) names['landing' + i] = [q.n, q.x, 66, q.y];
+  });
+  if (S.boat.s === 3 && S.act > 3) names.jam = ['Log jam  !', jamN.p[0], 44, jamN.p[2]];
+  if (hogOpen()) names.prizestall = ['Button’s prizes' + (S.play.seen ? '' : '  !'), HOGAT.x, 104, HOGAT.y];
+  if (Math.hypot(S.x - JARAT.x, S.y - JARAT.y) < 300 && !jarGame)
+    names.jarstand = ['Glow jar', JARAT.x, 66, JARAT.y];
+}
+
+// for the Task Board, and the blue arrow
+function riverList() {
+  const L = [],
+    M = S.mill;
+  if (boatNext())
+    L.push({
+      id: 'boat',
+      pic: S.boat.s > 2 ? 'logjam' : S.boat.s ? 'boatpaint0' : 'brokenboat',
+      n: S.boat.s ? 'The Drowsy Duck' : 'An upside-down boat',
+      d: boatNext(),
+      at:
+        S.boat.s === 1
+          ? plankN.filter((n) => n.on && !fogged(n.p[0], n.p[2])).map((n) => ['Plank', n.p[0], n.p[2]])
+          : S.boat.s === 3
+            ? [['Log jam', jamN.p[0], jamN.p[2]]]
+            : [['Upside-down boat', WRECK.x, WRECK.y]],
+    });
+  if (millNext()) {
+    const left = M.s === 2 ? TINWHO.filter((w) => tinsOf(w)) : [];
+    L.push({
+      id: 'mill',
+      pic: M.s === 2 ? 'bakingtin' : 'bakeold',
+      n: M.s ? 'Gran’s old mill' : 'A sleeping mill',
+      d: millNext() + (left.length ? '. Still with ' + tinNames() : ''),
+      at: left.length ? left.map(whoAt).filter((q) => q) : [['The old mill', MILLAT.x, MILLAT.y + 50]],
+    });
+  }
+  return L;
+}
+
+/* ===== The pages ===== */
+const rvCard = (title) => {
+    const b = $('shop'),
+      bar = el('div', 'bar2');
+    if (title) b.append(el('h2', 'jh', title));
+    return {
+      bar,
+      line: (t) => b.append(el('p', 'bram', t)),
+      note: (t) => b.append(el('p', 'sub', t)),
+      asks: (q) => {
+        b.append(need('dust', 'Glow Dust', S.dust, q.dust));
+        for (const [c, n] of q.crops) b.append(need('crop' + c, CROPS[c].n, S.basket[c], n));
+        const kept = canMarket(q) && savedFor({ crops: q.crops, dust: q.dust });
+        if (kept)
+          b.append(el('p', 'sub', 'You also need some of these for ' + kept.n + '’s festival favour.'));
+      },
+      go: (t, f, ok = true) => {
+        const p = pill(t, f, 'small gold');
+        p.disabled = !ok;
+        bar.append(p);
+      },
+      end: () => {
+        bar.append(pill('Goodbye', close, 'small'));
+        b.append(bar);
+      },
+    };
+  },
+  // pictures to choose between: a roof, or the colour of the boat
+  chooser = (b, title, list, pic, now, set1) => {
+    b.append(el('h3', 'lkh', title));
+    const g = el('div', 'shades');
+    list.forEach((n, i) => {
+      const p = el('button', 'shade' + (now === i ? ' on' : ''));
+      p.type = 'button';
+      p.setAttribute('aria-pressed', now === i);
+      p.append(icon(pic + i), el('b', '', n));
+      p.onclick = () => {
+        set1(i);
+        riverShow();
+        bell(note(6 + i * 2), 0.14, 0);
+        save();
+        panel(open);
+      };
+      g.append(p);
+    });
+    b.append(g);
+  };
+
+function millPage(b) {
+  const M = S.mill,
+    c = rvCard(M.s > 3 ? 'The Bakehouse' : M.s ? 'Gran’s old mill' : 'A sleeping mill'),
+    roof = () => chooser(b, 'The roof', MILL.roofs, 'millroof', M.k, (i) => (M.k = i)),
+    pay = (q, f) => () => {
+      if (!canMarket(q)) return;
+      payMarket(q);
+      f();
+      hudKey = '';
+      refresh();
+      save(true);
+    };
+  if (!millOpen()) c.line(MILL.early);
+  else if (M.s === 0) {
+    c.line('Bramble: ' + MILL.hi);
+    c.asks(MILL.cost);
+    c.go(
+      'Let’s wake it up',
+      pay(MILL.cost, () => {
+        M.s = 1;
+        follow1('mill');
+        startPipes();
+      }),
+      canMarket(MILL.cost),
+    );
+  } else if (M.s === 1) {
+    c.line(MILL.water);
+    c.go('Turn the stones', startPipes);
+  } else if (M.s === 2) {
+    if (!M.tins.every((q) => q)) {
+      c.line('Bramble: ' + MILL.tins);
+      c.note('Still to ask: ' + tinNames() + '.');
+    } else {
+      c.line('Bramble: ' + MILL.ready);
+      roof();
+      c.asks(MILL.roof);
+      c.go(
+        'Mend the roof',
+        pay(MILL.roof, () => {
+          M.s = 3;
+          follow1('');
+          befriend(5, 3);
+          sfx.big();
+          sparkle(MILLAT.x, 90, MILLAT.y + 20, millRoofs[M.k][0], 90, 2);
+          close();
+          say('The mill has a roof again! You can see it from the other side of the river.');
+          msgT = 5;
+        }),
+        canMarket(MILL.roof),
+      );
+    }
+  } else if (M.s === 3) {
+    c.line('Bramble: ' + (S.act > 3 ? MILL.opens : MILL.later));
+    if (S.act > 3) {
+      c.asks(MILL.open);
+      c.go(
+        'Open the doors',
+        pay(MILL.open, () => startPlates(true)),
+        canMarket(MILL.open),
+      );
+    } else roof();
+  } else {
+    c.line('Bramble: ' + MILL.open4[phaseNo() % MILL.open4.length]);
+    c.note(
+      M.night < phaseNo()
+        ? 'The first supper you serve each night earns 25 Moon Coins, and a Star Ticket.'
+        : 'You have been paid for tonight, but there is always another table.',
+    );
+    c.go('Serve supper', () => startPlates(false));
+    c.bar.append(pill('Talk to Bramble', () => panel('bram'), 'small'));
+    roof();
+  }
+  c.end();
+}
+
+// Sionann's page, at the boathouse and at every landing
+let landAt = 1;
+
+function boatPage(b) {
+  const B = S.boat;
+  if (B.s > 2) return ridePage(b);
+  const c = rvCard(B.s ? 'The Drowsy Duck' : 'An upside-down boat');
+  if (!boatOpen()) c.line(BOAT.early);
+  else if (B.s === 0) {
+    c.line('Sionann: ' + BOAT.hi);
+    c.go('Let’s catch some planks', () => {
+      B.s = 1;
+      plankGone = [];
+      follow1('boat');
+      sfx.chime();
+      refresh();
+      save(true);
+      close();
+      say('Sionann: ' + BOAT.plank);
+      msgT = 8;
+    });
+  } else if (B.s === 1) c.line('Sionann: ' + BOAT.plank);
+  else {
+    c.line('Sionann: ' + BOAT.patch);
+    c.asks(BOAT.cost);
+    c.go('Patch the boat', startHull, canMarket(BOAT.cost));
+  }
+  c.end();
+}
+
+function ridePage(b) {
+  const B = S.boat,
+    at1 = open === 'landing' ? landAt : 1,
+    c = rvCard(STOPS[at1].n);
+  B.at = at1;
+  c.line('Sionann: ' + (B.s === 3 && S.act > 3 ? BOAT.jammed : BOAT.afloat));
+  const d = el('div', 'stops');
+  STOPS.forEach((q, i) => {
+    if (i === at1) return;
+    const on = stopOpen(i),
+      p = pill(
+        on ? q.n : q.mill ? 'Opens with the Bakehouse' : 'Beyond the logs',
+        () => startRide(at1, i),
+        'small' + (on ? ' gold' : ''),
+      );
+    p.disabled = !on;
+    d.append(p);
+  });
+  b.append(d);
+  c.bar.append(pill('Just drift for a while', () => startRide(at1, at1, true), 'small'));
+  if (at1 === 1) chooser(b, 'Her paint', BOAT.paint, 'boatpaint', B.k, (i) => (B.k = i));
+  c.end();
+}
+
+function jamPage() {
+  const c = rvCard('The log jam');
+  c.line('Sionann: ' + BOAT.jammed);
+  c.go('Ask the logs nicely', startJam);
+  c.end();
+}
+
+// --- asking a neighbour for a baking tin ---
+function tinTake(w) {
+  const M = S.mill;
+  if (!tinsOf(w)) return;
+  M.tins[TINWHO.indexOf(w)] = 1;
+  hudKey = '';
+  sfx.jingle();
+  if (M.tins.every((q) => q)) follow1('mill');
+  save();
+}
+
+/* ===== The channel: turn the stones until the water reaches the wheel =====
+   each tile joins two of its sides: a: 0 straight, 1 bend. r: quarter turns. Sides: 0 up, 1 right, 2 down, 3 left */
+const PIPE = [
+    [0, 2],
+    [0, 1],
+  ],
+  pipeSides = (q) => PIPE[q.a].map((s) => (s + q.r) % 4);
+
+function startPipes() {
+  const [W, H] = MILL.grid,
+    at1 = (x, y) => y * W + x;
+  // a winding way across, drawn first, so that there is always an answer
+  let way;
+  for (let tries = 0; tries < 400; tries++) {
+    let x = 0,
+      y = (Math.random() * H) | 0;
+    const seen = new Set([at1(x, y)]);
+    way = [[x, y]];
+    const goal1 = [W - 1, H - 1];
+    while (x !== goal1[0] || y !== goal1[1]) {
+      const n = [
+        [x + 1, y],
+        [x, y + 1],
+        [x, y - 1],
+        [x - 1, y],
+      ].filter(([a, b]) => a >= 0 && b >= 0 && a < W && b < H && !seen.has(at1(a, b)));
+      if (!n.length) break;
+      [x, y] = pick(n);
+      seen.add(at1(x, y));
+      way.push([x, y]);
+    }
+    if (x === goal1[0] && y === goal1[1] && way.length > 8 && way.length < 15) break;
+    way = null;
+  }
+  way ||= [0, 1, 2, 3, 4].map((x) => [x, 3]);
+  const l = Array.from({ length: W * H }, () => ({
+    a: Math.random() < 0.4 ? 0 : 1,
+    r: (Math.random() * 4) | 0,
+  }));
+  way.forEach(([x, y], i) => {
+    const side = ([a, b]) => (b < y ? 0 : a > x ? 1 : b > y ? 2 : 3),
+      s = i ? side(way[i - 1]) : 3,
+      e = i < way.length - 1 ? side(way[i + 1]) : 1,
+      q = l[at1(x, y)];
+    q.a = (s + 2) % 4 === e ? 0 : 1;
+  });
+  miniOpen({ k: 'pipes', l, in: way[0][1], wet: [] });
+  if (pipeFlow(mini).done) {
+    mini.l[at1(...way[0])].r++; // never already finished
+    pipePaint(mini);
+  }
+}
+
+// follows the water from the river
+function pipeFlow(M) {
+  const [W, H] = MILL.grid,
+    wet = [];
+  let x = 0,
+    y = M.in,
+    from = 3;
+  for (let i = 0; i < W * H; i++) {
+    const q = M.l[y * W + x],
+      s = pipeSides(q);
+    if (!s.includes(from) || wet.includes(y * W + x)) return { wet };
+    wet.push(y * W + x);
+    const to = s[0] === from ? s[1] : s[0];
+    if (to === 1 && x === W - 1 && y === H - 1) return { wet, done: true };
+    x += [0, 1, 0, -1][to];
+    y += [-1, 0, 1, 0][to];
+    if (x < 0 || y < 0 || x >= W || y >= H) return { wet };
+    from = (to + 2) % 4;
+  }
+  return { wet };
+}
+
+function pipesCard(M, b) {
+  const [W] = MILL.grid,
+    d = el('div', 'pipes');
+  b.append(el('h2', 'jh', 'The old channel'), el('p', 'sub', MILL.water));
+  d.style.setProperty('--n', W);
+  M.b = M.l.map((q, i) => {
+    const p = el('button');
+    p.type = 'button';
+    p.innerHTML =
+      '<svg viewBox="0 0 40 40" aria-hidden="true"><path d="' +
+      (q.a ? 'M20 0V12Q20 20 28 20H40' : 'M20 0V40') +
+      '"/></svg>';
+    p.onclick = () => {
+      if (M.won) return;
+      q.r++;
+      pluck(note(5 + (i % 5)), 0.1);
+      pipePaint(M);
+    };
+    d.append(p);
+    return p;
+  });
+  const box = el('div', 'pipebox'),
+    a = el('i', 'in', ''),
+    z = el('i', 'out', '');
+  a.style.top = ((M.in + 0.5) / MILL.grid[1]) * 100 + '%';
+  z.style.top = ((MILL.grid[1] - 0.5) / MILL.grid[1]) * 100 + '%';
+  box.append(a, d, z);
+  b.append(box, M.say);
+  pipePaint(M);
+}
+
+function pipePaint(M) {
+  const f = pipeFlow(M);
+  if (!M.b) return;
+  M.b.forEach((p, i) => {
+    const on = f.wet.includes(i);
+    p.classList.toggle('on', on);
+    p.firstChild.style.transform = 'rotate(' + M.l[i].r * 90 + 'deg)';
+    p.setAttribute('aria-label', 'Stone ' + (i + 1) + (on ? ', wet' : ', dry'));
+  });
+  M.say.textContent = f.done
+    ? 'Here it comes!'
+    : 'The water has reached ' + f.wet.length + (f.wet.length === 1 ? ' stone.' : ' stones.');
+  if (f.done && !M.won) {
+    M.won = 1.4;
+    sfx.hybrid();
+  }
+}
+
+function pipesTick(M, dt) {
+  if (!M.won || (M.won -= dt) > 0) return;
+  miniEnd();
+  close();
+  if (S.mill.s !== 1) return;
+  S.mill.s = 2;
+  hudKey = '';
+  follow1('mill');
+  refresh();
+  save(true);
+  sparkle(MILLAT.x - 76, 20, MILLAT.y, '#b8f2f4', 80, 1.8);
+  befriend(5, 2);
+  say('Bramble: ' + MILL.turned);
+  msgT = 9;
+  sfx.talk(CAST.bram.p);
+}
+
+/* ===== Patching the boat: which plank fits the gap? ===== */
+const GAPS = [
+  'M10 30L90 22L84 74L16 78Z',
+  'M12 40Q50 4 88 40L80 76H20Z',
+  'M14 24H62L90 52L60 78H14L34 50Z',
+  'M20 18H80L66 50L84 80H16L36 50Z',
+  'M12 52L34 20H66L88 52L66 80H34Z',
+  'M14 30Q50 62 86 30V74H14Z',
+  'M16 20L88 40L74 80L30 70Z',
+];
+
+function startHull() {
+  const order = GAPS.map((_, i) => i).sort(() => Math.random() - 0.5);
+  miniOpen({ k: 'hull', order, at: 0, off: 0 });
+}
+
+function hullCard(M, b) {
+  b.append(
+    el('h2', 'jh', 'Patching the boat'),
+    el('p', 'sub', 'Which plank fits the gap? They may have been turned around.'),
+  );
+  M.top = el('div', 'gap');
+  M.row = el('div', 'planks');
+  b.append(M.top, M.row, M.say);
+  hullNext(M);
+}
+
+function hullNext(M) {
+  const k = M.order[M.at],
+    svg = (i, turn = 0) =>
+      '<svg viewBox="0 0 100 100" aria-hidden="true"><path d="' +
+      GAPS[i] +
+      '" transform="rotate(' +
+      turn +
+      ' 50 50)"/></svg>',
+    opts = [
+      k,
+      ...GAPS.map((_, i) => i)
+        .filter((i) => i !== k)
+        .sort(() => Math.random() - 0.5)
+        .slice(0, 3),
+    ].sort(() => Math.random() - 0.5);
+  M.top.innerHTML = svg(k);
+  M.row.innerHTML = '';
+  M.say.textContent = 'Gap ' + (M.at + 1) + ' of ' + BOAT.planks + '.';
+  opts.forEach((i, n) => {
+    const p = el('button');
+    p.type = 'button';
+    p.innerHTML = svg(i, [90, 180, 270, 45, 135][(Math.random() * 5) | 0]);
+    p.setAttribute('aria-label', 'Plank ' + (n + 1));
+    p.onclick = () => {
+      if (M.won || M.hold > 0) return;
+      if (i !== k) {
+        p.disabled = true;
+        sfx.no();
+        M.say.textContent = pick([
+          'That one is a bit too proud at the corner.',
+          'Nearly! Not nearly enough, though.',
+          'It fits, if you don’t mind getting wet.',
+        ]);
+        return;
+      }
+      M.top.classList.add('full');
+      pluck(note(6 + M.at * 2), 0.18);
+      sfx.land();
+      M.at++;
+      M.say.textContent = 'Tap, tap, tap. It fits!';
+      if (M.at >= BOAT.planks) M.won = 1.2;
+      else M.hold = 0.8;
+    };
+    M.row.append(p);
+  });
+}
+
+function hullTick(M, dt) {
+  if (M.hold > 0 && (M.hold -= dt) <= 0) {
+    M.top.classList.remove('full');
+    hullNext(M);
+  }
+  if (!M.won || (M.won -= dt) > 0) return;
+  miniEnd();
+  close();
+  if (S.boat.s !== 2 || !canMarket(BOAT.cost)) return;
+  payMarket(BOAT.cost);
+  S.boat.s = 3;
+  S.boat.at = 1;
+  hudKey = '';
+  follow1('');
+  befriend(3, 4);
+  refresh();
+  save(true);
+  startScene('launch', { x: BOATAT.x - 20, y: BOATAT.y + 28 }, BOAT.first, 33, 0);
+}
+
+/* ===== The log jam: lift away a log with nothing on top of it ===== */
+function startJam() {
+  const l = [];
+  for (let i = 0; i < 9; i++) {
+    const a = rnd(-0.75, 0.75) + (i % 3 === 2 ? 1.2 : 0),
+      r = rnd(30, 44),
+      x = 50 + rnd(-16, 16),
+      y = 50 + rnd(-24, 24);
+    l.push(
+      [x - Math.cos(a) * r, y - Math.sin(a) * r, x + Math.cos(a) * r, y + Math.sin(a) * r].map((v) =>
+        clamp(v, 5, 95),
+      ),
+    );
+  }
+  miniOpen({ k: 'jam', l, out: l.map(() => 0) });
+}
+
+const crossed = ([a, b, c, d], [e, f, g, h]) => {
+    const s = (x1, y1, x2, y2, x, y) => Math.sign((x2 - x1) * (y - y1) - (y2 - y1) * (x - x1));
+    return s(a, b, c, d, e, f) !== s(a, b, c, d, g, h) && s(e, f, g, h, a, b) !== s(e, f, g, h, c, d);
+  },
+  jamFree = (M, i) => !M.l.some((q, j) => j > i && !M.out[j] && crossed(M.l[i], q));
+
+function jamCard(M, b) {
+  b.append(el('h2', 'jh', 'The log jam'), el('p', 'sub', BOAT.logs));
+  const d = el('div', 'logs'),
+    NS = 'http://www.w3.org/2000/svg',
+    g = document.createElementNS(NS, 'svg');
+  g.setAttribute('viewBox', '0 0 100 100');
+  M.g = M.l.map((q, i) => {
+    const h = document.createElementNS(NS, 'g');
+    for (const c of ['edge', 'body', 'line']) {
+      const l = document.createElementNS(NS, 'line');
+      l.setAttribute('class', c);
+      ['x1', 'y1', 'x2', 'y2'].forEach((k, j) => l.setAttribute(k, q[j]));
+      h.append(l);
+    }
+    h.setAttribute('tabindex', '0');
+    h.setAttribute('role', 'button');
+    h.setAttribute('aria-label', 'Log ' + (i + 1));
+    h.onclick = () => jamPull(M, i);
+    h.onkeydown = (e) => {
+      if (e.code === 'Enter' || e.code === 'Space') {
+        e.preventDefault();
+        jamPull(M, i);
+      }
+    };
+    g.append(h);
+    return h;
+  });
+  d.append(g);
+  M.say.textContent = '9 logs to go.';
+  b.append(d, M.say);
+}
+
+function jamPull(M, i) {
+  if (M.won || M.out[i]) return;
+  if (!jamFree(M, i)) {
+    sfx.no();
+    M.g[i].classList.remove('no');
+    void M.g[i].getBoundingClientRect(); // starts the wobble again
+    M.g[i].classList.add('no');
+    M.say.textContent = 'Something is still lying on top of that one.';
+    return;
+  }
+  M.out[i] = 1;
+  M.g[i].classList.add('gone');
+  sfx.land();
+  const left = M.out.filter((q) => !q).length;
+  M.say.textContent = left ? 'Off it floats. ' + left + ' to go.' : 'There they go!';
+  if (!left) M.won = 1.2;
+}
+
+function jamTick(M, dt) {
+  if (!M.won || (M.won -= dt) > 0) return;
+  miniEnd();
+  close();
+  if (S.boat.s !== 3) return;
+  S.boat.s = 4;
+  hudKey = '';
+  follow1('');
+  earn(BOAT.gift);
+  befriend(3, 5);
+  sfx.big();
+  sparkle(jamN.p[0], 20, jamN.p[2], '#b8f2f4', 120, 2);
+  refresh();
+  save(true);
+  say('Sionann: ' + BOAT.free + ' +' + BOAT.gift + ' Glow Dust.');
+  msgT = 9;
+}
+
+/* ===== Carrying the plates: remember what everybody asked for ===== */
+const PLATES = [
+    ['treat_tart', 'the tart'],
+    ['treat_bun', 'the bun'],
+    ['treat_pie', 'the pie'],
+    ['treat_moontart', 'the Full-Moon Tart'],
+    ['bakingtin', 'the sponge'],
+  ],
+  plateRounds = [3, 4, 5];
+
+function startPlates(first) {
+  miniOpen({ k: 'plates', first, round: 0, miss: 0 });
+}
+
+function platesCard(M, b) {
+  b.append(el('h2', 'jh', 'Supper at the Bakehouse'));
+  M.top = el('div', 'guest');
+  M.cv = el('canvas');
+  M.cv.width = M.cv.height = 200;
+  M.cv.setAttribute('aria-hidden', 'true');
+  M.want = el('div', 'want');
+  M.top.append(M.cv, M.want);
+  M.row = el('div', 'plates');
+  M.b = PLATES.map(([k, n], i) => {
+    const p = el('button');
+    p.type = 'button';
+    p.append(icon(k));
+    p.setAttribute('aria-label', n);
+    p.onclick = () => plateGive(M, i);
+    M.row.append(p);
+    return p;
+  });
+  b.append(M.top, M.say, M.row);
+  platesNext(M);
+}
+
+function platesNext(M) {
+  const n = plateRounds[M.round],
+    who = ['owl', 'cat', 'fly', 'marsh', 'silk'].sort(() => Math.random() - 0.5).slice(0, n);
+  M.l = who.map((w) => ({ w, k: (Math.random() * PLATES.length) | 0 }));
+  M.show = 0;
+  M.t = 0;
+  M.ask = null;
+  plateFace(M);
+}
+
+function plateFace(M) {
+  const q = M.ask ? M.ask[0] : M.l[M.show];
+  M.want.innerHTML = '';
+  if (!M.ask) M.want.append(icon(PLATES[q.k][0]));
+  else M.want.textContent = '?';
+  M.b.forEach((p) => (p.disabled = !M.ask));
+  M.say.textContent = M.ask
+    ? 'What did ' + CAST[q.w].n + ' ask for?'
+    : CAST[q.w].n +
+      ' would like ' +
+      PLATES[q.k][1] +
+      ', please. (' +
+      (M.show + 1) +
+      ' of ' +
+      M.l.length +
+      ')';
+  sfx.talk(CAST[q.w].p);
+}
+
+function plateGive(M, i) {
+  if (!M.ask || M.won || M.hold > 0) return;
+  const q = M.ask[0];
+  if (q.k !== i) {
+    M.miss++;
+    sfx.no();
+    M.b[i].disabled = true;
+    M.say.textContent = CAST[q.w].n + ' looks at ' + PLATES[i][1] + ', and then at you. Not that one!';
+    return;
+  }
+  M.want.innerHTML = '';
+  M.want.append(icon(PLATES[i][0]));
+  sfx.chime();
+  M.say.textContent = pick(['Yes! Thank you!', 'Exactly that!', 'How did you remember?', 'Lovely!']);
+  M.ask.shift();
+  M.hold = 0.8;
+}
+
+function platesTick(M, dt) {
+  const q = M.ask ? M.ask[0] : M.l[M.show];
+  if (q) portrait(M.cv, q.w, M.hold > 0 ? 'wow' : 'happy', !M.ask && M.t < 1);
+  if (M.won) {
+    if ((M.won -= dt) <= 0) platesWon(M);
+    return;
+  }
+  if (M.hold > 0) {
+    if ((M.hold -= dt) > 0) return;
+    if (M.ask.length) return plateFace(M);
+    M.round++;
+    if (M.round >= plateRounds.length) {
+      M.won = 0.6;
+      M.say.textContent = 'Everybody has been served!';
+    } else platesNext(M);
+    return;
+  }
+  if (!M.ask && (M.t += dt) > 2) {
+    M.t = 0;
+    if (++M.show >= M.l.length) M.ask = [...M.l].sort(() => Math.random() - 0.5);
+    plateFace(M);
+  }
+}
+
+function platesWon(M) {
+  const q = S.mill;
+  miniEnd();
+  if (M.first) {
+    close();
+    if (q.s !== 3) return;
+    q.s = 4;
+    follow1('');
+    earn(MILL.gift);
+    befriend(5, 6);
+    refresh();
+    hudKey = '';
+    save(true);
+    startScene('mill', { x: MILLAT.x + 4, y: MILLAT.y + 84 }, MILL.arrive, 48, 10);
+    return;
+  }
+  const first = q.night < phaseNo();
+  q.night = phaseNo();
+  const coins = first ? 25 : 5;
+  S.coins += coins;
+  if (first) S.play.tix++;
+  let line = '';
+  if (first) line = befriend(5, 1);
+  sfx.hybrid();
+  save();
+  close();
+  say(
+    (M.miss ? 'Everybody has been served! ' : 'Not one mistake! ') +
+      '+' +
+      coins +
+      ' Moon Coins' +
+      (first ? ', +1 Star Ticket.' : '.') +
+      line,
+  );
+  msgT = 6;
+}
+
+/* ===== Star Tickets ===== */
+// a game has been played. i: which one, n: how many tickets it was worth
+function paysOut(i, n) {
+  const P1 = S.play;
+  if (P1.night !== phaseNo()) {
+    P1.night = phaseNo();
+    P1.n = [0, 0, 0];
+  }
+  if (n < 1) return '';
+  if (P1.n[i] >= GAMES.paid) return ' No more tickets for this tonight, but it was fun.';
+  P1.n[i]++;
+  P1.tix += n;
+  return ' +' + n + (n > 1 ? ' Star Tickets!' : ' Star Ticket!');
+}
+
+function prizePage(b) {
+  const P1 = S.play,
+    c = rvCard('Button’s prizes');
+  c.line(!P1.tix && !P1.got.length ? GAMES.none : GAMES.hog[phaseNo() % GAMES.hog.length]);
+  if (!P1.seen) {
+    P1.seen = 1;
+    hudKey = '';
+    save(true);
+  }
+  c.note(
+    'You have ' +
+      P1.tix +
+      (P1.tix === 1 ? ' Star Ticket.' : ' Star Tickets.') +
+      ' Each game pays out ' +
+      GAMES.paid +
+      ' times a night.',
+  );
+  for (const q of PRIZES) {
+    const p = pill(
+      q.c + ' tickets',
+      () => {
+        if (P1.tix < q.c) return;
+        P1.tix -= q.c;
+        if (!P1.got.includes(q.k)) P1.got.push(q.k);
+        S.store[q.k] = (S.store[q.k] || 0) + 1;
+        sfx.hybrid();
+        save();
+        panel('prizestall');
+        say(KIND[q.k].n + '! It is waiting in Build Mode, under Finds.');
+        msgT = 5;
+      },
+      'small gold',
+    );
+    p.disabled = P1.tix < q.c;
+    b.append(
+      row(
+        q.k,
+        KIND[q.k].n,
+        P1.got.includes(q.k)
+          ? 'You have this one. You can have another.'
+          : 'You won’t find this anywhere else',
+        p,
+      ),
+    );
+  }
+  c.note(
+    [
+      P1.skip && 'Best skip: ' + P1.skip,
+      P1.jar && 'Most wisps: ' + P1.jar,
+      P1.tag && 'Fastest tag: ' + P1.tag + ' seconds',
+    ]
+      .filter((q) => q)
+      .join('. ') || 'No records yet.',
+  );
+  c.end();
+}
+
+/* ===== Skipping stones on the Mirror Pond: a good angle, and then a good throw ===== */
+function startSkip() {
+  miniOpen({ k: 'skip', s: 0, t: 0, a: 0, p: 0, l: [] });
+}
+
+function skipCard(M, b, bar) {
+  b.append(
+    el('h2', 'jh', 'Skipping stones'),
+    el('p', 'sub', 'Stop the stone when it is nearly flat. Then stop the light in the golden part.'),
+  );
+  M.cv = el('canvas', 'starsky');
+  M.cv.width = 640;
+  M.cv.height = 330;
+  M.cv.onclick = () => skipTap(M);
+  b.append(M.cv, M.say);
+  M.go = pill('Now!', () => skipTap(M), 'small gold');
+  bar.append(M.go);
+  M.say.textContent = 'How flat will you hold it?';
+}
+
+function skipTap(M) {
+  if (M.s === 0) {
+    M.a = Math.abs(Math.sin(M.t * 1.9)); // 0 is flat
+    M.s = 1;
+    M.t = 0;
+    M.say.textContent = 'And how hard will you throw?';
+    pluck(note(7), 0.14);
+  } else if (M.s === 1) {
+    M.p = Math.abs(((M.t * 0.9) % 2) - 1); // 1 at the far end
+    const good = 1 - Math.min(1, Math.abs(M.p - 0.76) / 0.3),
+      n = Math.max(1, Math.round((1 - M.a) ** 2.8 * 5 + good ** 1.5 * 6));
+    M.n = n;
+    M.s = 2;
+    M.t = 0;
+    M.at = 0;
+    M.say.textContent = '...';
+    M.go.disabled = true;
+    sfx.plant(3);
+  } else if (M.s === 3) {
+    Object.assign(M, { s: 0, t: 0, l: [] });
+    M.go.textContent = 'Now!';
+    M.say.textContent = 'How flat will you hold it?';
+  }
+}
+
+function skipTick(M, dt) {
+  M.t += dt;
+  const x = M.cv.getContext('2d'),
+    W = 640,
+    H = 330,
+    g = x.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#2a2a5c');
+  g.addColorStop(0.3, '#3b4a86');
+  g.addColorStop(0.31, '#2f6f86');
+  g.addColorStop(1, '#1e4a66');
+  x.fillStyle = g;
+  x.fillRect(0, 0, W, H);
+  // the far bank, the moon, and the moon again in the water
+  x.fillStyle = '#26345c';
+  for (let i = 0; i < 12; i++) {
+    x.beginPath();
+    x.ellipse(i * 62 - 10, 100, 46, 26 + (i % 3) * 10, 0, Math.PI, 0);
+    x.fill();
+  }
+  x.fillStyle = '#fff3cf';
+  x.beginPath();
+  x.arc(500, 48, 22, 0, TAU);
+  x.fill();
+  x.globalAlpha = 0.35;
+  for (let i = 0; i < 6; i++) {
+    x.beginPath();
+    x.ellipse(500 + Math.sin(T * 1.6 + i) * 5, 122 + i * 13, 26 - i * 2, 3.4, 0, 0, TAU);
+    x.fill();
+  }
+  x.globalAlpha = 1;
+  const hopAt = (i) => {
+    const u = i / 12;
+    return [80 + u * 500, 290 - u * 150, 1 - u * 0.62];
+  };
+  // ripples
+  for (const r of M.l) {
+    r.t += dt;
+    x.globalAlpha = Math.max(0, 1 - r.t / 1.8);
+    x.strokeStyle = '#d8fbff';
+    x.lineWidth = 2.5 * r.s;
+    for (const k of [1, 0.55]) {
+      x.beginPath();
+      x.ellipse(r.x, r.y, (8 + r.t * 46) * k * r.s, (3 + r.t * 15) * k * r.s, 0, 0, TAU);
+      x.stroke();
+    }
+  }
+  x.globalAlpha = 1;
+  const stone = (px, py, s, a) => {
+    x.save();
+    x.translate(px, py);
+    x.rotate(a);
+    x.shadowColor = '#b8f2ff';
+    x.shadowBlur = 16;
+    x.fillStyle = '#dfe9ff';
+    x.strokeStyle = '#4a4468';
+    x.lineWidth = 3 * s;
+    x.beginPath();
+    x.ellipse(0, 0, 20 * s, 9 * s, 0, 0, TAU);
+    x.fill();
+    x.shadowBlur = 0;
+    x.stroke();
+    x.restore();
+  };
+  if (M.s === 0) {
+    const a = Math.sin(M.t * 1.9);
+    x.strokeStyle = '#ffe08a88';
+    x.lineWidth = 3;
+    x.setLineDash([7, 8]);
+    x.beginPath();
+    x.moveTo(90, 250);
+    x.lineTo(250, 250);
+    x.stroke();
+    x.setLineDash([]);
+    stone(170, 250, 2.1, a * 0.9);
+  } else if (M.s === 1) {
+    stone(170, 250, 2.1, Math.sign(Math.sin(1)) * M.a * 0.9);
+    const p = Math.abs(((M.t * 0.9) % 2) - 1);
+    x.fillStyle = '#1d1a40';
+    x.beginPath();
+    x.roundRect(290, 236, 300, 28, 14);
+    x.fill();
+    x.fillStyle = '#ffd45e';
+    x.beginPath();
+    x.roundRect(290 + 300 * 0.66, 238, 60, 24, 10);
+    x.fill();
+    x.fillStyle = '#fff';
+    x.beginPath();
+    x.arc(304 + p * 272, 250, 11, 0, TAU);
+    x.fill();
+  } else if (M.s === 2) {
+    const d = 0.34,
+      i = Math.floor(M.t / d),
+      u = (M.t % d) / d;
+    if (i > M.at) {
+      M.at = i;
+      const [a, b, s] = hopAt(i);
+      M.l.push({ x: a, y: b, s, t: 0 });
+      if (i < M.n) bell(note(5 + i), 0.12, 0);
+      else {
+        sfx.croak?.(1, 0.06);
+        skipDone(M);
+      }
+    }
+    if (M.s === 2) {
+      const [a, b, s] = hopAt(i),
+        [c, e, s2] = hopAt(i + 1);
+      stone(a + (c - a) * u, b + (e - b) * u - Math.sin(u * Math.PI) * 44 * s, s + (s2 - s) * u, u * 0.3);
+    }
+  }
+}
+
+function skipDone(M) {
+  const n = M.n,
+    P1 = S.play,
+    best = n > P1.skip;
+  M.s = 3;
+  if (best) P1.skip = n;
+  const t = paysOut(0, GAMES.skip.need.filter((q) => n >= q).length);
+  M.say.textContent =
+    (n === 1 ? 'Plop. One skip.' : n + ' skips!') + (best && n > 1 ? ' That is your best yet!' : '') + t;
+  M.go.textContent = 'Another stone';
+  M.go.disabled = false;
+  save(true);
+}
+
+/* ===== Catching wisps in a jar ===== */
+let jarGame = null, // t: seconds left, n: caught
+  tag = null; // the game with Pip: t: seconds left, n: catches, x and y: where he is going, wait
+const wisps = wispN.map(() => ({ on: 0, x: 0, y: 0, t: 0 })),
+  wispNight = () => (skyIs(2) || skyIs(3)) && !pro;
+let wispLuck = 0;
+
+function jarPage() {
+  const c = rvCard('The glow jar');
+  c.line(
+    'A jar, a net, and a note that says: ‘Help yourself. Let them out before bedtime.’ Soft lights are drifting between the trees.',
+  );
+  c.note(
+    'You have ' +
+      GAMES.jar.t +
+      ' seconds. Walk into the wisps to catch them. ' +
+      GAMES.jar.need.join(', ') +
+      ' wisps win 1, 2 or 3 tickets.' +
+      (S.play.jar ? ' Your best is ' + S.play.jar + '.' : ''),
+  );
+  c.note('On Dew Nights and Aurora Nights they drift all over the valley.');
+  c.go('Start', () => {
+    close();
+    jarGame = { t: GAMES.jar.t, n: 0 };
+    // three are already there, so that nobody starts by waiting
+    wisps.forEach((q, i) => {
+      const a = i * 2.1 + 0.6;
+      Object.assign(q, {
+        on: +(i < 3),
+        x: JARAT.x + Math.cos(a) * 110,
+        y: JARAT.y + 30 + Math.sin(a) * 70,
+        t: 9,
+      });
+    });
+    sfx.chime();
+    hop = 1;
+  });
+  c.end();
+}
+
+function wispTick(dt) {
+  const many1 = jarGame ? 7 : wispNight() && !ride && !fest ? 4 : 0,
+    here1 = jarGame ? JARAT : S;
+  wisps.forEach((q, i) => {
+    if (q.on) {
+      q.t -= dt;
+      q.x += Math.cos(T * 0.7 + i * 2) * 26 * dt;
+      q.y += Math.sin(T * 0.9 + i) * 22 * dt;
+      if (q.t <= 0 || (!many1 && q.t > 1)) q.t = Math.min(q.t, 0.9);
+      if (q.t <= 0) q.on = 0;
+      else if (Math.hypot(q.x - S.x, q.y - S.y) < 36) wispCatch(q);
+    } else if (i < many1 && Math.random() < dt * (jarGame ? 0.24 : 0.2)) {
+      const a = rnd(0, TAU),
+        r = jarGame ? rnd(50, 230) : rnd(130, 300),
+        x = here1.x + Math.cos(a) * r,
+        y = here1.y + Math.sin(a) * r * 0.8;
+      if (
+        edgeD(x, y) < 0.94 &&
+        !fogged(x, y) &&
+        tileAt(x, y) !== 3 &&
+        !solids.some((b) => Math.hypot(b.x - x, b.y - y) < b.R + 6)
+      )
+        Object.assign(q, { on: 1, x, y, t: rnd(5, 9) });
+    }
+  });
+  if (jarGame && (jarGame.t -= dt) <= 0) {
+    const n = jarGame.n,
+      best = n > S.play.jar;
+    jarGame = null;
+    if (best) S.play.jar = n;
+    const t = paysOut(1, GAMES.jar.need.filter((q) => n >= q).length);
+    say(
+      'Time! ' +
+        n +
+        (n === 1 ? ' wisp' : ' wisps') +
+        ' in the jar.' +
+        (best && n ? ' That is your best yet!' : '') +
+        t,
+    );
+    msgT = 6;
+    sfx.big();
+    save();
+  }
+}
+
+function wispCatch(q) {
+  q.on = 0;
+  sparkle(q.x, 34, q.y, '#eaffc8', 16, 0.9);
+  if (jarGame) {
+    jarGame.n++;
+    bell(note(4 + Math.min(12, jarGame.n)), 0.14, 0);
+    pop(q.x, 60, q.y, '' + jarGame.n, '#eaffc8', 1.2);
+    return;
+  }
+  // on a wild night each one brings a little light, and every sixth brings a ticket
+  bell(note(7), 0.12, 0);
+  earn(2);
+  S.lan = Math.min(100, S.lan + 12);
+  pop(q.x, 60, q.y, '+2 Dust', '#eaffc8');
+  if (++wispLuck % 6 === 0) {
+    const t = paysOut(1, 1);
+    if (t) {
+      say('A jarful of wisps!' + t);
+      msgT = 4;
+    }
+  }
+}
+
+function wispDraw() {
+  wispN.forEach((n, i) => {
+    const q = wisps[i];
+    n.on = !!q.on && mode !== 'fest';
+    if (!n.on) return;
+    const s = Math.min(1, q.t) * 1.15;
+    n.p = [q.x, 34 + Math.sin(T * 2 + i) * 7, q.y];
+    n.s = [s, s, s];
+    n.r[1] = Math.sin(T + i) * 0.8;
+  });
+}
+
+/* ===== Tag with Pip ===== */
+function startTag() {
+  close();
+  tag = { t: GAMES.tag.t, n: 0, x: fly.x, y: fly.y, wait: 1.4, safe: 1.6 };
+  tagGo();
+  say('Pip: Ready? You can’t catch me! Well, you can. Three times. Go!');
+  msgT = 3.5;
+  sfx.chime();
+}
+
+// the next place he darts to: somewhere Luna can reach
+function tagGo() {
+  for (let i = 0; i < 40; i++) {
+    const a = rnd(0, TAU),
+      r = rnd(240, 400),
+      x = S.x + Math.cos(a) * r,
+      y = S.y + Math.sin(a) * r * 0.8;
+    if (edgeD(x, y) > 0.9 || fogged(x, y) || zoneAt(x, y) || wildAt(x, y) || !canReach(x, y)) continue;
+    // not straight past Luna, if he can help it
+    const ux = x - fly.x,
+      uy = y - fly.y,
+      k = clamp(((S.x - fly.x) * ux + (S.y - fly.y) * uy) / (ux * ux + uy * uy || 1), 0, 1);
+    if (i < 30 && Math.hypot(fly.x + ux * k - S.x, fly.y + uy * k - S.y) < 95 && k > 0.02) continue;
+    tag.x = x;
+    tag.y = y;
+    return;
+  }
+}
+
+function tagTick(dt) {
+  if (!tag) return;
+  tag.t -= dt;
+  tag.safe -= dt;
+  const dx = tag.x - fly.x,
+    dy = tag.y - fly.y,
+    d = Math.hypot(dx, dy),
+    v = Math.min(d, 330 * dt);
+  if (d > 2) {
+    fly.x += (dx / d) * v;
+    fly.y += (dy / d) * v;
+    if (Math.random() < dt * 30) sparkle(fly.x, 70, fly.y + 20, '#ffe06a', 2, 0.9);
+  } else if ((tag.wait -= dt) <= 0) {
+    tag.wait = rnd(0.45, 1.1);
+    tagGo();
+  }
+  if (tag.safe <= 0 && Math.hypot(fly.x - S.x, fly.y - S.y) < 44) {
+    tag.n++;
+    tag.safe = 1.5;
+    tag.wait = 1.2;
+    hop = 1;
+    sparkle(fly.x, 80, fly.y + 20, '#ffe06a', 44, 1.4);
+    bell(note(6 + tag.n * 2), 0.16, 0);
+    if (tag.n >= GAMES.tag.n) {
+      const s = Math.round(GAMES.tag.t - tag.t),
+        best = !S.play.tag || s < S.play.tag;
+      tag = null;
+      if (best) S.play.tag = s;
+      const t = paysOut(2, GAMES.tag.tix),
+        line = S.chatP[2] === phaseNo() ? '' : befriend(2, 1);
+      say('Pip: You got me! ' + s + ' seconds!' + (best ? ' That is the fastest ever!' : '') + t + line);
+      msgT = 6;
+      sfx.big();
+      save();
+      return;
+    }
+    say(
+      'Pip: ' +
+        pick(['Eek! Again!', 'Hee hee! That tickled!', 'How are you so quick?']) +
+        ' ' +
+        (GAMES.tag.n - tag.n) +
+        ' more!',
+    );
+    msgT = 2.4;
+    tagGo();
+  }
+  if (tag && tag.t <= 0) {
+    const n = tag.n;
+    tag = null;
+    say(
+      'Pip: Time! ' +
+        (n ? 'You caught me ' + n + (n > 1 ? ' times' : ' time') + '!' : 'I am too fast!') +
+        ' Again? Later? Now?' +
+        paysOut(2, n),
+    );
+    msgT = 5;
+    save();
+  }
+}
+
+// how long is left, and how many so far, at the top of the screen
+const gameTag = el('div', 'gametag');
+gameTag.hidden = true;
+$('hud').append(gameTag);
+
+function riverTick(dt) {
+  if (ride) rideTick(dt);
+  wispTick(dt);
+  tagTick(dt);
+  const g = jarGame || tag;
+  gameTag.hidden = !g;
+  if (g)
+    gameTag.textContent =
+      Math.max(0, Math.ceil(g.t)) +
+      ' s   ' +
+      (jarGame ? g.n + (g.n === 1 ? ' wisp' : ' wisps') : g.n + ' of ' + GAMES.tag.n);
+}
+
+/* ===== Rain and snow ===== */
+const WETBITS = [...Array(210)].map(() => airbit(Cyl, '#dcecff', 0.62, 12, 0.62, { e: 1.1 }));
+let wetW = 0,
+  snowW = 0; // how much of it is falling just now
+
+const raining = () => S.wx.k === 1 && mode !== 'title';
+
+// each new moon phase: does it stop, or begin?
+function wxNight() {
+  const w = S.wx;
+  if (w.k) {
+    if (--w.n > 0) return;
+    const [, off] = WEATHER.say[w.k === 1 ? 'rain' : 'snow'];
+    Object.assign(w, { k: 0, n: 0, rest: WEATHER.rest });
+    wxSay(off);
+  } else if (w.rest > 0) w.rest--;
+  else if ((S.act > 1 || S.storyStep > 6) && Math.random() < WEATHER.chance[seasonNo()])
+    wxStart(seasonNo() === 3 && Math.random() < 0.75 ? 2 : 1);
+}
+
+function wxStart(k) {
+  Object.assign(S.wx, { k, n: 1 + ((Math.random() * 2) | 0), rest: 0 });
+  wxSay(WEATHER.say[k === 1 ? 'rain' : 'snow'][0]);
+}
+
+function wxSay(t) {
+  setTimeout(() => {
+    if (mode !== 'play' || open) return;
+    say(t);
+    msgT = 4;
+  }, 4200);
+}
+
+function rainDraw(dt) {
+  const k = S.wx.k,
+    off = mode === 'title' || pro,
+    step = Math.min(1, dt * 0.5);
+  wetW += ((k === 1 && !off ? 1 : 0) - wetW) * step;
+  snowW += ((k === 2 && !off ? 1 : 0) - snowW) * step;
+  rainSound(wetW);
+  if (wetW < 0.02 && snowW < 0.02) return;
+  const side = Math.max(WX_.hx * 2.4, WX_.hy * 3.2) + 120,
+    wrap = (v, c) => ((((v - c) % side) + side) % side) - side / 2 + c;
+  if (wetW > 0.02)
+    WETBITS.forEach((n, i) => {
+      if (i / WETBITS.length > wetW) return;
+      const v = 0.85 + hz(i, 71) * 0.3,
+        u = (T * 2.3 * v + hz(i, 72)) % 1,
+        turn = Math.floor(T * 2.3 * v + hz(i, 72)),
+        x = wrap(hz(i, 73 + (turn % 7)) * side, cam.x),
+        z = wrap(hz(i, 81 + (turn % 7)) * side, cam.y),
+        h = (1 - u) * 230;
+      if (u > 0.93) {
+        // where it lands, for a moment
+        spr(x, 2, z, 20 * (1 + (u - 0.93) * 9), 0.7, 0.88, 1, 0.9 * wetW);
+        return;
+      }
+      n.p = [x - (1 - u) * 26, h, z];
+      n.r[2] = -0.11;
+      walkTree(n, ID);
+    });
+  if (snowW > 0.02)
+    for (let i = 0; i < 260; i++) {
+      const v = 0.7 + hz(i, 91) * 0.6,
+        u = (T * 0.13 * v + hz(i, 92)) % 1,
+        x = wrap(hz(i, 93) * side + T * 16 * v + Math.sin(T * 0.8 * v + i) * 24, cam.x),
+        z = wrap(hz(i, 94) * side + Math.cos(T * 0.5 * v + i) * 18, cam.y);
+      spr(
+        x,
+        3 + (1 - u) * 190,
+        z,
+        12 + hz(i, 95) * 10,
+        0.9,
+        0.95,
+        1,
+        1.5 * snowW * Math.min(1, u * 8, (1 - u) * 8),
+      );
+    }
+}
+
+const WX_ = { hx: 600, hy: 400 }; // how much of the ground is in view
 
 // --- the little badge on the moon ---
 const SEASON_ART = [
@@ -13596,7 +18894,7 @@ function scene(dt) {
     full = phase() === 3 && !title ? 1.18 : 1;
   tint = tint.map((v, i) => v + (sky[i] - v) * Math.min(1, dt * 2));
   // Luna
-  buddyTick(dt);
+  buddyTick(mode === 'photo' ? 0 : dt);
   const mv = luna.moving && mode === 'play' && !open,
     sq = mv ? Math.sin(walk * 2) * 0.06 : Math.sin(T * 2.2) * 0.02,
     j = Math.sin(hop * Math.PI);
@@ -13763,6 +19061,10 @@ function scene(dt) {
   callTick(dt || 0.016);
   woodTick(dt || 0.016);
   gateDraw(dt || 0.016);
+  sideDraw(dt || 0.016);
+  marketDraw(dt || 0.016);
+  roadDraw(dt || 0.016);
+  riverDraw(dt || 0.016);
   for (const l of lamps)
     if (WOODS.on || l[0] > -1100) L.push([l[0], l[1], l[2], l[3], l[4], l[5] * (0.3 + 0.7 * glow)]);
   drawBeacon(L, glow);
@@ -13894,6 +19196,9 @@ function scene(dt) {
   if (story) storyGlow(cm, 0.4 + 0.6 * glow);
   seasonTick();
   seasonAir(cm, title);
+  WX_.hx = cm.hx;
+  WX_.hy = cm.hy;
+  rainDraw(dt || 0.016);
   // in the clearing the night itself is darker, and it lifts as the mist goes back
   const lift1 = mist ? clamp(0.3 + (pro.R - 60) / 420, 0.3, 1) : 1;
   const f = tint.map((v, i) => v * [0.3, 0.33, 0.5][i] * (mist ? 0.25 + 0.75 * lift1 ** 2 : 1)),
@@ -13906,9 +19211,12 @@ function scene(dt) {
       view,
       vp: vpm,
       sea: seaW,
-      sky: tint.map((v, i) => v * 0.88 * lift1 * full * seasonTint('sky', i)),
+      sky: tint.map(
+        (v, i) =>
+          v * 0.88 * lift1 * full * seasonTint('sky', i) * (1 + snowW * 0.08 - wetW * [0.1, 0.07, 0][i]),
+      ),
       gnd: [0.17, 0.13, 0.24],
-      moon: [0.42, 0.47, 0.66].map((v, i) => v * lift1 * full * seasonTint('moon', i)),
+      moon: [0.42, 0.47, 0.66].map((v, i) => v * lift1 * full * seasonTint('moon', i) * (1 - wetW * 0.26)),
       fog: f,
       fogR,
       edge: WEDGE,
@@ -14008,6 +19316,24 @@ const SITE_TIP = {
   moongate: 'E: look at the gate',
   gatestone: 'E: wake the stone',
   keepsake: 'E: pick it up',
+  sidepick: 'E: pick it up',
+  market: 'E: look around',
+  marketweed: 'E: pull it up',
+  marketguest: 'E: say hello',
+  road: 'E: look at the lamp',
+  roadpost: 'E: give it a push',
+  mill: 'E: look at the mill',
+  boatyard: 'E: look at the boat',
+  landing: 'E: take the boat',
+  plank: 'E: catch the plank',
+  jam: 'E: look at the logs',
+  prizestall: 'E: look at the prizes',
+  jarstand: 'E: pick up the net',
+  tilestall: 'E: play Silk’s tiles',
+  snailcaravan: 'E: talk to Dawdle',
+  sidewatch: 'E: pick it up',
+  choirchime: 'E: tap the chime',
+  ...Object.fromEntries(Object.entries(TRAVELERS).map(([k, q]) => [k, 'E: talk to ' + q.n])),
   cavernlamp: 'E: look at the lantern',
   peaklamp0: 'E: share your light',
   peaklamp1: 'E: share your light',
@@ -14170,19 +19496,40 @@ function overlay() {
       const o = gladeAt(k);
       if (o && !(/lamp\d$/.test(k) && gladeLit(k)))
         names[k] = [
-          KIND[k].n + (k === 'postbox' && S.glade.wait >= 0 ? '  !' : ''),
+          KIND[k].n +
+            ((k === 'postbox' && S.glade.wait >= 0) || arcNews(k) || (k === 'bakery' && questReady(5))
+              ? '  !'
+              : ''),
           o.x,
           KIND[k].h + 18,
           o.y,
         ];
     }
+    riverNames(names);
+    if (S.market.s || marketOpen()) {
+      const q = marketNext() ? '  !' : '',
+        M1 = S.market.s;
+      names.market = [(M1 ? 'Riverside Market' : 'Old stones') + q, MARKET.x, 76, MARKET.y + 26];
+      if (M1 > 2) names.tilestall = ['Silk’s tiles', MARKET.x + MKSTALL[0], 96, MARKET.y + MKSTALL[1]];
+      if (M1 > 3) names.snailcaravan = ['Dawdle', MARKET.x + MKSNAIL[0], 122, MARKET.y + MKSNAIL[1]];
+    }
+    if (roadOpen() && S.road.s !== 1 && S.road.s !== 6) {
+      const n = roadN[roadMain()].p,
+        q = roadNext() ? '  !' : '';
+      if (q || Math.hypot(n[0] - S.x, n[2] - S.y) < 150)
+        names.road = [(S.road.s > 1 ? 'Lantern Road' : 'Old lamp post') + q, n[0] + 8, 92, n[2]];
+    }
+    for (const k in tvN)
+      if (S.travelers[k].s && tvN[k].on)
+        names[k] = [TRAVELERS[k].n + (S.travelers[k].s === 2 ? '' : '  !'), tvN[k].p[0], 96, tvN[k].p[2]];
     for (const [k, , z] of storySites()) if (k === 'gate') names.gate = ['Waylight', WAY[z].x, 96, WAY[z].y];
-    for (const k in names) {
+    for (const k in ride ? {} : names) {
       const n = names[k],
         q = scr(...n.slice(1));
       if (q.y > -20 && q.x > -60 && q.x < vw + 60 && (zoom > 0.75 || hover?.k === k))
         label(n[0], q.x, q.y, hover?.k === k);
     }
+    roadHud(g);
     const o = hover?.k === 'plot' ? { k: 'plot', p: hover.p, x: hover.p.x, y: hover.p.y } : target();
     if (o && !fishing && (!look3.out || hover?.k === 'plot')) {
       const p = o.p,
@@ -14264,6 +19611,11 @@ function overlay() {
       }
     }
     {
+      for (const [n, x, y] of sideNow()?.at || []) {
+        lost(n, x, y);
+        const a = scr(x, 62, y);
+        if (a.s > 0) spotArrow(a.x, a.y);
+      }
       const w = S.mg.s === 3 && mgTrack >= 0 && mgStone(mgTrack);
       if (w) {
         lost('A missing stone', w.x, w.y);
@@ -14406,7 +19758,8 @@ function loop(t) {
   const dt = Math.min(0.05, (t - last) / 1000 || 0);
   last = t;
   if (mode === 'play') update(dt);
-  else if (dt && mode !== 'pause' && mode !== 'gallery') critterTick(dt, false);
+  else if (dt && mode !== 'pause' && mode !== 'gallery' && mode !== 'photo') critterTick(dt, false);
+  else if (mode === 'photo'); // everybody holds still
   else if (mode !== 'pause') {
     T += dt;
     if (mode === 'title') {
@@ -14427,9 +19780,13 @@ function loop(t) {
   if (mode === 'play') {
     hud();
     tickTalk(dt);
+    miniTick(dt);
   }
   if (mode === 'build') buildTick(dt);
-  if (mode === 'photo' && (shot.t -= dt) <= 0) $('shot').classList.remove('on');
+  if (mode === 'photo') {
+    if ((shot.t -= dt) <= 0) $('shot').classList.remove('on');
+    sidePhoto();
+  }
   cv.style.cursor =
     mode === 'photo'
       ? shot.t > 0

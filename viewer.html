@@ -421,6 +421,51 @@
             treat_tart: 'Moonberry Tart',
             gatestone: 'Missing stone of the Moon Gate',
             keepsake: 'Something in the grass',
+            bramble: 'Bramble (walking about)',
+            campfire: 'Traveler’s campfire',
+            pondmint: 'Silver pondmint',
+            windlog: 'Good wood',
+            riverstone: 'River stones',
+            pocketwatch: 'Pebble’s lost watch',
+            hat_cloud: 'Little cloud hat',
+            marketsq: 'Market cobbles',
+            marketweed: 'Tangle of weeds',
+            marketbell: 'Market bell',
+            marketlamp: 'Market lamp',
+            bakeold: 'The old mill',
+            bakehouse: 'Bramble’s Bakehouse',
+            fieldmouse: 'Apprentice mouse',
+            starter: 'Gladys, the sourdough starter',
+            breadcard: 'Gran’s drawing',
+            bakingtin: 'Baking tin',
+            boathouse: 'Sionann’s Boathouse',
+            rowboat: 'The Drowsy Duck',
+            brokenboat: 'The Drowsy Duck, as found',
+            landing: 'River landing',
+            driftplank: 'Floating plank',
+            logjam: 'Log jam',
+            prizestall: 'Button’s prize stall',
+            ticket: 'Star Ticket',
+            jarstand: 'Glow jar and net',
+            glowwisp: 'Wisp',
+            millroof0: 'Raspberry roof',
+            millroof1: 'River Slate roof',
+            millroof2: 'Plum roof',
+            millroof3: 'Meadow Moss roof',
+            boatpaint0: 'Pond Blue paint',
+            boatpaint1: 'Rosehip paint',
+            boatpaint2: 'Twilight paint',
+            boatpaint3: 'Honey paint',
+            roadold: 'Old lamp post',
+            roadshade0: 'Paper Moon shade',
+            roadshade1: 'Sleeping Moth shade',
+            roadshade2: 'Shy Flower shade',
+            roadshade3: 'Small Star shade',
+            mothsilk: 'Loose moth silk',
+            roadflame: 'The flame for the road',
+            roadgust: 'Cave wind',
+            marketstring: 'Market lights',
+            parcel: 'Mystery parcel',
           },
           numbered = (k) =>
             /(oldlamp|mirelamp|peaklamp)\d$/.test(k)
@@ -438,14 +483,18 @@
               k) + numbered(k),
           rules = [
             ['Keepsakes (surprises!)', /^keep\d+$/],
-            ['Characters', /^(luna|owl|cat|fly|marsh|silk|turtle|bakery)$/],
+            ['Dawdle’s rare finds (surprises!)', /^dw_/],
+            [
+              'Characters',
+              /^(luna|owl|cat|fly|marsh|silk|turtle|bakery|bramble|mapmaker|minstrel|cloudwatcher|snailcaravan)$/,
+            ],
             ['Critters', /^(dewfrog|beetle|moth|frogHome|beetleHome|mothHome)$/],
             ['Village houses', /(owl|cat|fly|marsh|silk)house$/],
             ['Crops and hybrids', /^(crop\d+|seed|sprout|firstseed|firstflower)$/],
             ['Trees and bushes', /(tree|willow|pine|evergreen|bush)$/],
             [
               'Buildings and story places',
-              /^(cottage|hearth|shed|dome|woodpile|stall|board|beacon|waylight|alchemy|chest|greenhouse|postbox|well|jetty|skystand|marshspot|silkspot|waystone\d|moongate|gatestone|pathlight|.*lamp\d|marshlamp|meadowlamp|cavernlamp)$/,
+              /^(cottage|hearth|shed|dome|woodpile|stall|board|beacon|waylight|alchemy|chest|greenhouse|postbox|well|jetty|skystand|marshspot|silkspot|waystone\d|moongate|gatestone|pathlight|.*lamp\d|marshlamp|meadowlamp|cavernlamp|market\w+|road(old|shade\d|flame|gust)|mothsilk|tilestall|bakeold|bakehouse|boathouse|rowboat|brokenboat|landing|driftplank|logjam|prizestall|ticket|jarstand|glowwisp|millroof\d|boatpaint\d|bakingtin|breadcard)$/,
             ],
             [
               'Landmarks and nature',
@@ -456,7 +505,7 @@
             ['Luna’s hats', /^hat_/],
             [
               'Items and small things',
-              /^(essence\d|dewdrop|glimmer|moonessence|dust|starlight|evergleam|pipoil|dreamtea|posy|fragment|ember|plans|can|spool|mirror|skylantern|comet|keepsake)$/,
+              /^(essence\d|dewdrop|glimmer|moonessence|dust|starlight|evergleam|pipoil|dreamtea|posy|fragment|ember|plans|can|spool|mirror|skylantern|comet|keepsake|campfire|pondmint|windlog|riverstone|pocketwatch|parcel)$/,
             ],
           ],
           groupOf = (k) =>
@@ -478,6 +527,7 @@
             'Luna’s hats',
             'Items and small things',
             'Keepsakes (surprises!)',
+            'Dawdle’s rare finds (surprises!)',
             'Other',
           ],
           groups = new Map(order.map((g) => [g, []]));
@@ -580,7 +630,7 @@
           if (!mk[k]) return;
           key = k;
           off.clear();
-          if (!TINTED.has(k)) v.swatch = 0;
+          if (!TINTED.has(k) || (SWATCHES[v.swatch].only || k) !== k) v.swatch = 0;
           build();
           id('title').textContent = nameOf(k);
           id('mid').textContent = k;
@@ -706,7 +756,9 @@
           id('seanote').textContent = seasonsOf[key] ? '' : 'This model looks the same in every season.';
           choose1(
             id('swatches'),
-            SWATCHES.map((s, i) => [i, s.n, s.s]),
+            SWATCHES.map((s, i) => [i, s.n, s.s]).filter(
+              ([i]) => !SWATCHES[i].only || SWATCHES[i].only === key,
+            ),
             () => v.swatch,
             (q) => {
               v.swatch = q;

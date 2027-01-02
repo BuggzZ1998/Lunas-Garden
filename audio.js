@@ -76,6 +76,31 @@ function mixer() {
   bus.amb.gain.setTargetAtTime(set.ambOn ? set.amb * q : 0, t, 0.4);
 }
 
+// a soft hiss while it rains. w: how hard, 0 to 1
+let rainG = null;
+function rainSound(w) {
+  if (!ac || (!rainG && w < 0.02)) return;
+  if (!rainG) {
+    const q = ac.createBufferSource(),
+      hi = ac.createBiquadFilter(),
+      lo = ac.createBiquadFilter();
+    rainG = ac.createGain();
+    rainG.gain.value = 0;
+    q.buffer = noiseB;
+    q.loop = true;
+    hi.type = 'highpass';
+    hi.frequency.value = 900;
+    lo.type = 'lowpass';
+    lo.frequency.value = 5200;
+    q.connect(hi);
+    hi.connect(lo);
+    lo.connect(rainG);
+    rainG.connect(bus.amb);
+    q.start();
+  }
+  rainG.gain.setTargetAtTime(w * 0.075, ac.currentTime, 0.4);
+}
+
 function voice(b, type, f, v, a, len, when = 0, cut = 0) {
   if (!ac) return;
   const t = ac.currentTime + when,
@@ -140,6 +165,18 @@ const sfx = {
     pluck(note(1), 0.14);
     pluck(note(0), 0.14, 0.09);
   },
+  // a drum made from a lily pad: 0 is the deepest
+  drum: (i) => {
+    const f = [98, 123, 147, 185, 220][i] || 147;
+    voice('sfx', 'sine', f * 1.5, 0.34, 0.004, 0.42, 0, f * 5);
+    voice('sfx', 'triangle', f, 0.2, 0.004, 0.3, 0, f * 4);
+  },
+  croak: (i, v = 0.1, b = 'sfx', when = 0) => {
+    // eight quick pulses, low and round
+    const f = note([-5, -3, 0, 2][i % 4]) * 0.75;
+    for (let j = 0; j < 7; j++)
+      voice(b, 'triangle', f * (1 + j * 0.012), v, 0.006, 0.05, when + j * 0.034, 900);
+  },
   talk: (p) => voice('sfx', 'triangle', p * rnd(0.92, 1.1), 0.07, 0.008, 0.09, 0, 1800),
   step() {
     if (!ac) return;
@@ -163,7 +200,8 @@ const sfx = {
 
 let bar = 0,
   nextBar = 0,
-  nextCricket = 0;
+  nextCricket = 0,
+  nextFrog = 0;
 
 const CH = [
   [0, 2, 4, 7],
@@ -172,18 +210,89 @@ const CH = [
   [-5, -1, 2, 5],
 ];
 
+// under every tune: a slow, soft chord
+const hum = (c, len) => {
+  for (const n of c)
+    for (const d of [-1.5, 1.5])
+      voice('amb', 'triangle', note(n) * 0.5 + d * 0.4, 0.03, len * 0.35, len * 1.27, 0, 700);
+};
+
+/* The valley's tunes. The first is always there, and Fennel the minstrel leaves the others behind.
+   n: its name, len: seconds in one bar, play: one bar of it. valleyTunes() in game.js says which ones Luna has */
+const TUNES = [
+  {
+    n: 'Lantern Lullaby',
+    len: 7.5,
+    play(bar) {
+      const c = CH[bar % 4];
+      hum(c, 7.5);
+      [0, 2, 1, 3, 2].forEach((k, i) => {
+        if ((bar + i) % 4 !== 3) pluck(note(c[k % 4] + 5), 0.13, i * 1.25 + rnd(0, 0.06), 'music');
+      });
+      if (bar % 2) pluck(note(c[0]) * 0.5, 0.16, 3.6, 'music');
+    },
+  },
+  {
+    // a slow waltz: one low note, and two light ones
+    n: 'Fireside Waltz',
+    len: 6.6,
+    play(bar) {
+      const c = [
+          [0, 2, 4, 7],
+          [-3, 0, 2, 4],
+          [-2, 1, 3, 6],
+          [-5, -1, 2, 5],
+        ][bar % 4],
+        mel = [
+          [9, 8, 7, 5],
+          [7, 8, 9, 10],
+          [8, 6, 5, 6],
+          [7, 5, 4, 5],
+        ][bar % 4];
+      hum(c, 6.6);
+      for (let m = 0; m < 4; m++) {
+        pluck(note(c[m % 2 ? 2 : 0]) * 0.5, 0.15, m * 1.65, 'music');
+        for (const k of [1, 2]) pluck(note(c[k] + 2), 0.045, m * 1.65 + k * 0.55, 'music');
+        if ((bar >> 2) % 3 < 2 || m % 2 === 0) pluck(note(mel[m]), 0.12, m * 1.65 + (m % 2) * 0.28, 'music');
+      }
+    },
+  },
+  {
+    // a gentle reel, with a lily drum under it
+    n: 'Festival Reel',
+    len: 6.4,
+    play(bar) {
+      const c = [
+          [0, 2, 4, 5],
+          [1, 3, 5, 6],
+          [-2, 1, 3, 5],
+          [0, 2, 5, 7],
+        ][bar % 4],
+        step = 0.4;
+      hum(c, 6.4);
+      for (let i = 0; i < 16; i++) {
+        if (i % 4 === 0) voice('music', 'sine', i % 8 ? 123 : 98, 0.16, 0.006, 0.34, i * step, 420);
+        const k = [0, 1, 2, 1, 3, 2, 1, 2, 0, 2, 3, 2, 1, 0, 1, 2][(i + bar * 3) % 16];
+        if (i % 2 === 0 || (bar + i) % 5 === 0) pluck(note(c[k] + 5), i % 4 ? 0.07 : 0.11, i * step, 'music');
+      }
+    },
+  },
+];
+
+// which tune to play now: the one chosen in Settings, or all of them in turn, eight bars each
+function tuneNow() {
+  const own = typeof valleyTunes === 'function' ? valleyTunes() : [0];
+  if (own.includes(set.tune)) return TUNES[set.tune];
+  return TUNES[own[(bar >> 3) % own.length]];
+}
+
 setInterval(() => {
   if (!ac || ac.state !== 'running') return;
   const t = ac.currentTime;
   if (t > nextBar) {
-    const c = CH[bar % 4];
-    nextBar = t + 7.5;
-    for (const n of c)
-      for (const d of [-1.5, 1.5]) voice('amb', 'triangle', note(n) * 0.5 + d * 0.4, 0.03, 2.6, 9.5, 0, 700); // night chord
-    [0, 2, 1, 3, 2].forEach((k, i) => {
-      if ((bar + i) % 4 !== 3) pluck(note(c[k % 4] + 5), 0.13, i * 1.25 + rnd(0, 0.06), 'music');
-    });
-    if (bar % 2) pluck(note(c[0]) * 0.5, 0.16, 3.6, 'music');
+    const q = tuneNow();
+    nextBar = t + q.len;
+    q.play(bar);
     bar++;
   }
   if (t > nextCricket) {
@@ -192,6 +301,22 @@ setInterval(() => {
       n = 2 + ((Math.random() * 3) | 0);
     for (let i = 0; i < n; i++)
       for (let j = 0; j < 3; j++) voice('amb', 'sine', f, 0.016, 0.006, 0.035, i * 0.17 + j * 0.034);
+  }
+  // once the Dew-Frogs remember their song, they sing it now and then, and the crickets join in
+  if (t > nextFrog) {
+    nextFrog = t + rnd(7, 13);
+    if (typeof choirSings === 'function' && choirSings()) {
+      const song = [
+        [0, 1, 2],
+        [2, 1, 3, 2],
+        [0, 2, 3],
+      ][(Math.random() * 3) | 0];
+      song.forEach((k, i) => sfx.croak(k, 0.045, 'amb', i * 0.44));
+      song.forEach((k, i) => {
+        for (let j = 0; j < 3; j++)
+          voice('amb', 'sine', 4100 + k * 120, 0.014, 0.006, 0.035, 0.22 + i * 0.44 + j * 0.034);
+      });
+    }
   }
 }, 200);
 
